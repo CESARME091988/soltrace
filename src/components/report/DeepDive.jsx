@@ -1,0 +1,5 @@
+import Address from '@/components/Address';
+import Amount from '@/components/Amount';
+import FlowMap from '@/components/report/FlowMap';
+import {wallet} from '@/components/report/data';
+export default function DeepDive(){return <section><small>03 / WALLET INTELLIGENCE</small><h2>Solana deep dive</h2><div className="evidence"><p>Sole listed Solana address</p><Address address={wallet}/></div><h3>Inbound transfers</h3><p>Source: the hot wallet labeled Binance 2 on Solscan. October 29, 2026.</p><table><thead><tr><th>Time (UTC)</th><th>Amount</th></tr></thead><tbody>{['20:10:18','20:10:19','20:26:20','20:28:16','20:33:29'].map((t,i)=><tr key={t}><td>{t}</td><td><Amount units={i?'1266700000000':'965455000000000'}/></td></tr>)}</tbody></table><FlowMap/><h3>Balance snapshot</h3><p>November 1, 2026 · approximate holdings. Partial identifiers are not explorer links.</p><div className="evidence"><Address address={wallet}/><Amount units="466700000000000"/><hr/><p>Eze8…DrrD</p><Amount units="485000000000000"/><hr/><p>7SDu…Q2fK</p><Amount units="4473000000000"/></div></section>}

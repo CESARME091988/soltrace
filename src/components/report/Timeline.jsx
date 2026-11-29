@@ -1,0 +1,4 @@
+import {useState} from 'react';
+import {ChevronRight} from 'lucide-react';
+import {events} from '@/components/report/data';
+export default function Timeline(){const [active,set]=useState(0);return <section><small>01 / EVENT LOG</small><h2>Incident timeline</h2><div className="event-strip" aria-label="Timeline on October 29, UTC">{events.map(([time,chain,title],i)=><button key={i} className={active===i?'chosen':''} aria-expanded={active===i} aria-controls="event-details" onClick={()=>set(active===i?-1:i)}><em>{time}{i<3?' UTC':''}</em><strong>{chain}</strong><span>{title} <ChevronRight size={13}/></span></button>)}</div>{active>=0&&<p id="event-details" className="evidence">{events[active][3]}</p>}</section>}

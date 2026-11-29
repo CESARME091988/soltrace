@@ -1,0 +1,6 @@
+import {createFileRoute,Link} from '@tanstack/react-router';
+import {useState} from 'react';
+import {Search} from 'lucide-react';
+import '@/components/report/report.css';
+export const Route=createFileRoute('/trace')({validateSearch:s=>({address:typeof s.address==='string'?s.address:undefined}),head:()=>({meta:[{title:'Wallet lookup | SolTrace'}]}),component:Lookup});
+function Lookup(){const {address}=Route.useSearch();const [value,set]=useState(address||'');return <main className="report rwrap lookup"><Link to="/">← SolTrace case file</Link><section><small>WALLET LOOKUP / SOLANA</small><h2>Trace any wallet</h2><p>Open the address on Solscan to inspect its public transaction history.</p><form onSubmit={e=>{e.preventDefault();window.open('https://solscan.io/account/'+encodeURIComponent(value.trim()),'_blank','noopener,noreferrer')}}><label htmlFor="wallet">Solana wallet address</label><input id="wallet" required pattern="[1-9A-HJ-NP-Za-km-z]{32,44}" title="Enter a 32–44 character Solana address" placeholder="Paste a Solana address" value={value} onChange={e=>set(e.target.value.trim())}/><button className="action"><Search size={16}/> Inspect on Solscan</button></form></section></main>}
