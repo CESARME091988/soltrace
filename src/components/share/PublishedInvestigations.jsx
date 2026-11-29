@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { listPublishedInvestigations } from '@/lib/published-investigations';
 import { tiers } from '@/lib/solana-tiers';
 import { utc } from '@/lib/trace-model';
+import InvestigatorByline from '@/components/share/InvestigatorByline';
 
 export default function PublishedInvestigations({ userId }) {
   const feed = useInfiniteQuery({
@@ -19,6 +20,7 @@ export default function PublishedInvestigations({ userId }) {
     {feed.isSuccess && !items.length && <p>No investigations have been published in the app yet.</p>}
     {!!items.length && <ul className="mt-3 space-y-2">{items.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card p-3">
       <div className="min-w-0">
+        <InvestigatorByline alias={item.published_alias} avatarId={item.published_avatar}/>
         <div className="break-all font-mono text-sm">{item.wallet}</div>
         <p className="!m-0">{tiers[item.tier].name} · Published {utc(Date.parse(item.created_date) / 1000)}</p>
       </div>

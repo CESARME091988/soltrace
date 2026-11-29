@@ -28,6 +28,19 @@
     "page_count": {
       "type": "integer",
       "minimum": 1
+    },
+    "published_alias": {
+      "type": "string",
+      "maxLength": 24,
+      "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9 _-]{1,23})?$"
+    },
+    "published_avatar": {
+      "type": "string",
+      "enum": [
+        "",
+        "mint-sentinel",
+        "violet-validator"
+      ]
     }
   },
   "required": [

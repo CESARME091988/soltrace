@@ -2,11 +2,13 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth-middleware';
 import { openInvestigation, readInvestigationParts, readSavedPage } from '@/lib/investigation-store.server';
+import { cyberAvatars } from '@/lib/cyber-avatars';
+import { validInvestigatorAlias } from '@/lib/investigator-alias';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const cursor = z.string().max(2048).optional();
 const store = context => context.getBase44().asServiceRole.entities.PublishedInvestigation;
-const fields = ({ id, wallet, tier, depth, page_count, created_date }) => ({ id, wallet, tier, depth, page_count, created_date });
+const fields = ({ id, wallet, tier, depth, page_count, created_date, published_alias, published_avatar }) => ({ id, wallet, tier, depth, page_count, created_date, published_alias, published_avatar });
 
 export const publishInvestigation = createServerFn({ method: 'POST' }).middleware([requireUser])
   .validator(z.object({ id, pages: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }))
@@ -18,7 +20,15 @@ export const publishInvestigation = createServerFn({ method: 'POST' }).middlewar
     const key = { source_id: saved.id, page_count: data.pages };
     const entity = store(context);
     const { items: [existing] } = await entity.filter(key, { limit: 1 });
-    const published = existing ?? await entity.create({ ...key, wallet: saved.wallet, tier: saved.tier, depth: saved.depth });
+    const alias = typeof context.user.investigator_alias === 'string' ? context.user.investigator_alias.trim() : '';
+    const identity = {
+      published_alias: validInvestigatorAlias(alias) ? alias : '',
+      published_avatar: cyberAvatars.some(item => item.id === context.user.cyber_avatar) ? context.user.cyber_avatar : '',
+    };
+    const published = existing
+      ? existing.published_alias === identity.published_alias && existing.published_avatar === identity.published_avatar
+        ? existing : await entity.update(existing.id, identity)
+      : await entity.create({ ...key, ...identity, wallet: saved.wallet, tier: saved.tier, depth: saved.depth });
     return { id: published.id };
   });
 

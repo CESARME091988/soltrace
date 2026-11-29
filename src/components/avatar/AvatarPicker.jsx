@@ -5,22 +5,35 @@ import { Image } from '@/components/ui/image';
 import { Button } from '@/components/ui/button';
 import { authQuery } from '@/lib/AuthContext';
 import { cyberAvatars } from '@/lib/cyber-avatars';
+import { validInvestigatorAlias } from '@/lib/investigator-alias';
 
-export default function AvatarPicker({ saved }) {
+export default function AvatarPicker({ saved, savedAlias }) {
   const [draft, setDraft] = useState(null);
+  const [aliasDraft, setAliasDraft] = useState(null);
   const selected = draft ?? saved;
+  const alias = (aliasDraft ?? savedAlias).trim();
+  const valid = validInvestigatorAlias(alias);
+  const dirty = alias !== savedAlias || selected !== saved;
   const client = useQueryClient();
   const save = useMutation({
-    mutationFn: id => base44.auth.updateMe({ cyber_avatar: id }),
-    onSuccess: (_, id) => {
-      client.setQueryData(authQuery.queryKey, current => current?.user ? { ...current, user: { ...current.user, cyber_avatar: id } } : current);
+    mutationFn: patch => base44.auth.updateMe(patch),
+    onSuccess: (_, patch) => {
+      client.setQueryData(authQuery.queryKey, current => current?.user ? { ...current, user: { ...current.user, ...patch } } : current);
       setDraft(null);
+      setAliasDraft(null);
     },
   });
   return <form className="space-y-5" onSubmit={event => {
     event.preventDefault();
-    if (!save.isPending && selected !== saved && cyberAvatars.some(item => item.id === selected)) save.mutate(selected);
+    if (valid && dirty && !save.isPending) save.mutate({ investigator_alias: alias, ...(draft ? { cyber_avatar: draft } : {}) });
   }}>
+    <div className="space-y-2">
+      <label htmlFor="investigator-alias" className="block font-semibold">Investigator pseudonym (optional)</label>
+      <input id="investigator-alias" value={aliasDraft ?? savedAlias} onChange={event => { save.reset(); setAliasDraft(event.target.value); }}
+        maxLength={24} autoComplete="off" placeholder="e.g. Cipher Nomad" disabled={save.isPending} aria-describedby="investigator-alias-hint"
+        aria-invalid={!valid} className="w-full max-w-sm rounded-md border bg-card px-3 py-2 text-foreground"/>
+      <p id="investigator-alias-hint" className="text-sm text-muted-foreground">Use 2–24 letters, numbers, spaces, dashes, or underscores, starting with a letter or number. Don’t use your real name or a handle tied to you. Leave it blank to publish as Anonymous investigator.</p>
+    </div>
     <fieldset disabled={save.isPending}>
       <legend className="sr-only">Cyber robot avatar</legend>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -37,8 +50,8 @@ export default function AvatarPicker({ saved }) {
         </label>)}
       </div>
     </fieldset>
-    <Button type="submit" disabled={!selected || selected === saved || save.isPending}>{save.isPending ? 'Saving…' : 'Save avatar'}</Button>
-    {save.isSuccess && <p role="status" className="text-sm text-primary">Avatar saved.</p>}
-    {save.isError && <p role="alert" className="text-sm text-destructive">Could not save your avatar. Please try again.</p>}
+    <Button type="submit" disabled={!valid || !dirty || save.isPending}>{save.isPending ? 'Saving…' : 'Save investigator profile'}</Button>
+    {save.isSuccess && <p role="status" className="text-sm text-primary">Investigator profile saved.</p>}
+    {save.isError && <p role="alert" className="text-sm text-destructive">Could not save your investigator profile. Please try again.</p>}
   </form>;
 }

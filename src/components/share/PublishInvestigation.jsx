@@ -29,6 +29,7 @@ export default function PublishInvestigation({ investigationId, pages, partial, 
   return <div className="grid gap-2 rounded-md border bg-card p-3">
     <h3 className="font-semibold">Publish in app</h3>
     <p className="text-sm text-muted-foreground">Making this public lets other signed-in SolTrace users find the report, explore its maps and inspect its recorded transfers. They can’t edit or resume your saved trace.{partial && ' Only the results collected so far will be published.'}</p>
+    {!id && <p className="text-sm text-muted-foreground">SolTrace shows your saved <Link to="/avatar" className="underline">investigator pseudonym and avatar</Link>, not your account name or email. Publishing this version again updates its byline.</p>}
     {id ? <>
       <Link to="/shared-investigations/$publicationId" params={{ publicationId: id }} className="text-sm text-primary underline">Open published investigation</Link>
       <div className="flex flex-wrap items-center gap-2">
