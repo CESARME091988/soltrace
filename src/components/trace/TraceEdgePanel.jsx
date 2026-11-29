@@ -10,7 +10,7 @@ export default function TraceEdgePanel({ transfers, onClose }) {
   const last = Math.max(0, Math.ceil(transfers.length / PAGE_SIZE) - 1);
   const current = Math.min(page, last);
   return <aside className="trace-panel" aria-label="Selected transfer details">
-    <div className="panel-title"><small>TRANSFER INSPECTOR</small><button type="button" onClick={onClose}>Close ×</button></div>
+    <div className="panel-title"><small>TRANSFER INSPECTOR</small>{onClose && <button type="button" onClick={onClose}>Close ×</button>}</div>
     <h3>{transfers.length} {transfers.length === 1 ? 'transfer' : 'transfers'}</h3>
     {transfers.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map((f, i) => <article key={`${f.t.sig}:${current * PAGE_SIZE + i}`}>
       <small>{utc(f.t.time)}</small>

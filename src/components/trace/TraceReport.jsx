@@ -30,7 +30,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, gr
         <>
           <TraceSummary view={view} />
           <Suspense fallback={<p role="status">Loading wallet flow map…</p>}>
-            <TraceWalletFlow root={view.root} peers={findings.peers} />
+            <TraceWalletFlow view={view} peers={findings.peers} />
           </Suspense>
           <TraceFindings findings={findings} partial={partial} />
           {pdfAllowed && !busy && <TraceBridgePaths key={view.root} rows={view.rows}/>}
