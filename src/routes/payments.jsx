@@ -35,7 +35,7 @@ function Payments() {
   }
   return <main className="report rwrap lookup pb-10">
     {simulation ? <PaymentSimulation key={user?.id ?? 'anonymous'} user={user} authLoading={isLoadingAuth} onSignIn={navigateToLogin}/> : <>
-      <section><div className="flex flex-wrap items-baseline justify-between gap-2"><small>SOLTRACE / ACCESS</small><Link to="/payments" search={{ simulation: simulation ? undefined : true }} className="text-xs underline">{simulation ? 'Exit test mode' : 'Open payment test mode'}</Link></div><h1 className="mt-2 text-4xl font-bold tracking-tight">Solana plans</h1><p>Compare three ways to unlock more wallet-tracing tools.</p>
+      <section><div className="flex flex-wrap items-baseline justify-between gap-2"><small>SOLTRACE / ACCESS</small><Link to="/payments" search={{ simulation: simulation ? undefined : true }} className="text-xs underline">{simulation ? 'Exit test mode' : 'Open payment test mode'}</Link></div><h1 className="mt-2 text-4xl font-bold tracking-tight">Solana plans</h1><p>Start with a free preview or choose a paid pass for more wallet-tracing tools.</p>
         {!ready && <p>Payments are not being accepted yet.</p>}
         <PaymentTiers ready={ready} busy={isLoadingAuth || begin.isPending} onSelect={selectTier} ownerTest={pass.data?.ownerTest} />
         {begin.isError && <p role="alert">Could not start checkout. Try again.</p>}

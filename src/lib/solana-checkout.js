@@ -28,10 +28,11 @@ export const beginSolanaPayment = createServerFn({ method: 'POST' }).middleware(
   .validator(z.object({ tier: z.enum(['snapshot', 'deep', 'full']) }))
   .handler(async ({ context, data }) => {
     if (!ready()) return { error: 'Solana checkout is not available yet.' };
-    const now = Date.now(), query = { ...ownQuery(context), tier: data.tier, status: 'pending', expires_at: { $gt: iso(now) } };
+    const now = Date.now(), lamports = tiers[data.tier].lamports;
+    const query = { ...ownQuery(context), tier: data.tier, lamports, status: 'pending', expires_at: { $gt: iso(now) } };
     const { items } = await scoped(context).filter(query, { sort: '-created_date', limit: 1 });
     if (items[0]) return { payment: items[0] };
-    const payment = await service(context).create({ ...ownQuery(context), tier: data.tier, reference: newReference(), recipient: recipient(), lamports: tiers[data.tier].lamports, status: 'pending', expires_at: iso(now + 900_000), next_check_at: iso(now) });
+    const payment = await service(context).create({ ...ownQuery(context), tier: data.tier, reference: newReference(), recipient: recipient(), lamports, status: 'pending', expires_at: iso(now + 900_000), next_check_at: iso(now) });
     return { payment };
   });
 
