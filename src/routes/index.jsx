@@ -34,7 +34,7 @@ function Report() {
         <div className="chain-row">{chains.map(([name, amount, note]) => <article key={name} style={{ '--chain': `var(--${name.toLowerCase()})` }}><strong>{name}</strong><div className="metric">{amount}</div><p>{note}</p></article>)}</div>
         <details><summary>Bitcoin address distribution</summary><p>Of 19 FBI-listed addresses, 17 reportedly received exactly 1,000 BTC each; the others received 832.5 and 437.7 BTC. The rounded total of 18,270 BTC was valued at about $1.1B and reported unmoved as of November 29. This wallet valuation is distinct from the $1.5B chain estimate.</p></details>
       </div></section>
-      <section className="scene" id="wallet"><div className="rwrap"><DeepDive /></div></section>
+      <section className="scene" id="wallet" aria-labelledby="solana-scene-title"><DeepDive /></section>
       <section className="scene" id="status"><div className="rwrap">
         <small>04 / RECOVERY MONITOR</small><h2>Current status</h2>
         <table><tbody>{[['Bitcoin CoinJoin activity', '$247M'], ['USDT frozen by Tether', '$1.56B'], ['USDC frozen by Circle', '$823M'], ['Binance replenishment as of Oct 31', <a href="https://www.binance.com/en/blog/community/3229153443759566763">98% of impacted token assets</a>]].map(([a, b]) => <tr key={a}><th>{a}</th><td>{b}</td></tr>)}</tbody></table>
