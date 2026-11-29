@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 
 export default function TracePdfDownload({ view }) {
+  const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
@@ -12,7 +14,9 @@ export default function TracePdfDownload({ view }) {
       const [{ jsPDF }, { buildTracePdf }] = await Promise.all([
         import('jspdf'), import('@/lib/trace-pdf'),
       ]);
-      buildTracePdf(jsPDF, view).save(`soltrace-${view.root}.pdf`);
+      const bridges = view.rows.filter(row => row.bridgeCandidate).flatMap(row =>
+        queryClient.getQueryData(['circle-transfer', row.sig])?.movements?.map(path => ({ ...path, signature: row.sig })) ?? []);
+      buildTracePdf(jsPDF, view, bridges).save(`soltrace-${view.root}.pdf`);
     } catch {
       setError(true);
     } finally {

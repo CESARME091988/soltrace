@@ -1,10 +1,11 @@
 import { formatUnits } from '@/components/Amount';
 import { totals, traceDepthLabel, utc } from '@/lib/trace-model';
 import { writeMemecoinEvidence } from '@/lib/trace-pdf-memecoin';
+import { writeBridgeEvidence } from '@/lib/trace-pdf-bridge';
 
 const explorerPaths = { transaction: 'tx', account: 'account', mint: 'token' };
 
-export function buildTracePdf(Pdf, view) {
+export function buildTracePdf(Pdf, view, bridges = []) {
   const doc = new Pdf({ unit: 'pt', format: 'a4' });
   const { width, height } = doc.internal.pageSize;
   const margin = 38, lineHeight = 14;
@@ -37,8 +38,8 @@ export function buildTracePdf(Pdf, view) {
   text(`Solana mainnet | Finalized history | Requested depth: ${traceDepthLabel(view.depth)}`);
   text(`${view.pages} pages retrieved | ${view.rows.length} unique transactions`);
   text(view.remaining ? 'Partial trace: more history remains. Totals reflect only downloaded pages.' : 'Trace finished at the requested depth. Coverage is limited to the history returned by Helius.');
-  text('This report covers Solana only. Parsed transfers do not establish wallet ownership or cross-chain links.');
-  text('Blue evidence links open the corresponding record on Solscan.');
+  text('Transaction history covers Solana. Parsed transfers alone do not establish wallet ownership or cross-chain links.');
+  text('Blue evidence links open the corresponding record in its blockchain explorer.');
   const transfers = view.rows.flatMap(row => row.transfers).filter(t => t.a !== t.b);
   for (const [label, field] of [['Wallet inflows', 'b'], ['Wallet outflows', 'a']]) {
     heading(label);
@@ -46,9 +47,11 @@ export function buildTracePdf(Pdf, view) {
     if (!amounts.length) text('None in the retrieved history.');
     for (const t of amounts) text(amount(t), { mono: true });
   }
-  writeMemecoinEvidence(view, { heading, text, evidenceLink, keepTogether: lines => {
+  const evidence = { heading, text, evidenceLink, keepTogether: lines => {
     if (y + lines * lineHeight > height - 52) { doc.addPage(); y = 44; }
-  } });
+  } };
+  writeBridgeEvidence(bridges, evidence);
+  writeMemecoinEvidence(view, evidence);
   heading('Transaction evidence');
   const rows = [...view.rows].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
   for (const [i, row] of rows.entries()) {
