@@ -2,7 +2,8 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth-middleware';
 import { activeTracePass } from '@/lib/trace-pass.server';
-import { caseShareId, reportKey, shareId, sharePayload, sharePlatform } from '@/lib/share-schema';
+import { caseShare, caseRows } from '@/lib/share-case';
+import { caseShareId, reportKey, shareId, sharePayload, sharePlatform, traceShareId } from '@/lib/share-schema';
 
 const store = context => context.getBase44().asServiceRole.entities;
 async function find(context, id) {
@@ -37,6 +38,17 @@ export const publishSharedReport = createServerFn({ method: 'POST' }).middleware
     }
     if (id !== await reportKey(report)) throw new Error('Report preview changed. Open sharing again.');
     if (!await find(context, id)) await store(context).SharedReport.create({ share_id: id, payload: report });
+    return id;
+  });
+
+export const publishCaseShare = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator(z.object({ id: z.string().length(32).regex(traceShareId), tier: z.enum(['deep', 'full']), node: z.number().int().min(0).max(caseRows.length - 1).nullable() }))
+  .handler(async ({ data: { id, tier, node }, context }) => {
+    const pass = await activeTracePass(context);
+    if (pass?.tier !== 'full' && !(pass?.tier === 'deep' && tier === 'deep')) throw new Error('An active pass for this sharing format is required.');
+    const report = caseShare(tier, node);
+    if (id !== await reportKey(report)) throw new Error('Report preview changed. Open sharing again.');
+    if (!await find(context, id)) await store(context).SharedReport.create({ share_id: id, payload: { ...report, caseNode: node } });
     return id;
   });
 

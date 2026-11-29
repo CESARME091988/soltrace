@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { platforms, sharePost } from '@/lib/share-posts';
-import { publishSharedReport, recordReportShare } from '@/lib/share-server';
+import { publishCaseShare, publishSharedReport, recordReportShare } from '@/lib/share-server';
 
-export default function ShareActions({ id, report, path, trace, full, refresh }) {
+export default function ShareActions({ id, report, path, publication, full, refresh }) {
   const [selected, select] = useState('x');
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -14,15 +14,15 @@ export default function ShareActions({ id, report, path, trace, full, refresh })
   async function perform(download = false) {
     if (pending) return;
     setPending(true); setFeedback('');
-    let completed = false, published = !trace;
+    let completed = false, published = !publication;
     try {
-      const publication = trace ? publishSharedReport({ data: { id, report } }).then(() => { published = true; }) : Promise.resolve();
-      if (download) { await publication; (await import('@/lib/share-png')).downloadSharePng(report, id); }
-      else if (trace && typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
-        const contents = publication.then(() => new Blob([post], { type: 'text/plain' }));
+      const save = publication ? ('report' in publication ? publishSharedReport : publishCaseShare)({ data: publication }).then(() => { published = true; }) : Promise.resolve();
+      if (download) { await save; (await import('@/lib/share-png')).downloadSharePng(report, id); }
+      else if (publication && typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
+        const contents = save.then(() => new Blob([post], { type: 'text/plain' }));
         try { await Promise.all([navigator.clipboard.write([new ClipboardItem({ 'text/plain': contents })]), contents]); }
         catch { await contents; await navigator.clipboard.writeText(post); }
-      } else { await publication; await navigator.clipboard.writeText(post); }
+      } else { await save; await navigator.clipboard.writeText(post); }
       completed = true;
       setFeedback(download ? 'Infographic downloaded.' : 'Copied to clipboard.');
       await recordReportShare({ data: { id, platform: download ? 'png' : selected === 'png' ? 'link' : selected } });

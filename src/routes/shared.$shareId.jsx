@@ -19,6 +19,7 @@ export const Route = createFileRoute('/shared/$shareId')({
     if (!traceShareId.test(shareId)) throw notFound();
     const report = await loadSharedReport({ data: shareId });
     if (!report) throw notFound();
+    if ('caseNode' in report) return { kind: 'case', index: report.caseNode ?? 1, report };
     return { kind: 'trace', report };
   },
   head: ({ loaderData }) => soltracePageMeta(`${loaderData?.report.title ?? 'Shared report'} | SolTrace`, 'Explore the evidence included in this SolTrace share.'),
@@ -34,7 +35,7 @@ function PublicReport() {
       {kind === 'trace' && <p>This snapshot preserves the results included by the sharer. It does not update automatically or independently verify their claims.</p>}
       {kind === 'case' && caseRows[index] && <FlowMap key={index} initialNode={index}/>}
     </section>
-    {!!report.graph?.nodes.length && <ClientOnly fallback={<p>Loading transfer network…</p>}><Suspense fallback={<p role="status">Loading transfer network…</p>}><SharedGraph graph={report.graph} wallet={report.wallet}/></Suspense></ClientOnly>}
+    {kind === 'trace' && !!report.graph?.nodes.length && <ClientOnly fallback={<p>Loading transfer network…</p>}><Suspense fallback={<p role="status">Loading transfer network…</p>}><SharedGraph graph={report.graph} wallet={report.wallet}/></Suspense></ClientOnly>}
     {!!report.steps.length && <section><h2>Hop-by-hop breakdown</h2><ol className="grid list-disc gap-2 pl-5">{report.steps.map((step, i) => <li key={i} className="break-words">{step}</li>)}</ol></section>}
     {!!report.narrative.length && <section><h2>Investigation narrative</h2>{report.narrative.map((line, i) => <p key={i} className="break-words">{line}</p>)}</section>}
   </main>;
