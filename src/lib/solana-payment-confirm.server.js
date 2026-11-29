@@ -17,7 +17,11 @@ export async function rpc(method, params, timeout = 8000) {
 
 export async function confirmFinalizedPayment(records, payment, signature, timeout) {
   const { result: tx, unavailable } = await rpc('getTransaction', [signature, { commitment: 'finalized', encoding: 'json', maxSupportedTransactionVersion: 0 }], timeout);
-  if (unavailable || !tx) return { state: 'waiting' };
+  return verifyPaymentProof(records, payment, signature, unavailable ? null : tx);
+}
+
+export async function verifyPaymentProof(records, payment, signature, tx) {
+  if (!tx) return { state: 'waiting' };
   if (!matchesPayment(tx, payment, signature)) return { state: 'mismatch' };
   const patch = { status: 'confirmed', signature, access_until: iso(Date.now() + tiers[payment.tier].hours * 3_600_000) };
   const update = await records.updateMany({ id: payment.id, owner_id: payment.owner_id, status: 'pending' }, { $set: patch });

@@ -26,7 +26,7 @@ export function paymentCandidates(events, recipient) {
   });
 }
 
-export async function processPaymentNotifications(records, candidates, recipient) {
+export async function processPaymentNotifications(records, candidates, recipient, verify = confirmFinalizedPayment) {
   const references = [...new Set(candidates.flatMap(c => [...c.references]))];
   if (!references.length) return;
   const pending = [];
@@ -39,7 +39,7 @@ export async function processPaymentNotifications(records, candidates, recipient
     let signatures = [...new Set(candidates.filter(c => c.references.has(payment.reference)).map(c => c.signature))];
     for (const delay of [0, 5000, 6000, 6000]) {
       if (delay) await pause(delay);
-      const results = await Promise.all(signatures.map(s => confirmFinalizedPayment(records, payment, s, 2000)));
+      const results = await Promise.all(signatures.map(s => verify(records, payment, s, 2000)));
       if (results.some(r => r.state === 'confirmed')) return;
       signatures = signatures.filter((_, i) => results[i].state === 'waiting');
       if (!signatures.length) return;

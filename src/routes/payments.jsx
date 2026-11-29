@@ -6,13 +6,16 @@ import { beginSolanaPayment, solanaCheckoutReady } from '@/lib/solana-checkout';
 import PaymentTiers from '@/components/payments/PaymentTiers';
 import PaymentHistory from '@/components/payments/PaymentHistory';
 import SolanaCheckout from '@/components/payments/SolanaCheckout';
+import PaymentSimulation from '@/components/payments/PaymentSimulation';
 import '@/components/report/report.css';
 
 export const Route = createFileRoute('/payments')({ ssr: false,
+  validateSearch: search => ({ simulation: search.simulation === true ? true : undefined }),
   loader: () => solanaCheckoutReady(), head: () => ({ meta: [{ title: 'Payments and access tiers | SolTrace' }] }), component: Payments });
 
 function Payments() {
   const ready = Route.useLoaderData();
+  const { simulation } = Route.useSearch();
   const { user, isLoadingAuth, navigateToLogin } = useAuth();
   const [order, setOrder] = useState(null);
   const queryClient = useQueryClient();
@@ -28,14 +31,16 @@ function Payments() {
     begin.mutate(tier);
   }
   return <main className="report rwrap lookup pb-10">
-    <nav className="flex flex-wrap gap-5" aria-label="SolTrace"><Link to="/">Home</Link><Link to="/trace">Wallet tracer</Link></nav>
-    <section><small>SOLTRACE / ACCESS</small><h1 className="mt-2 text-4xl font-bold tracking-tight">Solana plans</h1><p>Compare three ways to unlock more wallet-tracing tools.</p>
-      {!ready && <p>Payments are not being accepted yet.</p>}
-      <PaymentTiers ready={ready} busy={isLoadingAuth || begin.isPending} onSelect={selectTier} />
-      {begin.isError && <p role="alert">Could not start checkout. Try again.</p>}
-    </section>
-    {user && order?.owner_id === user.id && <SolanaCheckout key={order.id} order={order} onRetry={selectTier} onConfirmed={refreshHistory} />}
-    {user && <PaymentHistory userId={user.id} onSelect={setOrder} />}
-    <footer className="pt-5 text-sm text-muted-foreground">Solana mainnet only. Payments are non-refundable.</footer>
+    <nav className="flex flex-wrap gap-5" aria-label="SolTrace"><Link to="/">Home</Link><Link to="/trace">Wallet tracer</Link><Link to="/payments" search={{ simulation: simulation ? undefined : true }} className="ml-auto">{simulation ? 'Exit test mode' : 'Open payment test mode'}</Link></nav>
+    {simulation ? <PaymentSimulation key={user?.id ?? 'anonymous'} user={user} authLoading={isLoadingAuth} onSignIn={navigateToLogin}/> : <>
+      <section><small>SOLTRACE / ACCESS</small><h1 className="mt-2 text-4xl font-bold tracking-tight">Solana plans</h1><p>Compare three ways to unlock more wallet-tracing tools.</p>
+        {!ready && <p>Payments are not being accepted yet.</p>}
+        <PaymentTiers ready={ready} busy={isLoadingAuth || begin.isPending} onSelect={selectTier} />
+        {begin.isError && <p role="alert">Could not start checkout. Try again.</p>}
+      </section>
+      {user && order?.owner_id === user.id && <SolanaCheckout key={order.id} order={order} onRetry={selectTier} onConfirmed={refreshHistory} />}
+      {user && <PaymentHistory userId={user.id} onSelect={setOrder} />}
+      <footer className="pt-5 text-sm text-muted-foreground">Solana mainnet only. Payments are non-refundable.</footer>
+    </>}
   </main>;
 }
