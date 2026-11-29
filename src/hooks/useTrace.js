@@ -8,7 +8,7 @@ export default function useTrace(onAccessDenied){const active=useRef(null),seq=u
  if(page.accessDenied)onAccessDenied?.();
  if(page.error){if(page.wait){delay(true);timer.current=setTimeout(()=>delay(false),page.wait*1000)}emit(j,page.error);return}
  if(page.next&&v.before===page.next){emit(j,'Helius repeated its cursor. Paused to avoid duplicate requests.');return}
- for(const t of page.rows){if(!j.tx.has(t.sig))j.tx.set(t.sig,t);if(!j.accounts.has(v.a))j.accounts.set(v.a,new Set());j.accounts.get(v.a).add(t.sig);if(v.hop+1<j.depth)for(const f of t.transfers){const a=f.a===v.a?f.b:f.b===v.a?f.a:null;if(a&&validWallet(a)&&!j.seen.has(a)){j.seen.add(a);j.q.push({a,hop:v.hop+1})}}}
+ for(const t of page.rows){if(!j.tx.has(t.sig))j.tx.set(t.sig,t);if(!j.accounts.has(v.a))j.accounts.set(v.a,new Set());j.accounts.get(v.a).add(t.sig);if(j.depth==='unlimited'||v.hop+1<j.depth)for(const f of t.transfers){const a=f.a===v.a?f.b:f.b===v.a?f.a:null;if(a&&validWallet(a)&&!j.seen.has(a)){j.seen.add(a);j.q.push({a,hop:v.hop+1})}}}
  j.pages++;if(page.next)v.before=page.next;else j.q.shift();emit(j);if(++count===25&&j.q.length){emit(j,'Paused after 25 page requests to protect your Helius credits.');return}if(j.q.length)await new Promise(r=>setTimeout(r,200));}
  }catch{if(id===seq.current)emit(j,'History could not be loaded. Resume from the last successful page.')}finally{if(id===seq.current)loading(false)}}
  function start(root,depth){clearTimeout(timer.current);const j={root,depth,q:[{a:root,hop:0}],seen:new Set([root]),accounts:new Map(),tx:new Map(),pages:0};active.current=j;emit(j);run(j)}

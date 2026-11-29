@@ -1,5 +1,5 @@
 import { formatUnits } from '@/components/Amount';
-import { totals, utc } from '@/lib/trace-model';
+import { totals, traceDepthLabel, utc } from '@/lib/trace-model';
 
 export function buildTracePdf(Pdf, view) {
   const doc = new Pdf({ unit: 'pt', format: 'a4' });
@@ -21,7 +21,7 @@ export function buildTracePdf(Pdf, view) {
   text('SolTrace | Wallet investigation', { size: 21, bold: true });
   text(`Exported ${utc(Date.now() / 1000)}`);
   text(`Wallet: ${view.root}`, { mono: true });
-  text(`Solana mainnet | Finalized history | Requested depth: ${view.depth}`);
+  text(`Solana mainnet | Finalized history | Requested depth: ${traceDepthLabel(view.depth)}`);
   text(`${view.pages} pages retrieved | ${view.rows.length} unique transactions`);
   text(view.remaining ? 'Partial trace: more history remains. Totals reflect only downloaded pages.' : 'Trace finished at the requested depth. Coverage is limited to the history returned by Helius.');
   text('This report covers Solana only. Parsed transfers do not establish wallet ownership or cross-chain links.');

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { validWallet } from '@/lib/trace-model';
+import { canTraceDepth, traceDepthLabel, validWallet } from '@/lib/trace-model';
 import { tiers } from '@/lib/solana-tiers';
 import useTrace from '@/hooks/useTrace';
 import TraceForm from '@/components/trace/TraceForm';
@@ -13,7 +13,7 @@ export default function TraceWorkspace({ address, pass, onAccessDenied }) {
   const ref = useRef(null);
   const { view, busy, wait, start, pause, resume } = useTrace(onAccessDenied);
   const maxDepth = pass ? tiers[pass.tier].maxDepth : 0;
-  const allowedView = view && view.depth <= maxDepth;
+  const allowedView = view && canTraceDepth(view.depth, maxDepth);
   useEffect(() => {
     if (open && ref.current) {
       ref.current.focus({ preventScroll: true });
@@ -21,7 +21,7 @@ export default function TraceWorkspace({ address, pass, onAccessDenied }) {
     }
   }, [open]);
   function launch(wallet, hops) {
-    if (!maxDepth || hops > maxDepth || busy || wait) return;
+    if (!canTraceDepth(hops, maxDepth) || busy || wait) return;
     if (!validWallet(wallet)) { setError('Enter a valid 32-byte Solana address in Base58 format.'); return; }
     setError(''); setOpen(false); setValue(wallet); start(wallet, hops);
   }
@@ -29,7 +29,7 @@ export default function TraceWorkspace({ address, pass, onAccessDenied }) {
     <TraceForm value={value} onChange={setValue} depth={depth} onDepth={setDepth} maxDepth={maxDepth} onTrace={launch} disabled={busy || wait}/>
     {error && <p role="alert">{error}</p>}
     {allowedView && <div className="trace-meter" role="status">
-      <span>{busy ? 'Reading history…' : view.remaining ? 'Paused' : 'Complete'} · {view.depth} hop depth · {view.pages} pages · {view.rows.length} transactions</span>
+      <span>{busy ? 'Reading history…' : view.remaining ? 'Paused' : 'Complete'} · {traceDepthLabel(view.depth)} · {view.pages} pages · {view.rows.length} transactions</span>
       {busy ? <button type="button" onClick={pause}>Pause</button> : view.remaining > 0 ? view.pages > 0 ?
         <button className="action" type="button" aria-expanded={open} aria-controls={open ? 'trace-report' : undefined} onClick={() => setOpen(!open)}>{open ? 'Hide partial report' : 'Show partial report'}</button> :
         <button type="button" disabled={wait} onClick={resume}>{wait ? 'Waiting for rate limit…' : 'Resume'}</button> : null}
