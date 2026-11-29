@@ -1,27 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/")({
-  head: () => ({ meta: [{ title: "Base44 App" }] }),
-  component: HomePage,
-});
-
-function HomePage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-6">
-      <div className="flex max-w-sm flex-col items-center text-center">
-        <div aria-hidden="true" className="mb-8 w-40 space-y-2.5 rounded-xl border bg-card p-4 shadow-sm">
-          <div className="h-2 w-12 rounded-full bg-foreground/80" />
-          <div className="h-2 w-full rounded-full bg-muted" />
-          <div className="h-2 w-3/4 rounded-full bg-muted" />
-          <div className="grid grid-cols-3 gap-2 pt-1.5">
-            <div className="h-8 rounded-md bg-muted" />
-            <div className="h-8 rounded-md bg-muted" />
-            <div className="h-8 rounded-md bg-muted" />
-          </div>
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Your app will appear here</h1>
-        <p className="mt-2 text-balance text-sm text-muted-foreground">Describe what you want to build, and this page becomes it.</p>
-      </div>
-    </main>
-  );
-}
+import {createFileRoute} from '@tanstack/react-router';
+import {useState} from 'react';
+import {Activity, ArrowUpRight, Box, Braces, Check, ChevronDown, Fingerprint, Layers3, MousePointer2, Terminal, Wallet} from 'lucide-react';
+import Address from '@/components/Address';
+import Amount from '@/components/Amount';
+import Signal from '@/components/Signal';
+import '@/components/foundation.css';
+export const Route=createFileRoute('/')({head:()=>({meta:[{title:'SolTrace | System foundation'},{name:'description',content:'SolTrace blockchain address and amount component workspace.'}]}),component:Home});
+const chains=[['Ethereum','ETH','#627EEA','⟠'],['Bitcoin','BTC','#F7931A','₿'],['Solana','SOL','#9945FF','≋'],['Tron','TRX','#FF0013','▽'],['XRP','XRP','#232B2B','×']];
+const samples={Solana:['AffzFDKZbyMiU11zmVBoAqD25ugpr7xoWWyRyGigBEaU','1250500000000',9,'SOL','lamports'],Ethereum:['0x00000000219ab540356cBB839Cbe05303d7705Fa','1250500000000000000',18,'ETH','wei'],Bitcoin:['1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa','125050000',8,'BTC','satoshis']};
+function Home(){const [chain,setChain]=useState('Solana');const [addr,units,dec,sym,base]=samples[chain];return <div className="foundation"><header><div className="shell top"><div className="brand"><span className="mark"><Activity/></span>SolTrace</div><span className="version mono">v0.1.0</span><span className="system mono"><i/> System online</span></div></header><main className="shell"><section className="hero"><div className="hero-copy"><div className="kicker"><span/> SOLTRACE WORKSPACE</div><h1>System foundation<span>.</span></h1><p>The visual language and core components of SolTrace.</p></div><div className="instrument"><div className="signal-label mono">FIG 01 <b>/</b> SIGNAL TRACE</div><Signal/></div></section><div className="section-head"><div><div className="kicker">01 <span/> COMPONENTS</div><h2>Component playground</h2></div><div className="select-wrap"><i style={{background:chains.find(c=>c[0]===chain)[2]}}/><select aria-label="Example blockchain" value={chain} onChange={e=>setChain(e.target.value)}>{Object.keys(samples).map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={14}/></div></div><div className="cards"><article><div className="card-head"><span className="icon"><Fingerprint/></span><span className="tag">COMPONENT 01</span></div><h3>Address</h3><p>A copyable, explorer-linked wallet identifier.</p><div className="stage"><label>WALLET ADDRESS</label><Address chain={chain} address={addr}/></div><div className="note"><MousePointer2/> Click to copy <b>·</b> Double-click to explore <ArrowUpRight/></div></article><article><div className="card-head"><span className="icon"><Braces/></span><span className="tag">COMPONENT 02</span></div><h3>Amount</h3><p>Raw token units, formatted for readability.</p><div className="stage"><label>FORMATTED OUTPUT</label><Amount units={units} decimals={dec} symbol={sym}/></div><div className="note"><Terminal/> <span className="mono">{units}</span> {base}</div></article></div><section className="palette"><div className="kicker">02 <span/> DESIGN TOKENS</div><h2>Blockchain palette</h2><div className="swatches">{chains.map(([name,symbol,color,glyph])=><div key={name} className="swatch" style={{'--sw':color}}><div className="swatchbar"/><div className="swatchname"><span className="coin">{glyph}</span>{name}</div><div className="hex mono">{color}</div></div>)}</div></section></main><footer className="shell"><span><Activity size={14}/> SolTrace foundation</span><span className="mono">SYSTEM / v0.1.0</span></footer></div>;}

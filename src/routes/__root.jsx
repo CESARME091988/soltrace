@@ -12,11 +12,12 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Base44 App" },
-      { name: "description", content: "A full-stack Base44 app built with TanStack Start." },
+      { title: "SolTrace" },
+      { name: "description", content: "SolTrace blockchain investigation workspace." },
     ],
     // No icon link: the platform adds the app's logo when serving.
     links: [
+      { rel: "stylesheet", href: 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap' },
       { rel: "stylesheet", href: appCss },
     ],
   }),
