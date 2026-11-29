@@ -1,9 +1,7 @@
-// Only the verified SolTrace owner account can use the unpaid passes.
-const ownerAccountId = '6b0c27a19f521d6095bea04c';
+import { isSoltraceOwner } from '@/lib/soltrace-owner';
 
 export async function activeTracePass(context, testTier = 'full') {
-  const { user } = context;
-  if (user.id === ownerAccountId && user.role === 'admin' && user.collaborator_role === 'editor') {
+  if (isSoltraceOwner(context.user)) {
     return { tier: testTier, ownerTest: true };
   }
   const payments = context.getBase44().entities.SolanaPayment;
