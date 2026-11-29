@@ -12,6 +12,7 @@ const links = [
   { label: 'Solana', to: '/', hash: 'wallet' },
   { label: 'Status', to: '/', hash: 'status' },
   { label: 'Investigate', to: '/', hash: 'investigate' },
+  { label: 'Roadmap', to: '/', hash: 'roadmap' },
   { label: 'Shared Investigations', to: '/shared-investigations' },
   { label: 'Payments', to: '/payments' },
 ];

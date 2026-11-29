@@ -6,6 +6,7 @@ import DeepDive from '@/components/report/DeepDive';
 import ChainScene from '@/components/report/ChainScene';
 import RecoveryScene from '@/components/report/RecoveryScene';
 import TraceSceneLink from '@/components/report/TraceSceneLink';
+import RoadmapScene from '@/components/report/RoadmapScene';
 import { alertUrl } from '@/components/report/data';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import '@/components/report/report.css';
@@ -40,6 +41,7 @@ function Report() {
         <TraceSceneLink />
         <footer><a href={alertUrl} target="_blank" rel="noreferrer">FBI alert · October 31, 2026 ↗</a><p>Public-information research only. The FBI advisory describes the attribution and a loss exceeding $6 billion. Detailed amounts and flows are estimates from the supplied brief, not independently verified live balances. Transaction-level signatures were not supplied; an association does not establish ownership.</p></footer>
       </div></section>
+      <RoadmapScene />
     </main>
   </div>;
 }
