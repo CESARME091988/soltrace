@@ -4,6 +4,8 @@ import Amount from '@/components/Amount';
 import SolanaSceneInspector from '@/components/report/SolanaSceneInspector';
 import SolanaCaseExplorer from '@/components/report/SolanaCaseExplorer';
 import { wallet } from '@/components/report/data';
+import WalletBalances from '@/components/WalletBalances';
+import { useWalletBalances } from '@/hooks/useWalletBalances';
 import '@/components/report/solana-scene.css';
 
 const SolanaSceneGraph = lazy(() => import('@/components/report/SolanaSceneGraph'));
@@ -11,6 +13,7 @@ const SolanaSceneGraph = lazy(() => import('@/components/report/SolanaSceneGraph
 export default function DeepDive() {
   const scene = useRef(null);
   const [visible, setVisible] = useState(false);
+  const balances = useWalletBalances({ shareId: 'case-001', enabled: visible });
   const [selected, select] = useState(1);
   const [scope, setScope] = useState(null);
   const opener = useRef(null);
@@ -47,6 +50,7 @@ export default function DeepDive() {
       {visible ? <Suspense fallback={placeholder}><SolanaSceneGraph selected={selected} onSelect={inspectNode} onRoute={inspectRoute} /></Suspense> : placeholder}
     </div>
     <SolanaSceneInspector selected={selected} onSelect={inspectNode} onRoute={inspectRoute} />
+    {visible && <div className="col-span-full"><WalletBalances query={balances}/></div>}
     <SolanaCaseExplorer scope={scope} onOpen={open} onClose={() => { select(1); setScope(null); }} opener={opener} />
   </div>;
 }

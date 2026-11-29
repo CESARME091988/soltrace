@@ -1,4 +1,6 @@
-export function downloadSharePng(report, id) {
+import { walletBalanceAmounts, walletBalanceTime } from '@/lib/wallet-balance-format';
+
+export function downloadSharePng(report, id, balances) {
   const { nodes, edges } = report.graph;
   const canvas = document.createElement('canvas');
   canvas.width = 1800; canvas.height = 1360;
@@ -13,6 +15,9 @@ export function downloadSharePng(report, id) {
   c.stroke();
   c.fillStyle = '#a3efa8'; c.font = 'bold 36px sans-serif'; c.fillText('SolTrace', 70, 65);
   c.fillStyle = '#fff'; c.font = '22px sans-serif'; c.fillText(report.title, 70, 105);
+  c.font = '18px monospace';
+  c.fillText(balances ? `Current wallet balances: ${walletBalanceAmounts(balances).join(' | ')}` : 'Current wallet balances unavailable at export.', 70, 145);
+  if (balances) c.fillText(`Solana mainnet | Checked ${walletBalanceTime(balances)}`, 70, 170);
   for (const edge of edges) {
     const a = points.get(edge.source), b = points.get(edge.target);
     if (!a || !b) continue;

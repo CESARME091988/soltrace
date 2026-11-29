@@ -2,9 +2,11 @@ import { useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { platforms, sharePost } from '@/lib/share-posts';
 import { publishCaseShare, publishSharedReport, recordReportShare } from '@/lib/share-server';
+import { useWalletBalances } from '@/hooks/useWalletBalances';
 
-export default function ShareActions({ id, report, path, publication, full, investigation, onPublished, refresh }) {
+export default function ShareActions({ id, report, caseReport, path, publication, full, investigation, onPublished, refresh }) {
   const [selected, select] = useState(investigation ? 'link' : 'x');
+  const balances = useWalletBalances({ wallet: report.wallet, shareId: caseReport ? 'case-001' : undefined, enabled: selected === 'png' });
   const [linkReady, setLinkReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -23,7 +25,7 @@ export default function ShareActions({ id, report, path, publication, full, inve
         published = true;
         if (investigation) { setLinkReady(true); onPublished(); }
       }) : Promise.resolve();
-      if (download) { await save; (await import('@/lib/share-png')).downloadSharePng(report, id); }
+      if (download) { await save; (await import('@/lib/share-png')).downloadSharePng(report, id, balances.data); }
       else if (publication && typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
         const contents = save.then(() => new Blob([post], { type: 'text/plain' }));
         try { await Promise.all([navigator.clipboard.write([new ClipboardItem({ 'text/plain': contents })]), contents]); }
@@ -45,7 +47,7 @@ export default function ShareActions({ id, report, path, publication, full, inve
     </label>
     <div className="flex flex-wrap gap-2">
       <button type="button" className="action" disabled={pending} onClick={() => perform()}>{pending ? 'Preparing…' : selected === 'png' ? 'Copy infographic caption' : selected === 'link' ? 'Copy Link' : `Copy for ${name}`}</button>
-      {selected === 'png' && <button type="button" className="action" disabled={pending} onClick={() => perform(true)}>Download PNG</button>}
+      {selected === 'png' && <button type="button" className="action" disabled={pending || balances.isPending} onClick={() => perform(true)}>{balances.isPending ? 'Checking balances…' : 'Download PNG'}</button>}
       {linkReady && <Link to="/shared/$shareId" params={{ shareId: id }} className="self-center underline">Open shared report</Link>}
     </div>
     <p className="text-sm text-muted-foreground" role="status">{feedback}</p>

@@ -3,6 +3,8 @@ import { traceFindings } from '@/lib/trace-findings';
 import TraceFindings from '@/components/trace/TraceFindings';
 import ShareReport from '@/components/share/ShareReport';
 import TraceSummary from '@/components/trace/TraceSummary';
+import WalletBalances from '@/components/WalletBalances';
+import { useWalletBalances } from '@/hooks/useWalletBalances';
 const TraceGraph = lazy(() => import('@/components/trace/TraceGraph'));
 const TraceWalletFlow = lazy(() => import('@/components/trace/TraceWalletFlow'));
 import TracePanel from '@/components/trace/TracePanel';
@@ -16,6 +18,7 @@ export default function TraceReport(props) {
 
 function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume, pdfAllowed, tier, investigationId, readOnly }) {
   const [merged, merge] = useState(true);
+  const balances = useWalletBalances({ wallet: view.root });
   const partial = view.remaining > 0;
   const findings = useMemo(() => traceFindings(view), [view]);
   return (
@@ -24,8 +27,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, gr
       <h2 id="trace-report-title">{partial ? 'Trace report so far' : 'Trace report'}</h2>
       <p className="font-mono">{view.pages} {view.pages === 1 ? 'page' : 'pages'} retrieved · {view.rows.length} unique {view.rows.length === 1 ? 'transaction' : 'transactions'}</p>
       {!readOnly && <ShareReport key={view.root} view={view} tier={tier} merged={merged} investigationId={investigationId} busy={busy}/>}
-      {partial && <p>The totals and graph only reflect the pages retrieved so far.</p>}
-      {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view}/>}
+      {partial && <p>The historical transfer totals and graph only reflect the pages retrieved so far.</p>}
+      <WalletBalances query={balances}/>
+      {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       {view.rows.length > 0 ? (
         <>
           <TraceSummary view={view} />

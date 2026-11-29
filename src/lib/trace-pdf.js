@@ -2,10 +2,11 @@ import { formatUnits } from '@/components/Amount';
 import { totals, traceDepthLabel, utc } from '@/lib/trace-model';
 import { writeMemecoinEvidence } from '@/lib/trace-pdf-memecoin';
 import { writeBridgeEvidence } from '@/lib/trace-pdf-bridge';
+import { walletBalanceAmounts, walletBalanceTime } from '@/lib/wallet-balance-format';
 
 const explorerPaths = { transaction: 'tx', account: 'account', mint: 'token' };
 
-export function buildTracePdf(Pdf, view, bridges = []) {
+export function buildTracePdf(Pdf, view, bridges = [], balances) {
   const doc = new Pdf({ unit: 'pt', format: 'a4' });
   const { width, height } = doc.internal.pageSize;
   const margin = 38, lineHeight = 14;
@@ -37,9 +38,14 @@ export function buildTracePdf(Pdf, view, bridges = []) {
   evidenceLink('Wallet', view.root, 'account');
   text(`Solana mainnet | Finalized history | Requested depth: ${traceDepthLabel(view.depth)}`);
   text(`${view.pages} pages retrieved | ${view.rows.length} unique transactions`);
-  text(view.remaining ? 'Partial trace: more history remains. Totals reflect only downloaded pages.' : 'Trace finished at the requested depth. Coverage is limited to the history returned by Helius.');
+  text(view.remaining ? 'Partial trace: more history remains. Historical transfer totals reflect only downloaded pages.' : 'Trace finished at the requested depth. Coverage is limited to the history returned by Helius.');
   text('Transaction history covers Solana. Parsed transfers alone do not establish wallet ownership or cross-chain links.');
   text('Blue evidence links open the corresponding record in its blockchain explorer.');
+  heading('Current wallet balances | Solana mainnet');
+  if (balances) {
+    for (const value of walletBalanceAmounts(balances)) text(value, { mono: true });
+    text(`Checked ${walletBalanceTime(balances)}`);
+  } else text('Balances unavailable at export.');
   const transfers = view.rows.flatMap(row => row.transfers).filter(t => t.a !== t.b);
   for (const [label, field] of [['Wallet inflows', 'b'], ['Wallet outflows', 'a']]) {
     heading(label);

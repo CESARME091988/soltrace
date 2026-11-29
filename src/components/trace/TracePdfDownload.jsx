@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 
-export default function TracePdfDownload({ view }) {
+export default function TracePdfDownload({ view, balances, checkingBalances }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -16,7 +16,7 @@ export default function TracePdfDownload({ view }) {
       ]);
       const bridges = view.rows.filter(row => row.bridgeCandidate).flatMap(row =>
         queryClient.getQueryData(['circle-transfer', row.sig])?.movements?.map(path => ({ ...path, signature: row.sig })) ?? []);
-      buildTracePdf(jsPDF, view, bridges).save(`soltrace-${view.root}.pdf`);
+      buildTracePdf(jsPDF, view, bridges, balances).save(`soltrace-${view.root}.pdf`);
     } catch {
       setError(true);
     } finally {
@@ -25,8 +25,8 @@ export default function TracePdfDownload({ view }) {
   }
 
   return <div className="mt-4">
-    <button type="button" className="action disabled:opacity-50" disabled={busy} onClick={download}>
-      <Download size={16} aria-hidden="true"/>{busy ? 'Preparing PDF…' : 'Download PDF report'}
+    <button type="button" className="action disabled:opacity-50" disabled={busy || checkingBalances} onClick={download}>
+      <Download size={16} aria-hidden="true"/>{busy ? 'Preparing PDF…' : checkingBalances ? 'Checking balances…' : 'Download PDF report'}
     </button>
     {error && <p role="alert">The PDF could not be downloaded. Try again.</p>}
   </div>;

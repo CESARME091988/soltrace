@@ -5,6 +5,8 @@ import { caseShare, caseRows } from '@/lib/share-case';
 import { caseShareId, traceShareId } from '@/lib/share-schema';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import Address from '@/components/Address';
+import WalletBalances from '@/components/WalletBalances';
+import { useWalletBalances } from '@/hooks/useWalletBalances';
 import SharedEvidenceText from '@/components/share/SharedEvidenceText';
 import FlowMap from '@/components/report/FlowMap';
 import '@/components/report/report.css';
@@ -29,12 +31,14 @@ export const Route = createFileRoute('/shared/$shareId')({
 function PublicReport() {
   const { kind, index, report } = Route.useLoaderData();
   const { shareId } = Route.useParams();
+  const balances = useWalletBalances({ shareId });
   return <main className="report rwrap lookup tracer">
     <section><small>{kind === 'case' ? 'CASE FILE / 001' : 'SHARED TRACE / SOLANA MAINNET'}</small>
       <h1 className="text-3xl font-semibold">{report.title}</h1><p><SharedEvidenceText text={report.summary}/></p><Address address={report.wallet}/>
       {report.facts.map((line, i) => <p key={i} className="break-words"><SharedEvidenceText text={line}/></p>)}
       <p><Link to="/trace" search={{ address: report.wallet }}>Run a fresh wallet trace →</Link></p>
-      {kind === 'trace' && <p>This snapshot preserves the results included by the sharer. It does not update automatically or independently verify their claims.</p>}
+      {kind === 'trace' && <p>The historical evidence below is a snapshot of what the sharer included. It does not update or independently verify their claims.</p>}
+      <WalletBalances query={balances}/>
       {kind === 'case' && caseRows[index] && <FlowMap key={index} initialNode={index}/>}
     </section>
     {kind === 'trace' && !!report.graph?.nodes.length && <ClientOnly fallback={<p>Loading transfer network…</p>}><Suspense fallback={<p role="status">Loading transfer network…</p>}><SharedGraph key={shareId} graph={report.graph} wallet={report.wallet}/></Suspense></ClientOnly>}
