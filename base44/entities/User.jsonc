@@ -7,6 +7,14 @@
         "admin",
         "user"
       ]
+    },
+    "cyber_avatar": {
+      "type": "string",
+      "description": "The user's selected SolTrace robot avatar",
+      "enum": [
+        "mint-sentinel",
+        "violet-validator"
+      ]
     }
   },
   "required": [

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, Menu, X } from 'lucide-react';
 import { Link, useRouterState } from '@tanstack/react-router';
+import AvatarNavLink from '@/components/avatar/AvatarNavLink';
 import '@/components/nav/nav.css';
 
 const links = [
@@ -93,6 +94,7 @@ export default function TopNav() {
         {links.map(link => <Link key={link.label} to={link.to} hash={link.hash} aria-current={currentFor(link)} onClick={() => jump(link)}>{link.label}</Link>)}
       </nav>
       <div className="topnav-actions">
+        <AvatarNavLink current={pathname === '/avatar'} onClick={() => setOpen(false)}/>
         <Link to="/trace" className="topnav-cta" aria-current={pathname === '/trace' ? 'page' : undefined}>Trace Wallet</Link>
         <button ref={toggle} type="button" className="topnav-toggle" aria-expanded={open} aria-controls={open ? 'topnav-menu' : undefined} aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(value => !value)}>
           {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
