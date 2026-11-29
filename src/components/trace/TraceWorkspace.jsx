@@ -24,11 +24,12 @@ export default function TraceWorkspace({ address, pass, preview, onAccessDenied 
   }, [open]);
   function launch(wallet, hops) {
     if (busy || wait) return;
+    if (!validWallet(wallet)) { setError('Enter a valid 32-byte Solana address in Base58 format.'); return; }
+    if (free && preview?.started && preview.wallet !== wallet) { setError('Your free preview is tied to the wallet you already traced. Upgrade to trace another wallet.'); return; }
     if (!canTraceDepth(hops, maxDepth)) {
       setError(preview?.exhausted ? 'Your free preview is used. View plans to keep tracing.' : 'This trace depth needs a higher tier.');
       return;
     }
-    if (!validWallet(wallet)) { setError('Enter a valid 32-byte Solana address in Base58 format.'); return; }
     setError(''); setOpen(false); setValue(wallet); start(wallet, hops);
   }
   return <>
