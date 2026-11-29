@@ -1,5 +1,6 @@
 import { formatUnits } from '@/components/Amount';
 import { totals, traceDepthLabel, utc } from '@/lib/trace-model';
+import { writeMemecoinEvidence } from '@/lib/trace-pdf-memecoin';
 
 export function buildTracePdf(Pdf, view) {
   const doc = new Pdf({ unit: 'pt', format: 'a4' });
@@ -32,6 +33,9 @@ export function buildTracePdf(Pdf, view) {
     if (!amounts.length) text('None in the retrieved history.');
     for (const t of amounts) text(amount(t), { mono: true });
   }
+  writeMemecoinEvidence(view, { heading, text, keepTogether: lines => {
+    if (y + lines * lineHeight > height - 52) { doc.addPage(); y = 44; }
+  } });
   heading('Transaction evidence');
   const rows = [...view.rows].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
   for (const [i, row] of rows.entries()) {
