@@ -1,19 +1,10 @@
 import { useState } from 'react';
-import { BaseEdge, Controls, Position, ReactFlow, applyNodeChanges, getBezierPath } from '@xyflow/react';
+import { Controls, Position, ReactFlow, applyNodeChanges } from '@xyflow/react';
+import SolanaFundEdge from '@/components/report/SolanaFundEdge';
 import { caseConnections, caseRows } from '@/lib/share-case';
 import '@xyflow/react/dist/style.css';
 
-function FlowEdge({ id, ...geometry }) {
-  const [path] = getBezierPath(geometry);
-  return <>
-    <BaseEdge id={id} path={path} className="solana-fund-edge" />
-    <circle r="3" className="solana-fund-particle" aria-hidden="true">
-      <animateMotion path={path} dur="5s" begin={`${-(Number(id.split('-')[1]) % 5)}s`} repeatCount="indefinite" />
-    </circle>
-  </>;
-}
-
-const edgeTypes = { funds: FlowEdge };
+const edgeTypes = { funds: SolanaFundEdge };
 const fit = { padding: .12, maxZoom: 1.15 };
 const edges = caseConnections.map(([source, target]) => ({ id: `${source}-${target}`, source: String(source), target: String(target), type: 'funds' }));
 const initialNodes = caseRows.map(([name, , x, y], index) => ({

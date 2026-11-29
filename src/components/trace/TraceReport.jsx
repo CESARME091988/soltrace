@@ -1,7 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { traceFindings } from '@/lib/trace-findings';
+import TraceFindings from '@/components/trace/TraceFindings';
 import ShareReport from '@/components/share/ShareReport';
 import TraceSummary from '@/components/trace/TraceSummary';
 const TraceGraph = lazy(() => import('@/components/trace/TraceGraph'));
+const TraceWalletFlow = lazy(() => import('@/components/trace/TraceWalletFlow'));
 import TracePanel from '@/components/trace/TracePanel';
 import TracePdfDownload from '@/components/trace/TracePdfDownload';
 import TraceBridgePaths from '@/components/trace/TraceBridgePaths';
@@ -14,6 +17,7 @@ export default function TraceReport(props) {
 function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume, pdfAllowed, tier }) {
   const [merged, merge] = useState(true);
   const partial = view.remaining > 0;
+  const findings = useMemo(() => traceFindings(view), [view]);
   return (
     <section ref={reportRef} id="trace-report" tabIndex={-1} aria-labelledby="trace-report-title">
       <small>{partial ? 'PARTIAL RESULTS' : 'TRACE COMPLETE'}</small>
@@ -25,6 +29,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, gr
       {view.rows.length > 0 ? (
         <>
           <TraceSummary view={view} />
+          <Suspense fallback={<p role="status">Loading wallet flow map…</p>}>
+            <TraceWalletFlow root={view.root} peers={findings.peers} />
+          </Suspense>
+          <TraceFindings findings={findings} partial={partial} />
           {pdfAllowed && !busy && <TraceBridgePaths key={view.root} rows={view.rows}/>}
           {pdfAllowed && !busy && <TraceMemecoinDetours key={view.root} view={view}/>}
           {graphAllowed ? <Suspense fallback={<div className="trace-canvas" role="status">Loading transfer network…</div>}><TraceGraph key={view.root} view={view} onTrace={onTrace} tier={tier} merged={merged} merge={merge} /></Suspense> : <TracePanel key={view.root} members={[view.root]} view={view} />}
