@@ -25,7 +25,7 @@ export default function InvestigationHistory({ userId }) {
     schedule();
     return () => clearTimeout(timer);
   }, [nextExpiry, refetch, history.isError]);
-  return <section aria-labelledby="investigation-history-title">
+  return <section id="investigation-history" className="scroll-mt-24" aria-labelledby="investigation-history-title">
     <h2 id="investigation-history-title">Investigation history</h2>
     <p>Reopen a saved trace until the pass used to start it expires.</p>
     {history.isPending && <p role="status">Loading saved investigations…</p>}

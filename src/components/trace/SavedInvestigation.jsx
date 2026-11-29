@@ -34,7 +34,7 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
     if (expired && trace.busy) trace.pause();
   }, [expired, trace.busy]);
   return <section>
-    <Link to="/trace" className="underline">Close investigation</Link>
+    <Link to="/trace" hash="investigation-history" className="underline">Close investigation</Link>
     <h1 className="mt-3 text-3xl font-semibold">Saved investigation</h1>
     {expired ? <p role="status">This investigation’s access window has ended.</p> : <>
       <p className="break-all font-mono">{investigation.wallet}</p>
