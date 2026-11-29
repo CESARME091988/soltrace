@@ -26,7 +26,13 @@
       "type": "string",
       "enum": [
         "pending",
-        "confirmed"
+        "confirmed",
+        "expired"
+      ],
+      "enumColors": [
+        "yellow",
+        "green",
+        "gray"
       ]
     },
     "expires_at": {
@@ -43,6 +49,18 @@
     },
     "signature": {
       "type": "string"
+    },
+    "last_rejection_reason": {
+      "type": "string",
+      "enum": [
+        "amount_out_of_tolerance"
+      ]
+    },
+    "expiry_reason": {
+      "type": "string",
+      "enum": [
+        "no_verified_payment"
+      ]
     }
   },
   "required": [

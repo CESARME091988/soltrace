@@ -21,7 +21,7 @@ function transferAmount(data) {
   const view = new DataView(Uint8Array.from(bytes).buffer);
   return view.getUint32(0, true) === 2 ? view.getBigUint64(4, true) : null;
 }
-export function matchesPayment(tx, payment, signature) {
+export function paymentProof(tx, payment, signature) {
   const msg = tx?.transaction?.message;
   if (!msg || !tx.meta || tx.meta.err !== null || tx.transaction.signatures?.[0] !== signature || !Number.isInteger(tx.blockTime)) return false;
   const time = tx.blockTime * 1000;
@@ -34,5 +34,5 @@ export function matchesPayment(tx, payment, signature) {
   const [sender, recipient, ref] = instruction.accounts;
   if (sender >= msg.header.numRequiredSignatures || keys[sender] === payment.recipient || keys[recipient] !== payment.recipient || keys[ref] !== payment.reference) return false;
   const delta = transferAmount(instruction.data) - BigInt(payment.lamports);
-  return delta >= -1000n && delta <= 1000n;
+  return delta >= -1000n && delta <= 1000n ? 'valid' : 'amount_out_of_tolerance';
 }

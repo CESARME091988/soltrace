@@ -30,6 +30,7 @@ export default function SolanaCheckout({ order, onRetry, onConfirmed }) {
   }
   return <section aria-label="Solana checkout"><h2>{tier.name} payment</h2>
     <p role="status">{confirmed ? 'Payment confirmed' : expired ? 'Payment request expired' : check.isError || check.data?.delayed ? 'Network check delayed. Retrying automatically.' : check.data?.stage === 'confirming' ? 'Payment detected. Waiting for Solana finality.' : closing ? 'Payment window closed. Checking for final confirmation.' : 'Awaiting payment'}</p>
+    {!confirmed && current.last_rejection_reason === 'amount_out_of_tolerance' && <p role="status">A transfer was detected, but its amount did not match this request. It did not unlock access.</p>}
     {confirmed ? <Link viewTransition className="action" to="/trace">Open wallet tracer</Link> : expired ? <button className="action" type="button" onClick={() => onRetry(current.tier)}>Request a new payment</button> : closing ? null : <>
       <p>Send <strong className="font-mono">{tier.sol} SOL</strong> using a Solana Pay compatible wallet. Do not send a plain transfer: this request includes a unique payment reference.</p>
       <PaymentQr request={link} amount={tier.sol}/>

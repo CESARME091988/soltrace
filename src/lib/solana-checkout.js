@@ -4,13 +4,13 @@ import { requireUser } from '@/lib/auth-middleware';
 import { validWallet } from '@/lib/trace-model';
 import { tiers } from '@/lib/solana-tiers';
 import { newReference } from '@/lib/solana-payment-proof.server';
-import { confirmFinalizedPayment, iso, rpc } from '@/lib/solana-payment-confirm.server';
+import { confirmFinalizedPayment, FINALITY_GRACE_MS, iso, rpc } from '@/lib/solana-payment-confirm.server';
 import { secrets } from 'base44:runtime';
 const recipient = () => secrets.get('SOLANA_PAYMENT_RECIPIENT')?.trim();
 const ready = () => validWallet(recipient() ?? '') && !!secrets.get('HELIUS_API_KEY');
 const publicStatus = (order) => {
   const remaining = Date.parse(order.expires_at) - Date.now();
-  return { ...order, accepting: order.status === 'pending' && remaining > 0, status: order.status === 'pending' && remaining <= -120_000 ? 'expired' : order.status };
+  return { ...order, accepting: order.status === 'pending' && remaining > 0, status: order.status === 'pending' && remaining <= -FINALITY_GRACE_MS ? 'expired' : order.status };
 };
 const ownQuery = (context) => ({ owner_id: context.user.id });
 const scoped = (context) => context.getBase44().entities.SolanaPayment;
@@ -25,7 +25,7 @@ export const listSolanaPayments = createServerFn().middleware([requireUser])
   });
 
 export const beginSolanaPayment = createServerFn({ method: 'POST' }).middleware([requireUser])
-  .validator(z.object({ tier: z.enum(['snapshot', 'deep']) }))
+  .validator(z.object({ tier: z.enum(['snapshot', 'deep', 'full']) }))
   .handler(async ({ context, data }) => {
     if (!ready()) return { error: 'Solana checkout is not available yet.' };
     const now = Date.now(), query = { ...ownQuery(context), tier: data.tier, status: 'pending', expires_at: { $gt: iso(now) } };
@@ -43,19 +43,20 @@ export const checkSolanaPayment = createServerFn({ method: 'POST' }).middleware(
     if (!payment) return { error: 'Payment not found.' };
     if (payment.status !== 'pending' || !secrets.get('HELIUS_API_KEY')) return { payment: publicStatus(payment) };
     const now = Date.now();
-    if (now > Date.parse(payment.expires_at) + 120_000 || Date.parse(payment.next_check_at) > now) return { payment: publicStatus(payment) };
+    if (now >= Date.parse(payment.expires_at) + FINALITY_GRACE_MS || Date.parse(payment.next_check_at) > now) return { payment: publicStatus(payment) };
     const records = service(context);
     const lock = await records.updateMany({ ...query, status: 'pending', next_check_at: { $lte: iso(now) } }, { $set: { next_check_at: iso(now + 5000) } });
     if (!lock.updated) return { payment: publicStatus(payment) };
     const { result: signatures, unavailable } = await rpc('getSignaturesForAddress', [payment.reference, { limit: 6, commitment: 'confirmed' }]);
     if (unavailable || !Array.isArray(signatures)) return { payment: publicStatus(payment), delayed: true };
-    let stage;
+    let stage, rejection;
     for (const entry of signatures) {
       if (entry.err || !entry.signature) continue;
       if (entry.confirmationStatus !== 'finalized') { stage = 'confirming'; continue; }
       const result = await confirmFinalizedPayment(records, payment, entry.signature);
       if (result.state === 'waiting') { stage = 'confirming'; continue; }
-      if (result.state === 'confirmed') return { payment: result.payment ?? await scoped(context).get(payment.id) };
+      if (result.state === 'confirmed') return { payment: result.payment };
+      if (result.reason) rejection = result.reason;
     }
-    return { payment: publicStatus(payment), stage };
+    return { payment: publicStatus(rejection ? { ...payment, last_rejection_reason: rejection } : payment), stage };
   });

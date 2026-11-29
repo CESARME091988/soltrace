@@ -9,8 +9,8 @@ export default function PaymentTiers({ ready, busy, onSelect }) {
       <ul className="mb-2 flex-1 space-y-2 text-sm text-muted-foreground">
         {tier.features.map(feature => <li className="flex items-start gap-2" key={feature}><Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true"/>{feature}</li>)}
       </ul>
-      {ready && key !== 'full' ? <button className="action self-start disabled:opacity-50" type="button" disabled={busy} onClick={() => onSelect(key)}>Pay in Solana</button>
-        : <span className="text-sm text-muted-foreground">{key === 'full' ? 'Not yet available' : 'Checkout not yet open'}</span>}
+      {ready ? <button className="action self-start disabled:opacity-50" type="button" disabled={busy} onClick={() => onSelect(key)}>Pay in Solana</button>
+        : <span className="text-sm text-muted-foreground">Checkout not yet open</span>}
     </article>)}
   </div>;
 }

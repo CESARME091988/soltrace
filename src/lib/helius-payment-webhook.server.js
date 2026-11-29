@@ -1,5 +1,5 @@
 import { validWallet } from '@/lib/trace-model';
-import { confirmFinalizedPayment, iso } from '@/lib/solana-payment-confirm.server';
+import { confirmFinalizedPayment, FINALITY_GRACE_MS, iso } from '@/lib/solana-payment-confirm.server';
 
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -31,7 +31,7 @@ export async function processPaymentNotifications(records, candidates, recipient
   if (!references.length) return;
   const pending = [];
   for (let i = 0; i < references.length; i += 256) {
-    const { items } = await records.filter({ recipient, status: 'pending', expires_at: { $gte: iso(Date.now() - 120_000) }, reference: { $in: references.slice(i, i + 256) } }, { limit: 256 });
+    const { items } = await records.filter({ recipient, status: 'pending', expires_at: { $gte: iso(Date.now() - FINALITY_GRACE_MS) }, reference: { $in: references.slice(i, i + 256) } }, { limit: 256 });
     pending.push(...items);
   }
   // Helius notifies at confirmed commitment, before a finalized RPC read is possible.

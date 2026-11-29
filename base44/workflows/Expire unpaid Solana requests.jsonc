@@ -1,0 +1,45 @@
+{
+  "name": "Expire unpaid Solana requests",
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "expire_unpaid_solana_requests",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "expire_pending": {
+          "call": "invoke_server_route",
+          "with": {
+            "path": "/api/expire-solana-payments",
+            "method": "POST"
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Expire unpaid requests",
+            "description": "Preserve confirmed purchases"
+          }
+        }
+      }
+    ]
+  },
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "0 * * * *",
+      "one_time_date": null,
+      "timezone": "America/Chicago",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "description": "Every hour, mark unpaid Solana requests expired after their finality grace period without changing confirmed payments."
+}
