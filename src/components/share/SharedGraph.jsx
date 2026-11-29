@@ -10,7 +10,14 @@ export default function SharedGraph({ graph, wallet }) {
   const edges = graph.edges.map((e, i) => ({ ...e, id: String(i), labelStyle: { fontSize: 8 }, markerEnd: { type: 'arrowclosed' } }));
   return <section aria-label="Shared transfer graph">
     <h2>Transfer network</h2>
-    <div className="trace-canvas relative">
+    <div className="trace-canvas relative" onKeyDownCapture={event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const item = event.target.closest('.react-flow__node[data-id]');
+      if (!item) return;
+      event.preventDefault();
+      event.stopPropagation();
+      select(item.getAttribute('data-id'));
+    }}>
       <ReactFlow nodes={nodes} edges={edges} fitView minZoom={.05} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} colorMode="dark" onNodeClick={(_, n) => select(n.id)}>
         <Background/><Controls showInteractive={false}/>
       </ReactFlow>
