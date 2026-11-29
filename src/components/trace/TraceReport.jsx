@@ -1,0 +1,28 @@
+import TraceSummary from '@/components/trace/TraceSummary';
+import TraceGraph from '@/components/trace/TraceGraph';
+
+export default function TraceReport({ view, busy, wait, onResume, onTrace }) {
+  const partial = view.remaining > 0;
+  return (
+    <section id="trace-report" tabIndex={-1} aria-labelledby="trace-report-title">
+      <small>{partial ? 'PARTIAL RESULTS' : 'TRACE COMPLETE'}</small>
+      <h2 id="trace-report-title">{partial ? 'Trace report so far' : 'Trace report'}</h2>
+      <p className="font-mono">{view.pages} {view.pages === 1 ? 'page' : 'pages'} retrieved · {view.rows.length} unique {view.rows.length === 1 ? 'transaction' : 'transactions'}</p>
+      {partial && <p>The totals and graph only reflect the pages retrieved so far.</p>}
+      {view.rows.length > 0 ? (
+        <>
+          <TraceSummary view={view} />
+          <TraceGraph key={view.root} view={view} onTrace={onTrace} />
+        </>
+      ) : <p>No finalized transactions were found in the pages retrieved.</p>}
+      {partial && !busy && (
+        <div className="trace-meter">
+          <p>Review these results before deciding whether to fetch more pages.</p>
+          <button className="action" type="button" disabled={wait} onClick={onResume}>
+            {wait ? 'Waiting for rate limit…' : 'Continue trace'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
