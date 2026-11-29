@@ -1,46 +1,42 @@
-import { useMemo } from 'react';
-import Address from '@/components/Address';
-import Amount from '@/components/Amount';
-import TraceEdgePanel from '@/components/trace/TraceEdgePanel';
-import TracePanel from '@/components/trace/TracePanel';
+import { useState } from 'react';
+import { CornerUpLeft, Download } from 'lucide-react';
+import TraceFlowDetailMap from '@/components/trace/TraceFlowDetailMap';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { tokenName, totals } from '@/lib/trace-model';
+import { downloadTraceFlowCsv, walletFlowScope } from '@/lib/trace-flow-csv';
+import { short } from '@/lib/trace-model';
 
-function describe(transfers) {
-  return { count: transfers.length, transactions: new Set(transfers.map(f => f.t.sig)).size, amounts: totals(transfers) };
-}
-
-export default function TraceFlowInspector({ wallet, path, view, peers, onClose, onCloseAutoFocus }) {
-  const root = view.root;
-  const summary = useMemo(() => {
-    if (path) return { Route: describe(path.data.transfers) };
-    if (!wallet) return {};
-    if (wallet === root) {
-      const all = [...peers.values()];
-      return { Received: describe(all.flatMap(p => p.in)), Sent: describe(all.flatMap(p => p.out)) };
-    }
-    const peer = peers.get(wallet);
-    return { 'Received from traced wallet': describe(peer.out), 'Sent to traced wallet': describe(peer.in) };
-  }, [wallet, path, peers, root]);
-  const transfer = path?.data.transfers[0];
-  return <Dialog open={Boolean(wallet || path)} onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-3xl min-w-0 overflow-y-auto [&_.trace-panel]:!max-h-none [&_.trace-panel]:!w-full [&_.trace-panel]:!overflow-visible [&_.trace-panel_a]:text-primary [&_.trace-panel_a]:underline" onCloseAutoFocus={onCloseAutoFocus}>
-      <DialogHeader className="pr-7 text-left">
-        <DialogTitle>{path ? 'Transfer path details' : wallet === root ? 'Traced wallet details' : 'Counterparty wallet details'}</DialogTitle>
-        <DialogDescription>Only activity in this trace is shown, not a live balance or the counterparty’s complete history.</DialogDescription>
-      </DialogHeader>
-      {transfer && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        {[['From', transfer.a], ['To', transfer.b]].map(([label, address]) => <div key={label} className="min-w-0 font-mono text-xs [overflow-wrap:anywhere] [&_.address]:text-primary [&_.address_svg]:inline-block"><small className="block text-muted-foreground">{label}</small><Address address={address} /></div>)}
-      </div>}
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        {Object.entries(summary).map(([label, group]) => <div key={label} className="min-w-0 rounded-md border bg-card p-3">
-          <h3 className="text-sm font-semibold">{label}</h3>
-          <p className="mb-1 text-xs text-muted-foreground">{group.count} {group.count === 1 ? 'transfer' : 'transfers'} in {group.transactions} {group.transactions === 1 ? 'transaction' : 'transactions'}</p>
-          {group.amounts.map(amount => <div key={amount.token} title={amount.token} className="font-mono text-xs [overflow-wrap:anywhere]"><Amount {...amount} symbol={tokenName(amount.token)} /></div>)}
-        </div>)}
-      </div>
-      {path && <TraceEdgePanel key={path.id} transfers={path.data.transfers} />}
-      {wallet && <TracePanel key={wallet} members={[wallet]} view={view} />}
+export default function TraceFlowInspector({ selection, view, peers, onClose, onCloseAutoFocus }) {
+  return <Dialog open={Boolean(selection)} onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className="flex max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-5xl flex-col gap-3 overflow-hidden" onCloseAutoFocus={onCloseAutoFocus}>
+      {selection && <TraceFlowExplorer initial={selection} view={view} peers={peers} onClose={onClose} />}
     </DialogContent>
   </Dialog>;
+}
+
+function TraceFlowExplorer({ initial, view, peers, onClose }) {
+  const [scope, setScope] = useState(initial);
+  const { root } = view;
+  const { wallet, transfers } = scope;
+  const route = transfers ? { from: transfers[0].a, to: transfers[0].b, transfers } : null;
+  const mapKey = route ? `${route.from}:${route.to}` : wallet;
+  function exportScope() {
+    const data = route ?? walletFlowScope(view, wallet, wallet === root ? peers : undefined);
+    downloadTraceFlowCsv({ ...data, root, wallet, partial: Boolean(view.remaining) });
+  }
+  return <>
+    <DialogHeader className="shrink-0 pr-7 text-left">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <DialogTitle>{route ? 'Transfer route map' : wallet === root ? 'Traced wallet map' : 'Counterparty wallet map'}</DialogTitle>
+        <button type="button" title={root} className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary" onClick={onClose}><CornerUpLeft size={14} aria-hidden="true" /> Main wallet <span className="font-mono">{short(root)}</span></button>
+      </div>
+      <DialogDescription>Explore the activity retrieved in this trace. This is not a live balance or a complete counterparty history.</DialogDescription>
+    </DialogHeader>
+    <div className="min-h-0 space-y-3 overflow-y-auto">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-mono text-sm text-primary" title={route ? `${route.from} → ${route.to}` : wallet}>{route ? `${short(route.from)} → ${short(route.to)}` : short(wallet)}</p>
+        <button type="button" title="Download all loaded records in this map, including those not shown on the canvas" className="inline-flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm text-primary" onClick={exportScope}><Download size={16} aria-hidden="true" /> Export CSV</button>
+      </div>
+      <TraceFlowDetailMap key={mapKey} view={view} peers={peers} wallet={wallet} route={route} onWallet={address => setScope({ wallet: address })} onRoute={records => setScope({ transfers: records })} />
+    </div>
+  </>;
 }
