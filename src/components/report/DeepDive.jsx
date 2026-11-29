@@ -1,5 +1,41 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Address from '@/components/Address';
 import Amount from '@/components/Amount';
-import FlowMap from '@/components/report/FlowMap';
-import {wallet} from '@/components/report/data';
-export default function DeepDive(){return <section><small>03 / WALLET INTELLIGENCE</small><h2>Solana deep dive</h2><div className="evidence"><p>Sole listed Solana address</p><Address address={wallet}/></div><h3>Inbound transfers</h3><p>Source: the hot wallet labeled Binance 2 on Solscan. October 29, 2026.</p><table><thead><tr><th>Time (UTC)</th><th>Amount</th></tr></thead><tbody>{['20:10:18','20:10:19','20:26:20','20:28:16','20:33:29'].map((t,i)=><tr key={t}><td>{t}</td><td><Amount units={i?'1266700000000':'965455000000000'}/></td></tr>)}</tbody></table><FlowMap/><h3>Balance snapshot</h3><p>November 1, 2026 · approximate holdings. Partial identifiers are not explorer links.</p><div className="evidence"><Address address={wallet}/><Amount units="466700000000000"/><hr/><p>Eze8…DrrD</p><Amount units="485000000000000"/><hr/><p>7SDu…Q2fK</p><Amount units="4473000000000"/></div></section>}
+import SolanaSceneInspector from '@/components/report/SolanaSceneInspector';
+import { wallet } from '@/components/report/data';
+import '@/components/report/solana-scene.css';
+
+const SolanaSceneGraph = lazy(() => import('@/components/report/SolanaSceneGraph'));
+
+export default function DeepDive() {
+  const scene = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [selected, select] = useState(1);
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) { setVisible(true); return; }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setVisible(true);
+      observer.disconnect();
+    }, { rootMargin: '300px' });
+    observer.observe(scene.current);
+    return () => observer.disconnect();
+  }, []);
+  const placeholder = <div className="grid h-full place-items-center text-sm text-muted-foreground" role="status">{visible ? 'Loading Solana flow map…' : 'Flow map loads as you scroll.'}</div>;
+  return <div ref={scene} className="solana-scene">
+    <div className="solana-scene-heading">
+      <small>03 / WALLET INTELLIGENCE</small>
+      <h2 id="solana-scene-title">Solana deep dive</h2>
+      <p>Reported fund flows · 29 Oct 2026</p>
+    </div>
+    <div className="solana-scene-metric">
+      <small>REPORTED INFLOW</small>
+      <strong><Amount units="970521000000000" /></strong>
+      <Address address={wallet} />
+    </div>
+    <div className="solana-scene-graph">
+      {visible ? <Suspense fallback={placeholder}><SolanaSceneGraph selected={selected} onSelect={select} /></Suspense> : placeholder}
+    </div>
+    <SolanaSceneInspector selected={selected} onSelect={select} />
+  </div>;
+}

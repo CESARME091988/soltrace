@@ -1,0 +1,24 @@
+.solana-scene { --scene-gutter:clamp(1.25rem,5vw,5.5rem); position:relative; isolation:isolate; display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto minmax(18rem,1fr) auto; gap:clamp(.55rem,1.5vh,1.2rem) 1.5rem; min-height:calc(100vh - var(--nav-h)); min-height:calc(100dvh - var(--nav-h)); padding:clamp(.9rem,3vh,2.5rem) var(--scene-gutter); background:var(--bg); }
+.solana-scene .solana-scene-heading h2 {margin:.25rem 0; font-size:clamp(1.85rem,4.3vw,4.5rem); line-height:1;}
+.solana-scene-heading p {margin-top:.45rem;}
+.solana-scene-metric {min-width:0; align-self:center; text-align:right;}
+.solana-scene-metric strong {display:block; color:hsl(var(--foreground)); font-size:clamp(1.25rem,2.4vw,2.5rem); line-height:1.15;}
+.solana-scene-metric .address {display:inline-flex; align-items:center; justify-content:flex-end; gap:.5rem; margin-top:.45rem; text-align:left; font-size:.75rem; color:hsl(var(--primary)); overflow-wrap:anywhere;}
+.solana-scene-metric .address svg {flex:none;}
+.solana-scene-graph {position:relative; grid-column:1/-1; min-height:clamp(18rem,44vh,34rem); border-block:1px solid hsl(var(--border) / .65); background-image:linear-gradient(hsl(var(--foreground) / .023) 1px,transparent 1px),linear-gradient(90deg,hsl(var(--foreground) / .023) 1px,transparent 1px); background-size:40px 40px;}
+.solana-scene-graph > .size-full {position:absolute; inset:0;}
+.solana-scene-graph .react-flow__node-default {width:186px; min-height:46px; display:grid; place-items:center; padding:.65rem .7rem; border:1px solid hsl(var(--primary) / .38); border-radius:var(--radius); background:hsl(var(--card)); color:hsl(var(--foreground)); box-shadow:0 0 18px hsl(var(--primary) / .10); font:500 .88rem var(--font-mono);}
+.solana-scene-graph .react-flow__node-default:is(:hover,:focus-visible,.selected) {border-color:hsl(var(--primary)); box-shadow:0 0 22px hsl(var(--primary) / .26);}
+.solana-scene-graph .solana-key-node {color:hsl(var(--primary));}
+.solana-scene-graph .react-flow__handle {background:hsl(var(--primary)); border-color:var(--bg);}
+.solana-scene-graph .react-flow__edge .solana-fund-edge {stroke:hsl(var(--primary) / .45); stroke-width:1.65;}
+.solana-fund-particle {fill:hsl(var(--primary)); filter:drop-shadow(0 0 4px hsl(var(--primary))); pointer-events:none;}
+.solana-scene-inspector {grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:.65rem 1.25rem; flex-wrap:wrap;}
+.solana-scene-selection {min-width:0;}
+.solana-scene-selection label,.solana-scene .solana-source-note {font: .66rem var(--font-mono); color:hsl(var(--muted-foreground));}
+.solana-scene-selection select {max-width:100%; margin-left:.65rem; padding:.25rem; background:hsl(var(--card)); color:hsl(var(--primary)); border:1px solid hsl(var(--border)); border-radius:var(--radius); font: .75rem var(--font-mono);}
+.solana-scene-selection p {margin:.25rem 0;}
+.solana-scene-actions {display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .85rem; font-size:.8rem;}
+.solana-scene-actions .action,.solana-evidence-trigger {background:transparent; color:hsl(var(--primary)); font-size:inherit; padding:.35rem 0; font-weight:500;}
+@media (max-width:700px) {.solana-scene {grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(18rem,1fr) auto; gap:.65rem;} .solana-scene-metric {text-align:left;} .solana-scene-metric .address {margin-top:.25rem;} .solana-scene-graph {min-height:clamp(18rem,45vh,28rem);}}
+@media (prefers-reduced-motion:reduce) {.solana-fund-particle {display:none;}}

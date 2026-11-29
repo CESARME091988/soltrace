@@ -30,10 +30,10 @@ function PublicReport() {
   const { kind, index, report } = Route.useLoaderData();
   const { shareId } = Route.useParams();
   return <main className="report rwrap lookup tracer">
-    <nav aria-label="SolTrace" className="flex flex-wrap justify-between gap-3"><Link to="/">← Back to SolTrace</Link><Link to="/trace" search={{ address: report.wallet }}>Run a fresh wallet trace →</Link></nav>
     <section><small>{kind === 'case' ? 'CASE FILE / 001' : 'SHARED TRACE / SOLANA MAINNET'}</small>
       <h1 className="text-3xl font-semibold">{report.title}</h1><p><SharedEvidenceText text={report.summary}/></p><Address address={report.wallet}/>
       {report.facts.map((line, i) => <p key={i} className="break-words"><SharedEvidenceText text={line}/></p>)}
+      <p><Link to="/trace" search={{ address: report.wallet }}>Run a fresh wallet trace →</Link></p>
       {kind === 'trace' && <p>This snapshot preserves the results included by the sharer. It does not update automatically or independently verify their claims.</p>}
       {kind === 'case' && caseRows[index] && <FlowMap key={index} initialNode={index}/>}
     </section>

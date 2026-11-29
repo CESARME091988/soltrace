@@ -1,0 +1,27 @@
+.scenes > .final-scene {background:var(--bg);}
+.scenes > .final-scene > .rwrap {width:min(1320px, 89%); padding:clamp(2rem,6vh,5.5rem) 0;}
+.final-scene .final-scene-content h2 {font-size:clamp(2.35rem,7vw,6.75rem); line-height:.98; letter-spacing:-.065em; margin:.45rem 0 clamp(1.5rem,4.5vh,3.75rem);}
+.chain-grid,.recovery-grid {display:grid; gap:clamp(1rem,2.5vw,2.5rem);}
+.chain-grid {grid-template-columns:repeat(5,minmax(0,1fr));}
+.chain-grid > div,.recovery-grid > div {border-top:1px solid hsl(var(--border)); padding:clamp(.75rem,2vh,1.4rem) 0 0;}
+.chain-grid dt,.recovery-grid dt {color:hsl(var(--muted-foreground)); font-size:clamp(.82rem,1.25vw,1rem);}
+.chain-grid dt::before {content:''; display:inline-block; vertical-align:middle; width:.45rem; height:.45rem; margin-right:.55rem; border-radius:50%; background:var(--chain);}
+.chain-figure,.recovery-grid dd {margin:.5rem 0 .35rem; font:500 clamp(1.5rem,3.2vw,3.4rem)/1.1 var(--font-mono); letter-spacing:-.065em; font-variant-numeric:tabular-nums;}
+.chain-note {color:hsl(var(--muted-foreground)); font-size:.76rem;}
+.chain-grid-entered .chain-figure {animation:chain-figure-in .65s cubic-bezier(.2,.6,.3,1) calc(70ms * var(--order)) both;}
+@keyframes chain-figure-in {from {opacity:.38; transform:translateY(.65rem);} to {opacity:1; transform:none;}}
+.final-scene .final-scene-content details {margin-top:clamp(1.5rem,5vh,4rem); background:transparent; border:0; border-radius:0; padding:0; max-width:65ch;}
+.final-scene details summary {color:hsl(var(--primary)); width:fit-content; font-size:.9rem;}
+.final-scene details p {margin-top:.6rem;}
+.recovery-grid {grid-template-columns:repeat(4,minmax(0,1fr));}
+.recovery-grid dd a span {display:block; margin-top:.4rem; font:400 .76rem var(--font-body); letter-spacing:0; color:hsl(var(--muted-foreground));}
+.recovery-grid dd a:hover span {text-decoration:underline;}
+.recovery-note {max-width:68ch; margin:clamp(1.5rem,4vh,3.5rem) 0 1.5rem;}
+.recovery-note h3 {margin:.3rem 0;}
+.final-scene a.final-scene-cta {font-size:1rem; padding:.9rem 1.15rem; background:hsl(var(--primary)); color:hsl(var(--primary-foreground));}
+.closing-content {text-align:center;}
+.closing-content footer {max-width:65ch; margin:clamp(2.5rem,9vh,7rem) auto 0; padding:0;}
+.closing-content footer p {margin-top:.7rem;}
+@media (max-width:800px) {.chain-grid {grid-template-columns:repeat(3,minmax(0,1fr));} .recovery-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:480px) {.chain-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (prefers-reduced-motion:reduce) {.chain-grid-entered .chain-figure {animation:none;}}

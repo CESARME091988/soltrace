@@ -1,23 +1,76 @@
-import {useState} from 'react';
-import {ChevronRight} from 'lucide-react';
-import {events} from '@/components/report/data';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { events } from '@/components/report/data';
+import TimelineEvent from '@/components/report/TimelineEvent';
+import useTimelineDrag from '@/hooks/useTimelineDrag';
+import '@/components/report/timeline.css';
+
+function stops(track) {
+  const max = track.scrollWidth - track.clientWidth;
+  const first = track.firstElementChild.getBoundingClientRect().left;
+  return [...new Set([...track.children].map(card => Math.min(max, Math.round(card.getBoundingClientRect().left - first))))];
+}
+
 export default function Timeline() {
-  const [active, set] = useState(0);
-  function moveFocus(event) {
-    const buttons = [...event.currentTarget.querySelectorAll('button')];
-    const i = buttons.indexOf(event.target);
-    if (i < 0) return;
-    const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: buttons.length - 1 }[event.key];
+  const trackRef = useRef(null);
+  const destination = useRef(null);
+  const clearDestination = () => { destination.current = null; };
+  const drag = useTimelineDrag(clearDestination, (track, start, current) => {
+    const positions = stops(track);
+    const closest = offset => positions.reduce((a, b) => Math.abs(a - offset) <= Math.abs(b - offset) ? a : b);
+    const nearest = closest(current);
+    const delta = current - start;
+    const adjacent = positions[positions.indexOf(nearest) + Math.sign(delta)];
+    const target = Math.abs(delta) >= 48 && nearest === closest(start) ? adjacent ?? nearest : nearest;
+    track.scrollTo({ left: target });
+  });
+  const [edges, setEdges] = useState({ start: true, end: false });
+  useEffect(() => {
+    const track = trackRef.current;
+    const sync = () => {
+      const start = track.scrollLeft <= 2;
+      const end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+      if (destination.current !== null && Math.abs(track.scrollLeft - destination.current) <= 2) destination.current = null;
+      setEdges(previous => previous.start === start && previous.end === end ? previous : { start, end });
+    };
+    const resize = new ResizeObserver(() => { destination.current = null; sync(); });
+    resize.observe(track);
+    track.addEventListener('scroll', sync, { passive: true });
+    sync();
+    return () => { resize.disconnect(); track.removeEventListener('scroll', sync); };
+  }, []);
+  function move(direction) {
+    const track = trackRef.current;
+    const origin = destination.current ?? track.scrollLeft;
+    const positions = stops(track);
+    const next = direction > 0 ? positions.find(left => left > origin + 2) : positions.findLast(left => left < origin - 2);
     if (next === undefined) return;
-    event.preventDefault();
-    buttons[Math.max(0, Math.min(next, buttons.length - 1))]?.focus();
+    destination.current = next;
+    track.scrollTo({ left: next });
   }
-  return <section><small>01 / EVENT LOG</small><h2>Incident timeline</h2>
-    <div className="event-strip" role="group" aria-label="Timeline on October 29, UTC" onKeyDown={moveFocus}>
-      {events.map(([time, chain, title], i) => <button type="button" key={i} className={active === i ? 'chosen' : ''} aria-expanded={active === i} aria-controls={active === i ? 'event-details' : undefined} onClick={() => set(active === i ? -1 : i)}>
-        <em>{time}{i < 3 ? ' UTC' : ''}</em><strong>{chain}</strong><span>{title} <ChevronRight size={13} aria-hidden="true"/></span>
-      </button>)}
+  function moveFocus(event) {
+    const cards = [...event.currentTarget.querySelectorAll('button')];
+    const index = cards.indexOf(event.target);
+    const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: cards.length - 1 }[event.key];
+    if (index < 0 || next === undefined) return;
+    event.preventDefault();
+    clearDestination();
+    const card = cards[Math.max(0, Math.min(next, cards.length - 1))];
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  return <div className="timeline-scene">
+    <div className="timeline-heading">
+      <div><small>01 / EVENT LOG</small><h2 id="timeline-title">Incident timeline</h2><p id="timeline-hint">Drag or swipe to browse. Select a card for details.</p></div>
+      <div className="timeline-arrows">
+        <button type="button" aria-label="Previous events" aria-controls="timeline-events" disabled={edges.start} onClick={() => move(-1)}><ArrowLeft size={19} /></button>
+        <button type="button" aria-label="Next events" aria-controls="timeline-events" disabled={edges.end} onClick={() => move(1)}><ArrowRight size={19} /></button>
+      </div>
     </div>
-    <div aria-live="polite">{active >= 0 && <p id="event-details" className="evidence">{events[active][3]}</p>}</div>
-  </section>;
+    <div className="timeline-rail">
+      <ul id="timeline-events" ref={trackRef} className="timeline-track" aria-label="Timeline events on October 29, UTC" aria-describedby="timeline-hint" onKeyDown={moveFocus} onWheel={clearDestination} {...drag}>
+        {events.map((event, index) => <TimelineEvent key={index} event={event} />)}
+      </ul>
+    </div>
+  </div>;
 }
