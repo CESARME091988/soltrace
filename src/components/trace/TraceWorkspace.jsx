@@ -5,16 +5,16 @@ import useTrace from '@/hooks/useTrace';
 import TraceForm from '@/components/trace/TraceForm';
 import TraceReport from '@/components/trace/TraceReport';
 
-export default function TraceWorkspace({ address, pass, preview, onAccessDenied }) {
+export default function TraceWorkspace({ address, pass, preview, onAccessDenied, onPreviewChange }) {
   const [value, setValue] = useState(address?.slice(0, 100) ?? '');
   const [depth, setDepth] = useState(0);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const { view, busy, wait, start, pause, resume } = useTrace(onAccessDenied);
+  const { view, busy, wait, start, pause, resume } = useTrace(onAccessDenied, onPreviewChange);
   const free = !pass;
   const maxDepth = pass ? tiers[pass.tier].maxDepth : preview?.remaining > 0 ? 1 : 0;
-  const allowedView = view && canTraceDepth(view.depth, pass ? maxDepth : preview?.started ? 1 : 0);
+  const allowedView = view && canTraceDepth(view.depth, pass ? maxDepth : preview ? 1 : 0);
   const allowance = view?.preview ?? preview;
   useEffect(() => {
     if (open && ref.current) {
@@ -33,7 +33,7 @@ export default function TraceWorkspace({ address, pass, preview, onAccessDenied 
     setError(''); setOpen(false); setValue(wallet); start(wallet, hops);
   }
   return <>
-    <TraceForm value={value} onChange={setValue} depth={depth} onDepth={setDepth} maxDepth={maxDepth} onTrace={launch} disabled={busy || wait} preview={free ? preview : null}/>
+    <TraceForm value={value} onChange={setValue} depth={depth} onDepth={setDepth} maxDepth={maxDepth} onTrace={launch} busy={busy} wait={wait} preview={free ? preview : null}/>
     {error && <p role="alert">{error}</p>}
     {allowedView && <div className="trace-meter" role="status">
       <span>{busy ? 'Reading history…' : view.remaining ? 'Paused' : 'Complete'} · {traceDepthLabel(view.depth)} · {view.pages} pages · {view.rows.length} transactions{free && allowance ? ` · Free preview ${allowance.pagesUsed}/${allowance.pages} pages` : ''}</span>

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
 import { getTraceAccess } from '@/lib/trace-history';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
@@ -18,13 +18,16 @@ export const Route = createFileRoute('/trace')({
 function Lookup() {
   const { address } = Route.useSearch();
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
-  const access = useQuery({ queryKey: ['trace-access', user?.id], enabled: !!user, queryFn: () => getTraceAccess() });
+  const queryClient = useQueryClient();
+  const accessKey = ['trace-access', user?.id];
+  const access = useQuery({ queryKey: accessKey, enabled: !!user, queryFn: () => getTraceAccess() });
+  const updatePreview = preview => queryClient.setQueryData(accessKey, current => current && !current.pass ? { ...current, preview } : current);
   return <main className="report rwrap lookup tracer">
     <section>
       <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
       <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
       <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} preview={access.data?.preview} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
-      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}`} address={address} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch}/>}
+      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}`} address={address} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch} onPreviewChange={updatePreview}/>}
     </section>
   </main>;
 }
