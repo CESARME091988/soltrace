@@ -38,6 +38,11 @@ async function allowance(context) {
   return record ?? null;
 }
 
+export async function freePreviewHistory(context) {
+  const record = await allowance(context);
+  return record?.pages_used > 0 ? { id: record.id, tier: 'free', wallet: record.wallet, depth: '1', created_date: record.started_at } : null;
+}
+
 export async function freePreviewStatus(context) {
   const record = await allowance(context);
   return record ? shape(record) : unused;

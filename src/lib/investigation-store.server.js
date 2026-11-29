@@ -9,8 +9,8 @@ export async function createInvestigation(context, { wallet, depth }, pass, acce
   return details(record);
 }
 
-export async function listInvestigations(context, cursor) {
-  const page = await store(context).Investigation.filter(ownerScope(context), { sort: '-created_date', limit: 20, cursor });
+export async function listInvestigations(context, cursor, tier) {
+  const page = await store(context).Investigation.filter({ ...ownerScope(context), ...(tier ? { tier } : {}) }, { sort: '-created_date', limit: 20, cursor });
   return { ...page, items: page.items.map(details) };
 }
 

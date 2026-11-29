@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth-middleware';
+import { freePreviewHistory } from '@/lib/free-preview.server';
 import { activeTracePass } from '@/lib/trace-pass.server';
 import { createInvestigation, listInvestigations, openInvestigation, readInvestigationParts } from '@/lib/investigation-store.server';
 import { tiers } from '@/lib/solana-tiers';
@@ -20,8 +21,14 @@ export const startInvestigation = createServerFn({ method: 'POST' }).middleware(
   });
 
 export const getInvestigationList = createServerFn().middleware([requireUser])
-  .validator(z.object({ cursor }))
-  .handler(({ context, data }) => listInvestigations(context, data.cursor));
+  .validator(z.object({ cursor, tier: z.enum(['free', 'snapshot', 'deep', 'full']).optional() }))
+  .handler(async ({ context, data: { cursor, tier } }) => {
+    const [page, free] = await Promise.all([
+      tier === 'free' ? { items: [], has_more: false } : listInvestigations(context, cursor, tier),
+      !cursor && (!tier || tier === 'free') ? freePreviewHistory(context) : null,
+    ]);
+    return { ...page, free };
+  });
 
 export const getInvestigation = createServerFn().middleware([requireUser])
   .validator(z.object({ id, cursor }))

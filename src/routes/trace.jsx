@@ -27,7 +27,13 @@ function Lookup() {
   const queryClient = useQueryClient();
   const accessKey = ['trace-access', user?.id, testTier ?? 'full'];
   const access = useQuery({ queryKey: accessKey, enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
-  const updatePreview = preview => queryClient.setQueryData(accessKey, current => current && !current.pass ? { ...current, preview } : current);
+  const updatePreview = preview => {
+    const previous = queryClient.getQueryData(accessKey)?.preview;
+    queryClient.setQueryData(accessKey, current => current && !current.pass ? { ...current, preview } : current);
+    if (previous?.pagesUsed === 0 && preview.pagesUsed > 0) {
+      void queryClient.invalidateQueries({ queryKey: ['investigation-history', user?.id] });
+    }
+  };
   return <main className="report rwrap lookup tracer">
     <section>
       <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
