@@ -1,4 +1,5 @@
 import { formatUnits } from '@/components/Amount';
+import { exchangeWallet } from '@/lib/exchange-wallets';
 
 export function walletFlowScope(view, wallet, peers) {
   const loadedPeers = peers ?? new Map();
@@ -20,7 +21,7 @@ export function walletFlowScope(view, wallet, peers) {
   return { peers: loadedPeers, transfers, otherTransactions };
 }
 
-const columns = ['record_type', 'main_wallet', 'map_wallet', 'route_from', 'route_to', 'coverage', 'signature', 'timestamp_utc', 'status', 'type', 'source', 'programs', 'from_wallet', 'to_wallet', 'asset', 'amount', 'raw_units', 'decimals', 'solscan_url'];
+const columns = ['record_type', 'main_wallet', 'map_wallet', 'route_from', 'route_to', 'coverage', 'signature', 'timestamp_utc', 'status', 'type', 'source', 'programs', 'from_wallet', 'to_wallet', 'asset', 'amount', 'raw_units', 'decimals', 'solscan_url', 'from_exchange', 'from_exchange_source', 'to_exchange', 'to_exchange_source'];
 
 function cell(value) {
   const text = String(value ?? '');
@@ -31,13 +32,18 @@ function cell(value) {
 export function downloadTraceFlowCsv({ root, wallet, from, to, partial, transfers, otherTransactions = [] }) {
   const scope = [root, wallet, from, to, partial ? 'partial' : 'retrieved_trace'];
   function row(t, f) {
-    return [f ? 'transfer' : 'transaction', ...scope, t.sig, t.time ? new Date(t.time * 1000).toISOString() : '', t.failed ? 'failed' : 'successful', t.type, t.source, t.programs?.join(' '), f?.a, f?.b, f?.token, f ? formatUnits(f.units, f.decimals).replaceAll(',', '') : '', f?.units, f?.decimals, `https://solscan.io/tx/${t.sig}`];
+    const sender = exchangeWallet(f?.a), receiver = exchangeWallet(f?.b);
+    return [f ? 'transfer' : 'transaction', ...scope, t.sig, t.time ? new Date(t.time * 1000).toISOString() : '', t.failed ? 'failed' : 'successful', t.type, t.source, t.programs?.join(' '), f?.a, f?.b, f?.token, f ? formatUnits(f.units, f.decimals).replaceAll(',', '') : '', f?.units, f?.decimals, `https://solscan.io/tx/${t.sig}`, sender?.name, sender?.source, receiver?.name, receiver?.source];
   }
-  const lines = [columns.join(','), ...transfers.map(f => row(f.t, f).map(cell).join(',')), ...otherTransactions.map(t => row(t).map(cell).join(','))];
+  downloadFlowCsv(`soltrace-${wallet ? wallet.slice(0, 10) : `${from.slice(0, 8)}-to-${to.slice(0, 8)}`}.csv`, columns, [...transfers.map(f => row(f.t, f)), ...otherTransactions.map(t => row(t))]);
+}
+
+export function downloadFlowCsv(filename, headers, rows) {
+  const lines = [headers.join(','), ...rows.map(values => values.map(cell).join(','))];
   const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `soltrace-${wallet ? wallet.slice(0, 10) : `${from.slice(0, 8)}-to-${to.slice(0, 8)}`}.csv`;
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();

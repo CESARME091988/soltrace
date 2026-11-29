@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Address from '@/components/Address';
 import Amount from '@/components/Amount';
 import SolanaSceneInspector from '@/components/report/SolanaSceneInspector';
+import SolanaCaseExplorer from '@/components/report/SolanaCaseExplorer';
 import { wallet } from '@/components/report/data';
 import '@/components/report/solana-scene.css';
 
@@ -11,6 +12,15 @@ export default function DeepDive() {
   const scene = useRef(null);
   const [visible, setVisible] = useState(false);
   const [selected, select] = useState(1);
+  const [scope, setScope] = useState(null);
+  const opener = useRef(null);
+  function open(next, element) {
+    if (element) opener.current = element;
+    if (next.kind === 'node') select(Number(next.id));
+    setScope(next);
+  }
+  function inspectNode(index, element) { open({ kind: 'node', id: String(index) }, element); }
+  function inspectRoute(id, element) { open({ kind: 'route', id }, element); }
   useEffect(() => {
     if (!('IntersectionObserver' in window)) { setVisible(true); return; }
     const observer = new IntersectionObserver(([entry]) => {
@@ -34,8 +44,9 @@ export default function DeepDive() {
       <Address address={wallet} />
     </div>
     <div className="solana-scene-graph">
-      {visible ? <Suspense fallback={placeholder}><SolanaSceneGraph selected={selected} onSelect={select} /></Suspense> : placeholder}
+      {visible ? <Suspense fallback={placeholder}><SolanaSceneGraph selected={selected} onSelect={inspectNode} onRoute={inspectRoute} /></Suspense> : placeholder}
     </div>
-    <SolanaSceneInspector selected={selected} onSelect={select} />
+    <SolanaSceneInspector selected={selected} onSelect={inspectNode} onRoute={inspectRoute} />
+    <SolanaCaseExplorer scope={scope} onOpen={open} onClose={() => { select(1); setScope(null); }} opener={opener} />
   </div>;
 }

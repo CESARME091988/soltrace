@@ -1,8 +1,9 @@
 import { MarkerType, Position } from '@xyflow/react';
 import { short } from '@/lib/trace-model';
+import { exchangeMapLabel } from '@/lib/exchange-wallets';
 
 function node(id, label, x, y, data, highlight = false) {
-  return { id, data: { label, ...data }, position: { x, y }, sourcePosition: Position.Right, targetPosition: Position.Left, className: highlight ? 'solana-key-node' : undefined };
+  return { id, data: { label: exchangeMapLabel(label, data.address), ...data }, ariaLabel: data.address ? exchangeMapLabel(data.address, data.address) : label, position: { x, y }, sourcePosition: Position.Right, targetPosition: Position.Left, className: highlight ? 'solana-key-node' : undefined };
 }
 
 function edge(id, source, target, transfers, phase, interactive = true) {
