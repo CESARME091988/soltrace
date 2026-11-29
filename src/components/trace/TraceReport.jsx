@@ -2,8 +2,9 @@ import { lazy, Suspense } from 'react';
 import TraceSummary from '@/components/trace/TraceSummary';
 const TraceGraph = lazy(() => import('@/components/trace/TraceGraph'));
 import TracePanel from '@/components/trace/TracePanel';
+import TracePdfDownload from '@/components/trace/TracePdfDownload';
 
-export default function TraceReport({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume }) {
+export default function TraceReport({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume, pdfAllowed }) {
   const partial = view.remaining > 0;
   return (
     <section ref={reportRef} id="trace-report" tabIndex={-1} aria-labelledby="trace-report-title">
@@ -11,6 +12,7 @@ export default function TraceReport({ reportRef, view, busy, wait, onResume, onT
       <h2 id="trace-report-title">{partial ? 'Trace report so far' : 'Trace report'}</h2>
       <p className="font-mono">{view.pages} {view.pages === 1 ? 'page' : 'pages'} retrieved · {view.rows.length} unique {view.rows.length === 1 ? 'transaction' : 'transactions'}</p>
       {partial && <p>The totals and graph only reflect the pages retrieved so far.</p>}
+      {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view}/>}
       {view.rows.length > 0 ? (
         <>
           <TraceSummary view={view} />

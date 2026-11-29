@@ -35,6 +35,6 @@ export default function TraceWorkspace({ address, pass, onAccessDenied }) {
         <button type="button" disabled={wait} onClick={resume}>{wait ? 'Waiting for rate limit…' : 'Resume'}</button> : null}
       {view.msg && <p>{view.msg}</p>}
     </div>}
-    {allowedView && view.pages > 0 && (busy || !view.remaining || open) && <TraceReport reportRef={ref} view={view} busy={busy} wait={wait} canResume={allowedView} graphAllowed={maxDepth > 1} onResume={resume} onTrace={wallet => { setDepth(0); launch(wallet, 1); }}/>}
+    {allowedView && view.pages > 0 && (busy || !view.remaining || open) && <TraceReport reportRef={ref} view={view} busy={busy} wait={wait} canResume={allowedView} pdfAllowed={pass?.tier === 'full'} graphAllowed={maxDepth > 1} onResume={resume} onTrace={wallet => { setDepth(0); launch(wallet, 1); }}/>}
   </>;
 }
