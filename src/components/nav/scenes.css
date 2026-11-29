@@ -24,18 +24,13 @@
   border-bottom: 0;
 }
 
-html.snap-scenes {
-  scroll-snap-type: y mandatory;
+html.report-scenes {
   scroll-padding-top: var(--nav-h, 64px);
   scroll-behavior: smooth;
 }
 
-html.snap-scenes .scene {
-  scroll-snap-align: start;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  html.snap-scenes {
+  html.report-scenes {
     scroll-behavior: auto;
   }
 }

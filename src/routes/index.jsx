@@ -21,8 +21,8 @@ function Report() {
   const hash = useRouterState({ select: state => state.location.hash });
   useEffect(() => {
     const root = document.documentElement;
-    root.classList.add('snap-scenes');
-    return () => root.classList.remove('snap-scenes');
+    root.classList.add('report-scenes');
+    return () => root.classList.remove('report-scenes');
   }, []);
   useEffect(() => {
     const id = hash?.replace(/^#/, '');
