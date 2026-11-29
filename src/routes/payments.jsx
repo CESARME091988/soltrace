@@ -1,0 +1,41 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useAuth } from '@/lib/AuthContext';
+import { beginSolanaPayment, solanaCheckoutReady } from '@/lib/solana-checkout';
+import PaymentTiers from '@/components/payments/PaymentTiers';
+import PaymentHistory from '@/components/payments/PaymentHistory';
+import SolanaCheckout from '@/components/payments/SolanaCheckout';
+import '@/components/report/report.css';
+
+export const Route = createFileRoute('/payments')({ ssr: false,
+  loader: () => solanaCheckoutReady(), head: () => ({ meta: [{ title: 'Payments and access tiers | SolTrace' }] }), component: Payments });
+
+function Payments() {
+  const ready = Route.useLoaderData();
+  const { user, isLoadingAuth, navigateToLogin } = useAuth();
+  const [order, setOrder] = useState(null);
+  const queryClient = useQueryClient();
+  const refreshHistory = () => queryClient.invalidateQueries({ queryKey: ['solana-payments', user?.id] });
+  const begin = useMutation({ mutationFn: async tier => {
+    const result = await beginSolanaPayment({ data: { tier } });
+    if (!result.payment) throw new Error(result.error);
+    return result.payment;
+  }, onSuccess: payment => { setOrder(payment); refreshHistory(); } });
+  function selectTier(tier) {
+    if (isLoadingAuth) return;
+    if (!user) { navigateToLogin(); return; }
+    begin.mutate(tier);
+  }
+  return <main className="report rwrap lookup pb-10">
+    <nav className="flex flex-wrap gap-5" aria-label="SolTrace"><Link to="/">Home</Link><Link to="/trace">Wallet tracer</Link></nav>
+    <section><small>SOLTRACE / ACCESS</small><h1 className="mt-2 text-4xl font-bold tracking-tight">Solana plans</h1><p>Compare three ways to unlock more wallet-tracing tools.</p>
+      {!ready && <p>Payments are not being accepted yet.</p>}
+      <PaymentTiers ready={ready} busy={isLoadingAuth || begin.isPending} onSelect={selectTier} />
+      {begin.isError && <p role="alert">Could not start checkout. Try again.</p>}
+    </section>
+    {user && order?.owner_id === user.id && <SolanaCheckout key={order.id} order={order} onRetry={selectTier} onConfirmed={refreshHistory} />}
+    {user && <PaymentHistory userId={user.id} onSelect={setOrder} />}
+    <footer className="pt-5 text-sm text-muted-foreground">Solana mainnet only. Payments are non-refundable.</footer>
+  </main>;
+}

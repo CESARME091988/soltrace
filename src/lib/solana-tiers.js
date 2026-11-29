@@ -1,0 +1,5 @@
+export const tiers = {
+  snapshot: { name: 'Snapshot', sol: '0.1', lamports: 100_000_000, hours: 24, duration: '24 hours', features: ['Single-wallet parsed history', 'Basic inflow and outflow summary'] },
+  deep: { name: 'Deep Trace', sol: '1', lamports: 1_000_000_000, hours: 168, duration: '7 days', features: ['Interactive graph up to five hops', 'Address clustering and labels'] },
+  full: { name: 'Full Investigation', sol: '5', lamports: 5_000_000_000, hours: 720, duration: '30 days', features: ['Unlimited hops', 'Cross-chain CCTP and memecoin detour tracing', 'Downloadable PDF report'] },
+};

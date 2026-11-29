@@ -1,0 +1,75 @@
+{
+  "name": "SolanaPayment",
+  "type": "object",
+  "properties": {
+    "owner_id": {
+      "type": "string"
+    },
+    "tier": {
+      "type": "string",
+      "enum": [
+        "snapshot",
+        "deep",
+        "full"
+      ]
+    },
+    "reference": {
+      "type": "string"
+    },
+    "recipient": {
+      "type": "string"
+    },
+    "lamports": {
+      "type": "integer"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed"
+      ]
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "access_until": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "next_check_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "owner_id",
+    "tier",
+    "reference",
+    "recipient",
+    "lamports",
+    "status",
+    "expires_at",
+    "next_check_at"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "data.owner_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}
