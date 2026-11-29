@@ -29,6 +29,13 @@ export const popularSharedReports = createServerFn().handler(async ({ context })
   });
 });
 
+export const listInvestigationShares = createServerFn().middleware([requireUser])
+  .validator(z.object({ cursor: z.string().max(3000).optional() }))
+  .handler(async ({ data, context }) => {
+    const page = await context.getBase44().entities.InvestigationShare.filter({ owner_id: context.user.id }, { sort: '-created_date', limit: 20, cursor: data.cursor });
+    return { has_more: page.has_more, next_cursor: page.next_cursor, items: page.items.map(({ share_id, wallet, created_date }) => ({ share_id, wallet, created_date })) };
+  });
+
 export const publishSharedReport = createServerFn({ method: 'POST' }).middleware([requireUser])
   .validator(z.object({ id: shareId, report: sharePayload }))
   .handler(async ({ data: { id, report }, context }) => {
@@ -37,7 +44,13 @@ export const publishSharedReport = createServerFn({ method: 'POST' }).middleware
       throw new Error('An active pass for this sharing format is required.');
     }
     if (id !== await reportKey(report)) throw new Error('Report preview changed. Open sharing again.');
-    if (!await find(context, id)) await store(context).SharedReport.create({ share_id: id, payload: report });
+    const entities = store(context);
+    if (!await find(context, id)) await entities.SharedReport.create({ share_id: id, payload: report });
+    if (report.title === 'Solana wallet trace') {
+      const key = { owner_id: context.user.id, share_id: id };
+      const { items } = await entities.InvestigationShare.filter(key, { limit: 1 });
+      if (!items.length) await entities.InvestigationShare.create({ ...key, wallet: report.wallet });
+    }
     return id;
   });
 

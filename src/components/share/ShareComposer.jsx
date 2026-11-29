@@ -31,7 +31,7 @@ export default function ShareComposer({ view, tier, node, merged, caseNode }) {
   const path = !needsPublication && caseNode == null ? '/' : `/shared/${id}`;
   return <>
     <div className="rounded-md border bg-card px-3 py-2" aria-live="polite"><strong>Share Stats:</strong> {count.isError ? 'Count unavailable' : count.isPending ? 'Loading…' : `${count.data} ${count.data === 1 ? 'share action' : 'share actions'}`} <span className="text-sm text-muted-foreground">(copies and downloads, not published posts)</span></div>
-    <ShareActions key={id} id={id} report={report} path={path} publication={view ? { id, report } : saveCase ? { id, tier: access, node: caseNode ?? null } : null} full={access === 'full'} refresh={() => { void count.refetch(); void queryClient.invalidateQueries({ queryKey: ['popular-shared-reports'] }); }}/>
+    <ShareActions key={id} id={id} report={report} path={path} publication={view ? { id, report } : saveCase ? { id, tier: access, node: caseNode ?? null } : null} full={access === 'full'} investigation={!!view && !node} onPublished={() => { void queryClient.invalidateQueries({ queryKey: ['shared-investigations', user?.id] }); }} refresh={() => { void count.refetch(); void queryClient.invalidateQueries({ queryKey: ['popular-shared-reports'] }); }}/>
     <PopularShares/>
   </>;
 }

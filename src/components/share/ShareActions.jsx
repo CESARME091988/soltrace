@@ -1,22 +1,28 @@
 import { useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { platforms, sharePost } from '@/lib/share-posts';
 import { publishCaseShare, publishSharedReport, recordReportShare } from '@/lib/share-server';
 
-export default function ShareActions({ id, report, path, publication, full, refresh }) {
-  const [selected, select] = useState('x');
+export default function ShareActions({ id, report, path, publication, full, investigation, onPublished, refresh }) {
+  const [selected, select] = useState(investigation ? 'link' : 'x');
+  const [linkReady, setLinkReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState('');
   const preview = useRef(null);
   const options = [...platforms, ...(full ? [['thread', 'Long-form thread'], ...(report.graph?.nodes.length ? [['png', 'Infographic PNG']] : [])] : [])];
   const name = options.find(([key]) => key === selected)?.[1];
   const url = new URL(path, 'https://sol-trace-pro.base44.app').href;
-  const post = sharePost(selected === 'png' ? 'caption' : selected, report, url);
+  const directLink = investigation && selected === 'link';
+  const post = directLink ? url : sharePost(selected === 'png' ? 'caption' : selected, report, url);
   async function perform(download = false) {
     if (pending) return;
     setPending(true); setFeedback('');
     let completed = false, published = !publication;
     try {
-      const save = publication ? ('report' in publication ? publishSharedReport : publishCaseShare)({ data: publication }).then(() => { published = true; }) : Promise.resolve();
+      const save = publication ? ('report' in publication ? publishSharedReport : publishCaseShare)({ data: publication }).then(() => {
+        published = true;
+        if (investigation) { setLinkReady(true); onPublished(); }
+      }) : Promise.resolve();
       if (download) { await save; (await import('@/lib/share-png')).downloadSharePng(report, id); }
       else if (publication && typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
         const contents = save.then(() => new Blob([post], { type: 'text/plain' }));
@@ -34,12 +40,13 @@ export default function ShareActions({ id, report, path, publication, full, refr
   }
   return <>
     <div className="flex flex-wrap gap-2" aria-label="Share format">{options.map(([key, label]) => <button type="button" key={key} aria-pressed={key === selected} disabled={pending} onClick={() => { select(key); setFeedback(''); }} className={`rounded-md border px-3 py-2 text-sm ${key === selected ? 'border-primary text-primary' : ''}`}>{label}</button>)}</div>
-    <label className="grid gap-2 text-sm font-semibold">{name} preview
-      <textarea ref={preview} readOnly value={post} className="min-h-56 w-full resize-y rounded-md border bg-background p-3 font-mono text-sm font-normal text-foreground"/>
+    <label className="grid gap-2 text-sm font-semibold">{directLink ? 'Investigation link' : `${name} preview`}
+      {directLink ? <input ref={preview} readOnly value={post} className="w-full rounded-md border bg-background p-3 font-mono text-sm font-normal text-foreground"/> : <textarea ref={preview} readOnly value={post} className="min-h-56 w-full resize-y rounded-md border bg-background p-3 font-mono text-sm font-normal text-foreground"/>}
     </label>
     <div className="flex flex-wrap gap-2">
       <button type="button" className="action" disabled={pending} onClick={() => perform()}>{pending ? 'Preparing…' : selected === 'png' ? 'Copy infographic caption' : selected === 'link' ? 'Copy Link' : `Copy for ${name}`}</button>
       {selected === 'png' && <button type="button" className="action" disabled={pending} onClick={() => perform(true)}>Download PNG</button>}
+      {linkReady && <Link to="/shared/$shareId" params={{ shareId: id }} className="self-center underline">Open shared report</Link>}
     </div>
     <p className="text-sm text-muted-foreground" role="status">{feedback}</p>
   </>;
