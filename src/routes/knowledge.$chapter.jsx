@@ -1,5 +1,5 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router';
-import KnowledgeLesson from '@/components/knowledge/KnowledgeLesson';
+import KnowledgeLesson from '@/components/knowledge/KnowledgeLesson.jsx';
 import { topics } from '@/lib/knowledge-topics';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 

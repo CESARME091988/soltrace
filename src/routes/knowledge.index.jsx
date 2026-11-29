@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import KnowledgeLesson from '@/components/knowledge/KnowledgeLesson';
+import KnowledgeLesson from '@/components/knowledge/KnowledgeLesson.jsx';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 
 export const Route = createFileRoute('/knowledge/')({
