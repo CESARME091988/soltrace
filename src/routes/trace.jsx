@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
 import { getTracePass } from '@/lib/trace-history';
@@ -20,7 +20,6 @@ function Lookup() {
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
   const access = useQuery({ queryKey: ['trace-pass', user?.id], enabled: !!user, queryFn: () => getTracePass() });
   return <main className="report rwrap lookup tracer">
-    <nav aria-label="SolTrace" className="flex flex-wrap justify-between gap-3"><Link viewTransition to="/">← SolTrace case file</Link><Link viewTransition to="/payments">Payments</Link></nav>
     <section>
       <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
       <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
