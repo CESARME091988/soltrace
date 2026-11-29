@@ -37,7 +37,7 @@ export default function PublishInvestigation({ investigationId, pages, partial, 
       </div>
     </> : <>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> Make this investigation public in SolTrace</label>
-      <button type="button" className="action justify-self-start" disabled={busy || !confirmed || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? 'Publishing…' : 'Publish investigation'}</button>
+      <button type="button" className="justify-self-start rounded-md border border-transparent bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:border-border disabled:bg-secondary disabled:text-muted-foreground" disabled={busy || !confirmed || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? 'Publishing…' : 'Publish investigation'}</button>
       {busy && <p className="text-sm text-muted-foreground">Pause the trace or wait for it to finish before publishing.</p>}
       {(publish.isError || publish.data?.error) && <p role="alert" className="text-sm">{publish.data?.error ?? 'Could not publish this investigation. Try again.'}</p>}
     </>}
