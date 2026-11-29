@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Position, MarkerType } from '@xyflow/react';
 import Address from '@/components/Address';
+import Amount from '@/components/Amount';
+import SolanaTransactionEvidence from '@/components/trace/SolanaTransactionEvidence';
 import TraceFlowCanvas from '@/components/trace/TraceFlowCanvas';
 import { caseNodes, mainCaseNode } from '@/lib/case-flow-evidence';
 
@@ -21,7 +23,7 @@ function detailGraph(scope, { nodes, routes, transfers, balances }) {
   if (singleRoute && transfers.length) {
     edges.length = 0;
     transfers.forEach((transfer, index) => {
-      graphNodes.push(node(transfer.id, transfer.label, 0, (index - 2) * 68, 'transfer'));
+      graphNodes.push(node(transfer.id, transfer.label, 0, (index - (transfers.length - 1) / 2) * 68, 'transfer'));
       edges.push(edge(singleRoute.from, transfer.id, { evidence: transfer.id }), edge(transfer.id, singleRoute.to, { evidence: transfer.id }));
     });
   }
@@ -38,7 +40,10 @@ export default function SolanaCaseDetailMap({ scope, data, onOpen }) {
   return <>
     <TraceFlowCanvas graph={graph} label="Reported Solana evidence map" onNode={node => node.data.kind === 'node' ? onOpen({ kind: 'node', id: node.id }) : select(node.id)} onEdge={edge => edge.data.evidence ? select(edge.data.evidence) : onOpen({ kind: 'route', id: edge.data.route })} />
     <div className="space-y-1 text-sm" aria-live="polite">
-      {transfer && <p><span className="font-mono">{transfer.label} · {transfer.amount} SOL</span> · Reported transfer on October 29, 2026. Signature not supplied.</p>}
+      {data.transfers.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Finalized transactions in this view">
+        {data.transfers.map(item => <button type="button" key={item.id} aria-pressed={selected === item.id} className="rounded-md border px-2 py-1 font-mono text-xs text-primary aria-pressed:border-primary" onClick={() => select(item.id)}>{item.time.slice(5,10)} · {item.label} · <Amount units={item.lamports} /></button>)}
+      </div>}
+      {transfer && <SolanaTransactionEvidence key={transfer.signature} signature={transfer.signature} snapshot={transfer.details} />}
       {balance && <><p>{balance.label}: <span className="font-mono">{balance.amount} SOL</span> · Approximate reported balance on November 1, 2026.</p>{balance.address && <Address address={balance.address} />}</>}
     </div>
   </>;

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import TraceFlowCanvas from '@/components/trace/TraceFlowCanvas';
-import TraceEdgePanel from '@/components/trace/TraceEdgePanel';
+import SolanaTransactionEvidence from '@/components/trace/SolanaTransactionEvidence';
+import { short, tokenName, utc } from '@/lib/trace-model';
+import Amount from '@/components/Amount';
 import { groupPathTransactions, pathFlowGraph, walletFlowGraph } from '@/lib/trace-flow-map';
 import { walletFlowScope } from '@/lib/trace-flow-csv';
 
@@ -15,7 +17,9 @@ export default function TraceFlowDetailMap({ view, peers, wallet, route, onWalle
   const graph = useMemo(() => route
     ? pathFlowGraph(route.from, route.to, groups.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), view.root)
     : walletFlowGraph(wallet, scope.peers, view.root), [groups, page, route, scope, view.root, wallet]);
-  const evidence = selected ? groups.find(group => group[0].t.sig === selected) : null;
+  const walletTransactions = useMemo(() => scope ? [...new Map([...scope.transfers.map(item => [item.t.sig, item.t]), ...scope.otherTransactions.map(t => [t.sig, t])]).values()].sort((a, b) => b.time - a.time) : [], [scope]);
+  const walletPages = Math.ceil(walletTransactions.length / 10);
+  const routeTransfers = selected && route ? groups.find(group => group[0].t.sig === selected) : null;
   const evidenceRef = useRef(null);
   useEffect(() => { if (selected) evidenceRef.current?.scrollIntoView({ block: 'nearest' }); }, [selected]);
   const count = route ? route.transfers.length : scope.transfers.length;
@@ -33,6 +37,14 @@ export default function TraceFlowDetailMap({ view, peers, wallet, route, onWalle
       <span>Page {page + 1} of {pages}</span>
       <button type="button" className="text-primary disabled:text-muted-foreground" disabled={page + 1 === pages} onClick={() => { setPage(page + 1); select(null); }}>Next transactions</button>
     </div>}
-    {evidence && <div ref={evidenceRef} className="[&_.trace-panel]:!w-full [&_.trace-panel_a]:text-primary [&_.trace-panel_a]:underline" aria-live="polite"><TraceEdgePanel key={selected} transfers={evidence} onClose={() => select(null)} /></div>}
+    {walletTransactions.length > 0 && <details>
+      <summary className="cursor-pointer text-sm text-primary">Transactions in this wallet view ({walletTransactions.length})</summary>
+      <ul className="my-2 space-y-1">{walletTransactions.slice(page * 10, (page + 1) * 10).map(t => <li key={t.sig}><button className="font-mono text-xs text-primary underline" type="button" onClick={() => select(t.sig)}>{utc(t.time)} · {short(t.sig)} · {t.type}</button></li>)}</ul>
+      {walletPages > 1 && <div className="flex flex-wrap gap-3 text-sm"><button type="button" className="text-primary disabled:text-muted-foreground" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button><span>{page + 1} / {walletPages}</span><button type="button" className="text-primary disabled:text-muted-foreground" disabled={page + 1 >= walletPages} onClick={() => setPage(page + 1)}>Next</button></div>}
+    </details>}
+    {selected && <div ref={evidenceRef}>
+      {routeTransfers && <ul className="space-y-1 text-sm" aria-label="Transfers on this route">{routeTransfers.map((transfer, index) => <li key={index}>Route transfer: <Amount {...transfer} symbol={tokenName(transfer.token)} /></li>)}</ul>}
+      <SolanaTransactionEvidence key={selected} signature={selected} />
+    </div>}
   </div>;
 }

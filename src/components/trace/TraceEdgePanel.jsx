@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Address from '@/components/Address';
 import Amount from '@/components/Amount';
+import TraceTransactionToggle from '@/components/trace/TraceTransactionToggle';
 import { short, tokenName, utc } from '@/lib/trace-model';
 
 const PAGE_SIZE = 20;
@@ -17,6 +18,7 @@ export default function TraceEdgePanel({ transfers, onClose }) {
       <div className="transfer-line"><Address address={f.a}/> → <Address address={f.b}/><Amount {...f} symbol={tokenName(f.token)}/></div>
       <p>{f.t.type} · {f.t.source || 'Unlabeled source'}</p>
       <a href={`https://solscan.io/tx/${f.t.sig}`} target="_blank" rel="noreferrer" title={f.t.sig}>Signature {short(f.t.sig)} ↗</a>
+      <TraceTransactionToggle signature={f.t.sig} />
     </article>)}
     {last > 0 && <div className="panel-title">
       <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>

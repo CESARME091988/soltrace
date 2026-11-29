@@ -19,7 +19,7 @@ export default function SolanaSceneInspector({ selected, onSelect, onRoute }) {
       </select>
       <div aria-live="polite">
         <p>{caseRows[selected][1]}</p>
-        <p className="solana-source-note">Signature not supplied{selected > 1 ? ' · Exact timestamp not supplied' : ''}</p>
+        <p className="solana-source-note">Select a node or path to see available on-chain evidence.</p>
       </div>
     </div>
     <div className="solana-scene-actions">

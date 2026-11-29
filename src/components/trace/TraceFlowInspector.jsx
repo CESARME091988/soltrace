@@ -41,7 +41,7 @@ function TraceFlowExplorer({ initial, view, peers, onClose }) {
       </div>
       {(route ? [route.from, route.to] : [wallet]).map(address => {
         const exchange = exchangeWallet(address);
-        return exchange && <a key={address} className="mr-3 text-xs text-primary underline" href={exchange.source} target="_blank" rel="noreferrer">{exchange.name} attribution (Arkham)</a>;
+        return exchange && <a key={address} className="mr-3 text-xs text-primary underline" href={exchange.source} target="_blank" rel="noreferrer">{exchange.name} attribution ({exchange.publisher})</a>;
       })}
       <TraceFlowDetailMap key={mapKey} view={view} peers={peers} wallet={wallet} route={route} onWallet={address => setScope({ wallet: address })} onRoute={records => setScope({ transfers: records })} />
     </div>

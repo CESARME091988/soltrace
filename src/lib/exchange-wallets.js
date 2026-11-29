@@ -1,5 +1,6 @@
 // Exact Solana-address matches only. Attribution comes from the linked public records.
 const exchanges = new Map([
+  ['5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9', 'Binance'],
   ['9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', 'Binance'],
   ['BmFdpraQhkiDQE6SnfG5omcA1VwzqfXrwtNYBwWTymy6', 'KuCoin'],
   ['FWznbcNXWQuHTawe9RxvQ2LdCENssh12dsznf4RiouN5', 'Kraken'],
@@ -7,7 +8,8 @@ const exchanges = new Map([
 
 export function exchangeWallet(address) {
   const name = exchanges.get(address);
-  return name ? { name, source: `https://arkm.com/explorer/address/${address}` } : null;
+  const whaleAlert = address === '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9';
+  return name ? { name, publisher: whaleAlert ? 'Whale Alert' : 'Arkham', source: whaleAlert ? 'https://whale-alert.io/transaction/solana/5YvwLFWubH1ob8JCNDLbPVioC3jtEZ8Maoz5WhNAs5cc8n9V2BjTWbixt6Ny5mddAKkN2SWJUR9y5kzede3ZTqk2' : `https://arkm.com/explorer/address/${address}` } : null;
 }
 
 export function exchangeMapLabel(label, address) {

@@ -23,7 +23,7 @@ export default function SolanaCaseExplorer({ scope, onOpen, onClose, opener }) {
             <DialogTitle>{route ? `${caseNodes[Number(route.from)].label} → ${active.label}` : active.label}</DialogTitle>
             <button type="button" title={main.address} className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary" onClick={onClose}><CornerUpLeft size={14} aria-hidden="true" /> Main wallet <span className="font-mono">{short(main.address)}</span></button>
           </div>
-          <DialogDescription>Reported case evidence, not a live trace. Select a node or arrow to explore. The case brief did not supply transaction signatures.</DialogDescription>
+          <DialogDescription>Explore finalized Solana transactions alongside reported case summaries. Reported totals are not independently established by the individual transactions shown here.</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 space-y-3 overflow-y-auto">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -34,7 +34,8 @@ export default function SolanaCaseExplorer({ scope, onOpen, onClose, opener }) {
             }}><Download size={16} aria-hidden="true" /> Export CSV</button>
           </div>
           <Suspense fallback={<p role="status">Loading evidence map…</p>}><SolanaCaseDetailMap key={`${scope.kind}:${scope.id}`} scope={scope} data={data} onOpen={onOpen} /></Suspense>
-          {route && !data.transfers.length && <p className="text-sm text-muted-foreground">The case brief did not supply individual transactions for this route.</p>}
+          {!data.transfers.length && <p className="text-sm text-muted-foreground">No individual on-chain transactions are linked to this view. Reported details are shown for context.</p>}
+          {data.nodes.some(node => node.address) && <div className="flex flex-wrap gap-3 text-xs" aria-label="Wallet evidence on Solscan">{data.nodes.filter(node => node.address).map(node => <a key={node.id} className="text-primary underline" href={`https://solscan.io/account/${node.address}`} target="_blank" rel="noreferrer">{node.label} on Solscan ↗</a>)}</div>}
         </div>
       </>}
     </DialogContent>
