@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { checkSolanaPayment } from '@/lib/solana-checkout';
 import { tiers } from '@/lib/solana-tiers';
@@ -13,6 +14,12 @@ export default function SolanaCheckout({ order, onRetry, onConfirmed }) {
   }, refetchInterval: query => ['confirmed', 'expired'].includes(query.state.data?.payment.status) ? false : 5000, retry: false });
   const current = check.data?.payment ?? order;
   const confirmed = current.status === 'confirmed', expired = current.status === 'expired', closing = current.accepting === false && !confirmed && !expired;
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!confirmed || order.status !== 'pending') return;
+    const timer = setTimeout(() => navigate({ to: '/trace' }), 1200);
+    return () => clearTimeout(timer);
+  }, [confirmed, navigate, order.status]);
   const tier = tiers[current.tier];
   const params = new URLSearchParams({ amount: tier.sol, reference: current.reference, label: 'SolTrace', message: tier.name });
   const link = `solana:${current.recipient}?${params}`;

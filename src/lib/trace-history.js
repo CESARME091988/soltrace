@@ -1,7 +1,14 @@
 import {createServerFn} from '@tanstack/react-start';
 import {z} from 'zod';
 import {validWallet,numeric} from '@/lib/trace-model';
-export const historyPage=createServerFn({method:'POST'}).validator(z.object({address:z.string().max(44).refine(validWallet),before:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional()})).handler(async({data})=>{
+import {requireUser} from '@/lib/auth-middleware';
+import {activeTracePass} from '@/lib/trace-pass.server';
+import {tiers} from '@/lib/solana-tiers';
+
+export const getTracePass = createServerFn().middleware([requireUser]).handler(({context}) => activeTracePass(context));
+export const historyPage=createServerFn({method:'POST'}).middleware([requireUser]).validator(z.object({address:z.string().max(44).refine(validWallet),depth:z.union([z.literal(1),z.literal(3),z.literal(5)]),before:z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional()})).handler(async({data,context})=>{
+ const pass=await activeTracePass(context);
+ if(!pass || data.depth>tiers[pass.tier].maxDepth)return {accessDenied:true,error:pass?'This trace depth requires a higher tier.':'An active tracing pass is required.'};
  const {secrets}=await import('base44:runtime');const key=secrets.get('HELIUS_API_KEY');if(!key)return {error:'Live tracing needs a Helius API key. Add it in the secure setup form, then retry.'};
  const u=new URL('https://api-mainnet.helius-rpc.com/v0/addresses/'+data.address+'/transactions');u.searchParams.set('api-key',key);u.searchParams.set('limit','100');u.searchParams.set('token-accounts','balanceChanged');u.searchParams.set('commitment','finalized');if(data.before)u.searchParams.set('before-signature',data.before);
  let r;try{r=await fetch(u,{signal:AbortSignal.timeout(25000)})}catch{return {error:'Helius did not respond. Resume to retry this page.'}}

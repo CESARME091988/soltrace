@@ -1,6 +1,30 @@
-import {createFileRoute,Link} from '@tanstack/react-router';import {useEffect,useRef,useState} from 'react';import {Search} from 'lucide-react';
-import useTrace from '@/hooks/useTrace';import {validWallet} from '@/lib/trace-model';import TraceReport from '@/components/trace/TraceReport';
-import '@/components/report/report.css';import '@/components/trace/tracer.css';
-export const Route=createFileRoute('/trace')({validateSearch:s=>({address:typeof s.address==='string'?s.address:undefined}),head:()=>({meta:[{title:'Solana wallet tracer | SolTrace'}]}),component:Lookup});
-function Lookup(){const {address}=Route.useSearch(),[value,set]=useState(address||''),[depth,depthSet]=useState(0),[error,fail]=useState(''),[reportOpen,setReportOpen]=useState(false);const reportRef=useRef(null);const {view,busy,wait,start,resume,pause}=useTrace();const levels=[1,3,5,10];
- useEffect(()=>{if(reportOpen&&reportRef.current){reportRef.current.focus({preventScroll:true});reportRef.current.scrollIntoView({block:'start'})}},[reportOpen]);function launch(a,d){if(!validWallet(a)){fail('Enter a valid 32-byte Solana address in Base58 format.');return}fail('');setReportOpen(false);set(a);start(a,d)}return <main className="report rwrap lookup tracer"><nav aria-label="SolTrace" className="flex flex-wrap justify-between gap-3"><Link to="/">← SolTrace case file</Link><Link to="/payments">Payments</Link></nav><section><small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2><p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p><form onSubmit={e=>{e.preventDefault();launch(value.trim(),levels[depth])}}><label htmlFor="wallet">Solana wallet address</label><input id="wallet" maxLength={100} placeholder="Paste a Solana address" spellCheck={false} autoCapitalize="none" value={value} onChange={e=>set(e.target.value)}/><div className="trace-controls"><label>Trace depth <input type="range" min="0" max="3" value={depth} onChange={e=>depthSet(+e.target.value)}/>{levels[depth]} {depth?'hops':'hop'}</label><button className="action" disabled={busy||wait}><Search size={16}/>Trace wallet</button></div></form><p>Deeper traces fetch additional wallets and consume more Helius credits. Collection pauses every 25 pages for approval.</p>{error&&<p role="alert">{error}</p>}{view&&<div className="trace-meter" role="status"><span>{busy?'Reading history…':view.remaining?'Paused':'Complete'} · {view.depth} hop depth · {view.pages} pages · {view.rows.length} transactions</span>{busy?<button onClick={pause}>Pause</button>:view.remaining>0?view.pages>0?<button className="action" type="button" aria-expanded={reportOpen} aria-controls="trace-report" onClick={()=>setReportOpen(open=>!open)}>{reportOpen?'Hide partial report':'Show partial report'}</button>:<button disabled={wait} onClick={resume}>{wait?'Waiting for rate limit…':'Resume'}</button>:null}{view.msg&&<p>{view.msg}</p>}</div>}</section>{view?.pages>0&&(busy||!view.remaining||reportOpen)&&<TraceReport reportRef={reportRef} view={view} busy={busy} wait={wait} onResume={resume} onTrace={a=>{depthSet(0);launch(a,1)}}/>}</main>}
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/lib/AuthContext';
+import { getTracePass } from '@/lib/trace-history';
+import TraceAccess from '@/components/trace/TraceAccess';
+import TraceWorkspace from '@/components/trace/TraceWorkspace';
+import '@/components/report/report.css';
+import '@/components/trace/tracer.css';
+
+export const Route = createFileRoute('/trace')({
+  ssr: false,
+  validateSearch: s => ({ address: typeof s.address === 'string' ? s.address : undefined }),
+  head: () => ({ meta: [{ title: 'Solana wallet tracer | SolTrace' }] }),
+  component: Lookup,
+});
+
+function Lookup() {
+  const { address } = Route.useSearch();
+  const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
+  const access = useQuery({ queryKey: ['trace-pass', user?.id], enabled: !!user, queryFn: () => getTracePass() });
+  return <main className="report rwrap lookup tracer">
+    <nav aria-label="SolTrace" className="flex flex-wrap justify-between gap-3"><Link to="/">← SolTrace case file</Link><Link to="/payments">Payments</Link></nav>
+    <section>
+      <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
+      <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
+      <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
+      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}`} address={address} pass={access.data} onAccessDenied={access.refetch}/>}
+    </section>
+  </main>;
+}

@@ -1,10 +1,11 @@
 import {useRef,useState,useEffect} from 'react';
 import {historyPage} from '@/lib/trace-history';
 import {validWallet} from '@/lib/trace-model';
-export default function useTrace(){const active=useRef(null),seq=useRef(0);const [view,show]=useState(null),[busy,loading]=useState(false),[wait,delay]=useState(false);const timer=useRef(null);
+export default function useTrace(onAccessDenied){const active=useRef(null),seq=useRef(0);const [view,show]=useState(null),[busy,loading]=useState(false),[wait,delay]=useState(false);const timer=useRef(null);
  useEffect(()=>()=>{seq.current++;clearTimeout(timer.current)},[]);
  function emit(j,msg=''){show({root:j.root,rows:[...j.tx.values()],accounts:new Map(j.accounts),pages:j.pages,remaining:j.q.length,depth:j.depth,msg})}
- async function run(j){const id=++seq.current;loading(true);delay(false);let count=0;try{while(j.q.length&&id===seq.current){const v=j.q[0],page=await historyPage({data:{address:v.a,before:v.before}});if(id!==seq.current)return;
+ async function run(j){const id=++seq.current;loading(true);delay(false);let count=0;try{while(j.q.length&&id===seq.current){const v=j.q[0],page=await historyPage({data:{address:v.a,before:v.before,depth:j.depth}});if(id!==seq.current)return;
+ if(page.accessDenied)onAccessDenied?.();
  if(page.error){if(page.wait){delay(true);timer.current=setTimeout(()=>delay(false),page.wait*1000)}emit(j,page.error);return}
  if(page.next&&v.before===page.next){emit(j,'Helius repeated its cursor. Paused to avoid duplicate requests.');return}
  for(const t of page.rows){if(!j.tx.has(t.sig))j.tx.set(t.sig,t);if(!j.accounts.has(v.a))j.accounts.set(v.a,new Set());j.accounts.get(v.a).add(t.sig);if(v.hop+1<j.depth)for(const f of t.transfers){const a=f.a===v.a?f.b:f.b===v.a?f.a:null;if(a&&validWallet(a)&&!j.seen.has(a)){j.seen.add(a);j.q.push({a,hop:v.hop+1})}}}

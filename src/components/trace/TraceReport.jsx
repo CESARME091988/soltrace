@@ -1,7 +1,8 @@
 import TraceSummary from '@/components/trace/TraceSummary';
 import TraceGraph from '@/components/trace/TraceGraph';
+import TracePanel from '@/components/trace/TracePanel';
 
-export default function TraceReport({ reportRef, view, busy, wait, onResume, onTrace }) {
+export default function TraceReport({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume }) {
   const partial = view.remaining > 0;
   return (
     <section ref={reportRef} id="trace-report" tabIndex={-1} aria-labelledby="trace-report-title">
@@ -12,13 +13,13 @@ export default function TraceReport({ reportRef, view, busy, wait, onResume, onT
       {view.rows.length > 0 ? (
         <>
           <TraceSummary view={view} />
-          <TraceGraph key={view.root} view={view} onTrace={onTrace} />
+          {graphAllowed ? <TraceGraph key={view.root} view={view} onTrace={onTrace} /> : <TracePanel key={view.root} members={[view.root]} view={view} />}
         </>
       ) : <p>No finalized transactions were found in the pages retrieved.</p>}
       {partial && !busy && (
         <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
-          <button className="action" type="button" disabled={wait} onClick={onResume}>
+          <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>
             {wait ? 'Waiting for rate limit…' : 'Continue trace'}
           </button>
         </div>

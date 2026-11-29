@@ -1,0 +1,9 @@
+export async function activeTracePass(context) {
+  const payments = context.getBase44().entities.SolanaPayment;
+  const query = { owner_id: context.user.id, status: 'confirmed', access_until: { $gt: new Date().toISOString() } };
+  for (const tier of ['deep', 'snapshot']) {
+    const { items: [payment] } = await payments.filter({ ...query, tier }, { sort: '-access_until', limit: 1 });
+    if (payment) return { tier, until: payment.access_until };
+  }
+  return null;
+}
