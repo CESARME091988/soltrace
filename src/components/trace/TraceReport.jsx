@@ -35,7 +35,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, gr
           <TraceFindings findings={findings} partial={partial} />
           {pdfAllowed && !busy && <TraceBridgePaths key={view.root} rows={view.rows}/>}
           {pdfAllowed && !busy && <TraceMemecoinDetours key={view.root} view={view}/>}
-          {graphAllowed ? <Suspense fallback={<div className="trace-canvas" role="status">Loading transfer network…</div>}><TraceGraph key={view.root} view={view} onTrace={onTrace} tier={tier} merged={merged} merge={merge} /></Suspense> : <TracePanel key={view.root} members={[view.root]} view={view} />}
+          {graphAllowed ? <Suspense fallback={<div className={tier === 'full' ? 'trace-canvas transfer-network-full' : 'trace-canvas'} role="status">Loading transfer network…</div>}><TraceGraph key={view.root} view={view} onTrace={onTrace} tier={tier} merged={merged} merge={merge} /></Suspense> : <TracePanel key={view.root} members={[view.root]} view={view} />}
         </>
       ) : <p>No finalized transactions were found in the pages retrieved.</p>}
       {partial && !busy && (

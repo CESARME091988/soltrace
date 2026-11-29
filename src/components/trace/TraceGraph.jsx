@@ -20,7 +20,7 @@ export default function TraceGraph({ view, onTrace, tier, merged, merge }) {
     select({ kind: item.classList.contains('react-flow__node') ? 'node' : 'edge', id: item.getAttribute('data-id') });
   }
 
-  return <section aria-labelledby="transfer-network-title">
+  return <section className={tier === 'full' ? 'transfer-network-full' : undefined} aria-labelledby="transfer-network-title">
     <div className="panel-title"><h2 id="transfer-network-title">Transfer network</h2><label><input type="checkbox" checked={merged} onChange={e => { merge(e.target.checked); close(); }}/> Group associations</label></div>
     <p>{graph.nodes.length} of {graph.total} nodes shown, ranked by transfer count. Addresses in a group appeared together in transactions; that does not establish common ownership.</p>
     <div className="trace-grid">
