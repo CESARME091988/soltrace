@@ -107,3 +107,8 @@
   :is(button,a,select,input,[role="button"]):focus-visible{outline:2px solid #a2f0a0;outline-offset:3px;
   }
 }
+
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 150ms; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}

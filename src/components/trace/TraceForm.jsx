@@ -13,7 +13,7 @@ export default function TraceForm({ value, onChange, depth, onDepth, maxDepth, o
       <label>Trace depth <input type="range" min="0" max={Math.max(1, maxIndex)} value={current} disabled={maxIndex < 1} aria-valuetext={`${levels[current]} hops`} onChange={e => onDepth(+e.target.value)}/>{levels[current]} {current ? 'hops' : 'hop'}</label>
       <button className="action" disabled={!maxDepth || disabled}><Search size={16}/>Trace wallet</button>
     </div>
-    {maxDepth === 1 && <p>Snapshot covers one wallet. <Link to="/payments" className="underline">Upgrade to Deep Trace</Link> for up to five hops and the transfer graph.</p>}
+    {maxDepth === 1 && <p>Snapshot covers one wallet. <Link viewTransition to="/payments" className="underline">Upgrade to Deep Trace</Link> for up to five hops and the transfer graph.</p>}
     {maxDepth > 1 && <p>Deeper traces fetch additional wallets and consume more Helius credits. Collection pauses every 25 pages for approval.</p>}
   </form>;
 }

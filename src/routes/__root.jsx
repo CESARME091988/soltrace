@@ -14,6 +14,14 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "SolTrace" },
       { name: "description", content: "SolTrace blockchain investigation workspace." },
+      { property: "og:site_name", content: "SolTrace" },
+      { property: "og:type", content: "website" },
+      { property: "og:image", content: "https://media.base44.com/images/public/6b0c27a19f521d6095bea04b/e1ff83271530b08da837a5881fc69b0d_generated_image.png/v1/fill/w_1200,h_630,al_c,q_82,enc_jpeg/e1ff83271530b08da837a5881fc69b0d_generated_image.jpg" },
+      { property: "og:image:type", content: "image/jpeg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "SolTrace blockchain investigation workspace, with a mint-green transaction network on a dark background." },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
     // No icon link: the platform adds the app's logo when serving.
     links: [

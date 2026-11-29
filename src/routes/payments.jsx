@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { beginSolanaPayment, solanaCheckoutReady } from '@/lib/solana-checkout';
+import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import PaymentTiers from '@/components/payments/PaymentTiers';
 import PaymentHistory from '@/components/payments/PaymentHistory';
 import SolanaCheckout from '@/components/payments/SolanaCheckout';
@@ -11,7 +12,7 @@ import '@/components/report/report.css';
 
 export const Route = createFileRoute('/payments')({ ssr: false,
   validateSearch: search => ({ simulation: search.simulation === true ? true : undefined }),
-  loader: () => solanaCheckoutReady(), head: () => ({ meta: [{ title: 'Payments and access tiers | SolTrace' }] }), component: Payments });
+  loader: () => solanaCheckoutReady(), head: () => soltracePageMeta('Payments and access tiers | SolTrace', 'Compare SolTrace access passes for Solana wallet investigations.'), component: Payments });
 
 function Payments() {
   const ready = Route.useLoaderData();
@@ -31,7 +32,7 @@ function Payments() {
     begin.mutate(tier);
   }
   return <main className="report rwrap lookup pb-10">
-    <nav className="flex flex-wrap gap-5" aria-label="SolTrace"><Link to="/">Home</Link><Link to="/trace">Wallet tracer</Link><Link to="/payments" search={{ simulation: simulation ? undefined : true }} className="ml-auto">{simulation ? 'Exit test mode' : 'Open payment test mode'}</Link></nav>
+    <nav className="flex flex-wrap gap-5" aria-label="SolTrace"><Link viewTransition to="/">Home</Link><Link viewTransition to="/trace">Wallet tracer</Link><Link to="/payments" search={{ simulation: simulation ? undefined : true }} className="ml-auto">{simulation ? 'Exit test mode' : 'Open payment test mode'}</Link></nav>
     {simulation ? <PaymentSimulation key={user?.id ?? 'anonymous'} user={user} authLoading={isLoadingAuth} onSignIn={navigateToLogin}/> : <>
       <section><small>SOLTRACE / ACCESS</small><h1 className="mt-2 text-4xl font-bold tracking-tight">Solana plans</h1><p>Compare three ways to unlock more wallet-tracing tools.</p>
         {!ready && <p>Payments are not being accepted yet.</p>}

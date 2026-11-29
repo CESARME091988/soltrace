@@ -18,7 +18,7 @@ export default function SolanaCheckout({ order, onRetry, onConfirmed }) {
   const navigate = useNavigate();
   useEffect(() => {
     if (!confirmed || order.status !== 'pending') return;
-    const timer = setTimeout(() => navigate({ to: '/trace' }), 1200);
+    const timer = setTimeout(() => navigate({ to: '/trace', viewTransition: true }), 1200);
     return () => clearTimeout(timer);
   }, [confirmed, navigate, order.status]);
   const tier = tiers[current.tier];
@@ -30,7 +30,7 @@ export default function SolanaCheckout({ order, onRetry, onConfirmed }) {
   }
   return <section aria-label="Solana checkout"><h2>{tier.name} payment</h2>
     <p role="status">{confirmed ? 'Payment confirmed' : expired ? 'Payment request expired' : check.isError || check.data?.delayed ? 'Network check delayed. Retrying automatically.' : check.data?.stage === 'confirming' ? 'Payment detected. Waiting for Solana finality.' : closing ? 'Payment window closed. Checking for final confirmation.' : 'Awaiting payment'}</p>
-    {confirmed ? <Link className="action" to="/trace">Open wallet tracer</Link> : expired ? <button className="action" type="button" onClick={() => onRetry(current.tier)}>Request a new payment</button> : closing ? null : <>
+    {confirmed ? <Link viewTransition className="action" to="/trace">Open wallet tracer</Link> : expired ? <button className="action" type="button" onClick={() => onRetry(current.tier)}>Request a new payment</button> : closing ? null : <>
       <p>Send <strong className="font-mono">{tier.sol} SOL</strong> using a Solana Pay compatible wallet. Do not send a plain transfer: this request includes a unique payment reference.</p>
       <PaymentQr request={link} amount={tier.sol}/>
       <p className="break-all font-mono text-sm">{current.recipient}</p>
