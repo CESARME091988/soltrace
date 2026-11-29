@@ -4,6 +4,7 @@ import { listPublishedInvestigations } from '@/lib/published-investigations';
 import { tiers } from '@/lib/solana-tiers';
 import { utc } from '@/lib/trace-model';
 import InvestigatorByline from '@/components/share/InvestigatorByline';
+import ApplyPublishedProfile from '@/components/share/ApplyPublishedProfile';
 
 export default function PublishedInvestigations({ userId }) {
   const feed = useInfiniteQuery({
@@ -23,6 +24,7 @@ export default function PublishedInvestigations({ userId }) {
         <InvestigatorByline alias={item.published_alias} avatarId={item.published_avatar}/>
         <div className="break-all font-mono text-sm">{item.wallet}</div>
         <p className="!m-0">{tiers[item.tier].name} · Published {utc(Date.parse(item.created_date) / 1000)}</p>
+        {item.canApplyProfile && <ApplyPublishedProfile publicationId={item.id}/>}
       </div>
       <Link className="action" to="/shared-investigations/$publicationId" params={{ publicationId: item.id }}>Explore investigation</Link>
     </li>)}</ul>}
