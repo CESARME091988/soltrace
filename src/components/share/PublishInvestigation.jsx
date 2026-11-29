@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { publishInvestigation } from '@/lib/published-investigations';
+
+export default function PublishInvestigation({ investigationId, pages, partial, busy }) {
+  const queryClient = useQueryClient();
+  const [confirmed, setConfirmed] = useState(false);
+  const publish = useMutation({
+    mutationFn: () => publishInvestigation({ data: { id: investigationId, pages } }),
+    onSuccess: result => { if (result.id) void queryClient.invalidateQueries({ queryKey: ['published-investigations'] }); },
+  });
+  const id = publish.data?.id;
+  const url = id ? `https://sol-trace-pro.base44.app/shared-investigations/${id}` : '';
+
+  async function copy(event) {
+    const input = event.currentTarget.parentElement.querySelector('input');
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Investigation link copied.');
+    } catch {
+      input.focus();
+      input.select();
+      toast.error('Could not copy automatically. Select the link to copy it.');
+    }
+  }
+
+  return <div className="grid gap-2 rounded-md border bg-card p-3">
+    <h3 className="font-semibold">Publish in app</h3>
+    <p className="text-sm text-muted-foreground">Making this public lets other signed-in SolTrace users find the report, explore its maps and inspect its recorded transfers. They can’t edit or resume your saved trace.{partial && ' Only the results collected so far will be published.'}</p>
+    {id ? <>
+      <Link to="/shared-investigations/$publicationId" params={{ publicationId: id }} className="text-sm text-primary underline">Open published investigation</Link>
+      <div className="flex flex-wrap items-center gap-2">
+        <input aria-label="Published investigation link" className="min-w-0 flex-1 rounded-md border bg-background p-2 font-mono text-sm" readOnly value={url} onFocus={event => event.currentTarget.select()}/>
+        <button type="button" className="action" onClick={copy}>Copy link</button>
+      </div>
+    </> : <>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> Make this investigation public in SolTrace</label>
+      <button type="button" className="action justify-self-start" disabled={busy || !confirmed || publish.isPending} onClick={() => publish.mutate()}>{publish.isPending ? 'Publishing…' : 'Publish investigation'}</button>
+      {busy && <p className="text-sm text-muted-foreground">Pause the trace or wait for it to finish before publishing.</p>}
+      {(publish.isError || publish.data?.error) && <p role="alert" className="text-sm">{publish.data?.error ?? 'Could not publish this investigation. Try again.'}</p>}
+    </>}
+  </div>;
+}

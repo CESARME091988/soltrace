@@ -19,8 +19,9 @@ export async function openInvestigation(context, id) {
   return record ? details(record) : null;
 }
 
-export function readInvestigationParts(context, id, cursor) {
-  return store(context).InvestigationPage.filter({ investigation_id: id }, { sort: 'page_index', limit: 10, cursor });
+export function readInvestigationParts(context, id, cursor, pageCount) {
+  const query = { investigation_id: id, ...(pageCount === undefined ? {} : { page_index: { $lt: pageCount } }) };
+  return store(context).InvestigationPage.filter(query, { sort: 'page_index', limit: 10, cursor });
 }
 
 export async function readSavedPage(context, id, index) {

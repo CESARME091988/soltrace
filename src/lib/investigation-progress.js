@@ -4,6 +4,8 @@ export function newTraceJob(root, depth, investigationId) {
   return { root, depth, investigationId, q: [{ a: root, hop: 0 }], seen: new Set([root]), hops: new Map([[root, 0]]), accounts: new Map(), tx: new Map(), pages: 0 };
 }
 
+export const traceSnapshot = (job, msg = '') => ({ root: job.root, rows: [...job.tx.values()], accounts: new Map(job.accounts), hops: new Map(job.hops), pages: job.pages, remaining: job.q.length, depth: job.depth, msg, preview: job.preview });
+
 export function applyTracePage(job, page) {
   const wallet = job.q[0];
   if (!wallet || (page.next && wallet.before === page.next)) return false;

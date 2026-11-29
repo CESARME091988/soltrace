@@ -14,7 +14,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume, pdfAllowed, tier }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume, pdfAllowed, tier, investigationId, readOnly }) {
   const [merged, merge] = useState(true);
   const partial = view.remaining > 0;
   const findings = useMemo(() => traceFindings(view), [view]);
@@ -23,7 +23,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, gr
       <small>{partial ? 'PARTIAL RESULTS' : 'TRACE COMPLETE'}</small>
       <h2 id="trace-report-title">{partial ? 'Trace report so far' : 'Trace report'}</h2>
       <p className="font-mono">{view.pages} {view.pages === 1 ? 'page' : 'pages'} retrieved · {view.rows.length} unique {view.rows.length === 1 ? 'transaction' : 'transactions'}</p>
-      <ShareReport key={view.root} view={view} tier={tier} merged={merged}/>
+      {!readOnly && <ShareReport key={view.root} view={view} tier={tier} merged={merged} investigationId={investigationId} busy={busy}/>}
       {partial && <p>The totals and graph only reflect the pages retrieved so far.</p>}
       {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view}/>}
       {view.rows.length > 0 ? (
@@ -35,10 +35,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, gr
           <TraceFindings findings={findings} partial={partial} />
           {pdfAllowed && !busy && <TraceBridgePaths key={view.root} rows={view.rows}/>}
           {pdfAllowed && !busy && <TraceMemecoinDetours key={view.root} view={view}/>}
-          {graphAllowed ? <Suspense fallback={<div className={tier === 'full' ? 'trace-canvas transfer-network-full' : 'trace-canvas'} role="status">Loading transfer network…</div>}><TraceGraph key={view.root} view={view} onTrace={onTrace} tier={tier} merged={merged} merge={merge} /></Suspense> : <TracePanel key={view.root} members={[view.root]} view={view} />}
+          {graphAllowed ? <Suspense fallback={<div className={tier === 'full' ? 'trace-canvas transfer-network-full' : 'trace-canvas'} role="status">Loading transfer network…</div>}><TraceGraph key={view.root} view={view} onTrace={onTrace} tier={tier} merged={merged} merge={merge} readOnly={readOnly} /></Suspense> : <TracePanel key={view.root} members={[view.root]} view={view} />}
         </>
       ) : <p>No finalized transactions were found in the pages retrieved.</p>}
-      {partial && !busy && (
+      {partial && !busy && !readOnly && (
         <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>

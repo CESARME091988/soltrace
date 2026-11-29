@@ -43,7 +43,7 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
       <p className="break-all font-mono">{investigation.wallet}</p>
       <p>{tiers[investigation.tier].name} · Available until {utc(Date.parse(investigation.access_until) / 1000)}</p>
       {startNew.isError && <p role="alert">Could not start a new investigation for that wallet. Try again.</p>}
-      <TraceRun trace={trace} tier={investigation.tier} canResume saved onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
+      <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} canResume saved onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
     </>}
   </section>;
 }

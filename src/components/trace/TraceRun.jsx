@@ -3,7 +3,7 @@ import { traceDepthLabel } from '@/lib/trace-model';
 import { tiers } from '@/lib/solana-tiers';
 import TraceReport from '@/components/trace/TraceReport';
 
-export default function TraceRun({ trace, tier, allowance, canResume, saved = false, onTrace }) {
+export default function TraceRun({ trace, tier, allowance, canResume, saved = false, investigationId, onTrace }) {
   const { view, busy, wait, pause, resume } = trace;
   const [open, setOpen] = useState(saved);
   const ref = useRef(null);
@@ -24,6 +24,6 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
       {saved && !busy && view.remaining > 0 && view.pages > 0 && !open && <button type="button" disabled={wait || !canResume} onClick={resume}>Resume trace</button>}
       {view.msg && <p>{view.msg}</p>}
     </div>
-    {view.pages > 0 && (busy || !view.remaining || open) && <TraceReport reportRef={ref} view={view} busy={busy} wait={wait} canResume={canResume} pdfAllowed={tier === 'full'} tier={tier} graphAllowed={!!tier && tiers[tier].maxDepth > 1} onResume={resume} onTrace={onTrace}/>}
+    {view.pages > 0 && (busy || !view.remaining || open) && <TraceReport reportRef={ref} view={view} investigationId={investigationId} busy={busy} wait={wait} canResume={canResume} pdfAllowed={tier === 'full'} tier={tier} graphAllowed={!!tier && tiers[tier].maxDepth > 1} onResume={resume} onTrace={onTrace}/>}
   </>;
 }

@@ -3,6 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { listInvestigationShares } from '@/lib/share-server';
 import { utc } from '@/lib/trace-model';
+import PublishedInvestigations from '@/components/share/PublishedInvestigations';
 
 export default function SharedInvestigations({ userId }) {
   const shares = useInfiniteQuery({
@@ -24,7 +25,9 @@ export default function SharedInvestigations({ userId }) {
 
   return <section id="shared-investigations" className="scroll-mt-24" aria-labelledby="shared-investigations-title">
     <h2 id="shared-investigations-title">Shared investigations</h2>
-    <p>Find the investigations you’ve shared. Anyone with a link can open its read-only snapshot, not your saved investigation.</p>
+    <PublishedInvestigations userId={userId}/>
+    <h3>Your public snapshot links</h3>
+    <p>Anyone with one of these links can open its read-only snapshot, not your saved investigation.</p>
     {shares.isPending && <p role="status">Loading shared investigations…</p>}
     {shares.isError && <p role="alert">Could not load shared investigations. <button type="button" className="underline" onClick={() => shares.refetch()}>Retry</button></p>}
     {shares.isSuccess && !unique.length && <p>No shared investigations yet. Choose Share investigation on a trace report to create a link.</p>}

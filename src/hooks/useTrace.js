@@ -1,7 +1,6 @@
 import {useRef,useState,useEffect} from 'react';
 import {historyPage} from '@/lib/trace-history';
-import {applyTracePage,newTraceJob} from '@/lib/investigation-progress';
-const snapshot = (job, msg = '') => ({ root: job.root, rows: [...job.tx.values()], accounts: new Map(job.accounts), hops: new Map(job.hops), pages: job.pages, remaining: job.q.length, depth: job.depth, msg, preview: job.preview });
+import {applyTracePage,newTraceJob,traceSnapshot as snapshot} from '@/lib/investigation-progress';
 export default function useTrace(onAccessDenied,onPreviewChange,initialJob){const active=useRef(initialJob ?? null),seq=useRef(0);const [view,show]=useState(()=>initialJob ? snapshot(initialJob) : null),[busy,loading]=useState(false),[wait,delay]=useState(false);const timer=useRef(null);
  useEffect(()=>()=>{seq.current++;clearTimeout(timer.current)},[]);
  function emit(j,msg=''){show(snapshot(j,msg))}
