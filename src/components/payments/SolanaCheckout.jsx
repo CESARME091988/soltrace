@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { checkSolanaPayment } from '@/lib/solana-checkout';
 import { tiers } from '@/lib/solana-tiers';
+import PaymentQr from '@/components/payments/PaymentQr';
 
 export default function SolanaCheckout({ order, onRetry, onConfirmed }) {
   const check = useQuery({ queryKey: ['solana-payment', order.id], queryFn: async () => {
@@ -31,6 +32,7 @@ export default function SolanaCheckout({ order, onRetry, onConfirmed }) {
     <p role="status">{confirmed ? 'Payment confirmed' : expired ? 'Payment request expired' : check.isError || check.data?.delayed ? 'Network check delayed. Retrying automatically.' : check.data?.stage === 'confirming' ? 'Payment detected. Waiting for Solana finality.' : closing ? 'Payment window closed. Checking for final confirmation.' : 'Awaiting payment'}</p>
     {confirmed ? <Link className="action" to="/trace">Open wallet tracer</Link> : expired ? <button className="action" type="button" onClick={() => onRetry(current.tier)}>Request a new payment</button> : closing ? null : <>
       <p>Send <strong className="font-mono">{tier.sol} SOL</strong> using a Solana Pay compatible wallet. Do not send a plain transfer: this request includes a unique payment reference.</p>
+      <PaymentQr request={link} amount={tier.sol}/>
       <p className="break-all font-mono text-sm">{current.recipient}</p>
       <div className="flex flex-wrap gap-3 pt-3"><a className="action" href={link}>Open in Solana wallet</a><button type="button" className="action" onClick={copyRequest}>Copy payment request</button></div>
       <p>Payment requests expire after 15 minutes.</p>
