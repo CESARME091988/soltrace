@@ -1,7 +1,7 @@
 import { ReactFlow, Background, Controls, Position } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
-const connections = [[0, 1], [1, 2], [2, 3], ...[4, 5, 6, 7, 8].map(i => [3, i]), [1, 9], [1, 10], [10, 11]];
+import { caseConnections as connections } from '@/lib/share-case';
 const edges = connections.map(([a, b]) => ({ id: `${a}-${b}`, source: String(a), target: String(b), style: { stroke: '#79b68a' } }));
 
 export default function CaseFlowCanvas({ rows, onSelect }) {

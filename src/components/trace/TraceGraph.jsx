@@ -4,8 +4,7 @@ import { layout } from '@/lib/trace-layout';
 import TracePanel from '@/components/trace/TracePanel';
 import TraceEdgePanel from '@/components/trace/TraceEdgePanel';
 
-export default function TraceGraph({ view, onTrace }) {
-  const [merged, merge] = useState(true);
+export default function TraceGraph({ view, onTrace, tier, merged, merge }) {
   const [selected, select] = useState(null);
   const graph = useMemo(() => layout(view.rows, view.root, merged), [view.rows, view.root, merged]);
   const activeEdge = selected?.kind === 'edge' ? graph.edges.find(e => e.id === selected.id) : null;
@@ -31,7 +30,7 @@ export default function TraceGraph({ view, onTrace }) {
           <Background/><Controls showInteractive={false}/>
         </ReactFlow>
       </div>
-      {activeNode && <TracePanel key={activeNode.id} members={activeNode.data.members} view={view} onTrace={onTrace} onClose={close}/>}
+      {activeNode && <TracePanel key={activeNode.id} members={activeNode.data.members} label={activeNode.data.label} view={view} tier={tier} merged={merged} onTrace={onTrace} onClose={close}/>}
       {activeEdge && <TraceEdgePanel key={activeEdge.id} transfers={activeEdge.data.transfers} onClose={close}/>}
     </div>
     <p>Select an arrow to inspect each loaded transfer on that route, or a node for its loaded history. Use Tab to reach a node or arrow and Enter to inspect it. Turn off grouping to see transfers between addresses inside a group.</p>

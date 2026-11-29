@@ -1,0 +1,40 @@
+{
+  "name": "ReportShareEvent",
+  "type": "object",
+  "properties": {
+    "trace_id": {
+      "type": "string"
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "x",
+        "youtube",
+        "facebook",
+        "instagram",
+        "link",
+        "thread",
+        "png"
+      ]
+    },
+    "shared_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "trace_id",
+    "platform",
+    "shared_at"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

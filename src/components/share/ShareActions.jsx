@@ -1,0 +1,46 @@
+import { useRef, useState } from 'react';
+import { platforms, sharePost } from '@/lib/share-posts';
+import { publishSharedReport, recordReportShare } from '@/lib/share-server';
+
+export default function ShareActions({ id, report, path, trace, full, refresh }) {
+  const [selected, select] = useState('x');
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const preview = useRef(null);
+  const options = [...platforms, ...(full ? [['thread', 'Long-form thread'], ...(report.graph?.nodes.length ? [['png', 'Infographic PNG']] : [])] : [])];
+  const name = options.find(([key]) => key === selected)?.[1];
+  const url = new URL(path, 'https://sol-trace-pro.base44.app').href;
+  const post = sharePost(selected === 'png' ? 'caption' : selected, report, url);
+  async function perform(download = false) {
+    if (pending) return;
+    setPending(true); setFeedback('');
+    let completed = false, published = !trace;
+    try {
+      const publication = trace ? publishSharedReport({ data: { id, report } }).then(() => { published = true; }) : Promise.resolve();
+      if (download) { await publication; (await import('@/lib/share-png')).downloadSharePng(report, id); }
+      else if (trace && typeof ClipboardItem === 'function' && navigator.clipboard?.write) {
+        const contents = publication.then(() => new Blob([post], { type: 'text/plain' }));
+        try { await Promise.all([navigator.clipboard.write([new ClipboardItem({ 'text/plain': contents })]), contents]); }
+        catch { await contents; await navigator.clipboard.writeText(post); }
+      } else { await publication; await navigator.clipboard.writeText(post); }
+      completed = true;
+      setFeedback(download ? 'Infographic downloaded.' : 'Copied to clipboard.');
+      await recordReportShare({ data: { id, platform: download ? 'png' : selected === 'png' ? 'link' : selected } });
+      void refresh();
+    } catch {
+      if (!completed && published && !download) { preview.current?.focus(); preview.current?.select(); }
+      setFeedback(completed ? 'Done, but the share count could not be updated.' : published && !download ? 'Clipboard unavailable. The preview is selected for manual copying.' : 'Could not share this report. Try again.');
+    } finally { setPending(false); }
+  }
+  return <>
+    <div className="flex flex-wrap gap-2" aria-label="Share format">{options.map(([key, label]) => <button type="button" key={key} aria-pressed={key === selected} disabled={pending} onClick={() => { select(key); setFeedback(''); }} className={`rounded-md border px-3 py-2 text-sm ${key === selected ? 'border-primary text-primary' : ''}`}>{label}</button>)}</div>
+    <label className="grid gap-2 text-sm font-semibold">{name} preview
+      <textarea ref={preview} readOnly value={post} className="min-h-56 w-full resize-y rounded-md border bg-background p-3 font-mono text-sm font-normal text-foreground"/>
+    </label>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="action" disabled={pending} onClick={() => perform()}>{pending ? 'Preparing…' : selected === 'png' ? 'Copy infographic caption' : selected === 'link' ? 'Copy Link' : `Copy for ${name}`}</button>
+      {selected === 'png' && <button type="button" className="action" disabled={pending} onClick={() => perform(true)}>Download PNG</button>}
+    </div>
+    <p className="text-sm text-muted-foreground" role="status">{feedback}</p>
+  </>;
+}

@@ -3,7 +3,7 @@ import Amount from '@/components/Amount';
 import { lookupCircleTransfer } from '@/lib/trace-cctp';
 import { short, utc } from '@/lib/trace-model';
 
-const chains = { 0: 'Ethereum', 1: 'Avalanche', 2: 'OP Mainnet', 3: 'Arbitrum', 4: 'Noble', 6: 'Base', 7: 'Polygon PoS', 8: 'Sui', 9: 'Aptos', 10: 'Unichain' };
+import { circleNetworks as chains } from '@/lib/circle-networks';
 
 export default function TraceBridgeEvidence({ signature, time, open, onOpen }) {
   const query = useQuery({
