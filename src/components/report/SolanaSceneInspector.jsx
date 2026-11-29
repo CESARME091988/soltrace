@@ -17,10 +17,6 @@ export default function SolanaSceneInspector({ selected, onSelect, onRoute }) {
       <select id="solana-node" value={selected} onChange={event => onSelect(Number(event.target.value), event.currentTarget)}>
         {caseRows.map(([name], index) => <option key={name} value={index}>{name}</option>)}
       </select>
-      <div aria-live="polite">
-        <p>{caseRows[selected][1]}</p>
-        <p className="solana-source-note">Select a node or path to see available on-chain evidence.</p>
-      </div>
     </div>
     <div className="solana-scene-actions">
       <button type="button" className="solana-evidence-trigger" onClick={event => onRoute(firstCaseRoute, event.currentTarget)}>Transfer evidence</button>

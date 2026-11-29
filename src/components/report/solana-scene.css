@@ -1,10 +1,7 @@
-.solana-scene { --scene-gutter:clamp(1.25rem,5vw,5.5rem); position:relative; isolation:isolate; display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto minmax(18rem,1fr) auto; gap:clamp(.55rem,1.5vh,1.2rem) 1.5rem; min-height:calc(100vh - var(--nav-h)); min-height:calc(100dvh - var(--nav-h)); padding:clamp(.9rem,3vh,2.5rem) var(--scene-gutter); background:var(--bg); }
-.solana-scene .solana-scene-heading h2 {margin:.25rem 0; font-size:clamp(1.85rem,4.3vw,4.5rem); line-height:1;}
-.solana-scene-heading p {margin-top:.45rem;}
-.solana-scene-metric {min-width:0; align-self:center; text-align:right;}
-.solana-scene-metric strong {display:block; color:hsl(var(--foreground)); font-size:clamp(1.25rem,2.4vw,2.5rem); line-height:1.15;}
-.solana-scene-metric .address {display:inline-flex; align-items:center; justify-content:flex-end; gap:.5rem; margin-top:.45rem; text-align:left; font-size:.75rem; color:hsl(var(--primary)); overflow-wrap:anywhere;}
-.solana-scene-metric .address svg {flex:none;}
+.solana-scene {display:grid; gap:clamp(.7rem,1.6vh,1.25rem); min-height:calc(100dvh - var(--nav-h)); padding:clamp(.9rem,2vh,1.75rem) clamp(1rem,3vw,3.5rem); background:var(--bg);}
+.solana-scene .solana-scene-heading h2 {margin:.2rem 0; font-size:clamp(1.7rem,3vw,3.25rem); line-height:1;}
+.solana-scene-heading p {margin-top:.3rem;}
+.solana-scene-metric strong {display:block; color:hsl(var(--foreground)); font-size:1.4rem; line-height:1.2;}
 .solana-scene-graph {position:relative; grid-column:1/-1; min-height:clamp(18rem,44vh,34rem); border-block:1px solid hsl(var(--border) / .65); background-image:linear-gradient(hsl(var(--foreground) / .023) 1px,transparent 1px),linear-gradient(90deg,hsl(var(--foreground) / .023) 1px,transparent 1px); background-size:40px 40px;}
 .solana-scene-graph > .size-full {position:absolute; inset:0;}
 .solana-scene-graph .react-flow__node-default {width:186px; min-height:46px; display:grid; place-items:center; padding:.65rem .7rem; border:1px solid hsl(var(--primary) / .38); border-radius:var(--radius); background:hsl(var(--card)); color:hsl(var(--foreground)); box-shadow:0 0 18px hsl(var(--primary) / .10); font:500 .88rem var(--font-mono);}
@@ -20,5 +17,35 @@
 .solana-scene-selection p {margin:.25rem 0;}
 .solana-scene-actions {display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .85rem; font-size:.8rem;}
 .solana-scene-actions .action,.solana-evidence-trigger {background:transparent; color:hsl(var(--primary)); font-size:inherit; padding:.35rem 0; font-weight:500;}
-@media (max-width:700px) {.solana-scene {grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(18rem,1fr) auto; gap:.65rem;} .solana-scene-metric {text-align:left;} .solana-scene-metric .address {margin-top:.25rem;} .solana-scene-graph {min-height:clamp(18rem,45vh,28rem);}}
+.solana-network-stage {position:relative; min-height:80vh; min-height:80dvh; min-width:0;}
+.solana-network-frame {position:absolute; inset:0; min-height:0; overflow:hidden; isolation:isolate; border:1px solid hsl(var(--primary) / .23); border-radius:var(--radius); background-color:var(--bg);}
+.solana-network-frame[data-expanded="true"] {position:fixed; inset:0; z-index:45; border:0; border-radius:0;}
+html.solana-network-expanded {overflow:hidden;}
+.solana-network-expanded .topnav {visibility:hidden;}
+.solana-network-canvas {position:absolute; inset:3.25rem .75rem 2rem;}
+.solana-network-canvas > .size-full > .react-flow .react-flow__node-default {width:212px; min-height:58px; padding:.75rem; border:1.5px solid hsl(var(--primary) / .55); font:600 1rem var(--font-mono); box-shadow:0 0 22px hsl(var(--primary) / .12);}
+.solana-network-canvas > .size-full > .react-flow .solana-key-node {border-color:hsl(var(--primary) / .9); background:hsl(var(--primary) / .09);}
+.solana-network-canvas > .size-full > .react-flow .react-flow__node-default:is(:hover,:focus-visible,.selected) {border-color:hsl(var(--primary)); box-shadow:0 0 25px hsl(var(--primary) / .3);}
+.solana-network-canvas > .size-full > .react-flow .solana-fund-edge {stroke:hsl(var(--primary) / .64); stroke-width:3;}
+.solana-network-canvas > .size-full > .react-flow .react-flow__edge.selected .solana-fund-edge {stroke:hsl(var(--primary));}
+.solana-network-canvas > .size-full > .react-flow .solana-fund-particle {r:4px;}
+.solana-network-toolbar {position:absolute; z-index:5; top:.75rem; right:.75rem; display:flex; gap:.5rem;}
+.solana-network-toolbar button,.solana-network-panel-heading button {display:inline-flex; align-items:center; gap:.4rem; border:1px solid hsl(var(--border)); border-radius:var(--radius); padding:.45rem .65rem; background:var(--surface); color:hsl(var(--primary)); font-size:.75rem;}
+.solana-network-toolbar button:disabled {opacity:.5;}
+.solana-network-frame .solana-network-hint {position:absolute; inset:auto .75rem .45rem; text-align:center; font:.68rem var(--font-mono); pointer-events:none;}
+.solana-network-panel {position:absolute; z-index:6; inset:3.25rem .75rem .75rem auto; display:flex; flex-direction:column; width:min(31rem,48%); border:1px solid hsl(var(--primary) / .35); border-radius:var(--radius); background:var(--surface); box-shadow:0 12px 40px hsl(var(--background) / .75);}
+.solana-network-panel-heading {display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; padding:.75rem 1rem; border-bottom:1px solid hsl(var(--border));}
+.solana-network-panel-heading button {padding:.35rem;}
+.solana-network-panel .solana-network-panel-heading h3 {margin:.2rem 0 0; line-height:1.2;}
+.solana-network-panel-body {overflow:auto; overscroll-behavior:contain; padding:.85rem 1rem; overflow-wrap:anywhere;}
+.solana-network-panel-body > * + * {margin-top:.65rem;}
+.solana-network-panel .address {display:inline-flex; align-items:center; gap:.4rem; text-align:left; color:hsl(var(--primary)); font-size:.75rem;}
+.solana-network-panel .address svg {flex:none;}
+.solana-network-panel .solana-scene-inspector {display:grid;}
+@media (max-width:700px) {
+  .solana-network-stage {min-height:70vh; min-height:70dvh;}
+  .solana-network-canvas {inset-inline:.25rem;}
+  .solana-network-canvas > .size-full > .react-flow .react-flow__node-default {width:184px; font-size:1.13rem;}
+  .solana-network-panel {inset:auto .5rem .5rem; width:auto; max-height:58%;}
+}
 @media (prefers-reduced-motion:reduce) {.solana-fund-particle {display:none;}}
