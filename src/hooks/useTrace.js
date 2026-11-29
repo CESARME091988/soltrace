@@ -3,8 +3,9 @@ import {historyPage} from '@/lib/trace-history';
 import {validWallet} from '@/lib/trace-model';
 export default function useTrace(onAccessDenied){const active=useRef(null),seq=useRef(0);const [view,show]=useState(null),[busy,loading]=useState(false),[wait,delay]=useState(false);const timer=useRef(null);
  useEffect(()=>()=>{seq.current++;clearTimeout(timer.current)},[]);
- function emit(j,msg=''){show({root:j.root,rows:[...j.tx.values()],accounts:new Map(j.accounts),hops:new Map(j.hops),pages:j.pages,remaining:j.q.length,depth:j.depth,msg})}
+ function emit(j,msg=''){show({root:j.root,rows:[...j.tx.values()],accounts:new Map(j.accounts),hops:new Map(j.hops),pages:j.pages,remaining:j.q.length,depth:j.depth,msg,preview:j.preview})}
  async function run(j){const id=++seq.current;loading(true);delay(false);let count=0;try{while(j.q.length&&id===seq.current){const v=j.q[0],page=await historyPage({data:{address:v.a,before:v.before,depth:j.depth}});if(id!==seq.current)return;
+ if(page.preview)j.preview=page.preview;
  if(page.accessDenied)onAccessDenied?.();
  if(page.error){if(page.wait){delay(true);timer.current=setTimeout(()=>delay(false),page.wait*1000)}emit(j,page.error);return}
  if(page.next&&v.before===page.next){emit(j,'Helius repeated its cursor. Paused to avoid duplicate requests.');return}
