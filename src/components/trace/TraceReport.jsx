@@ -1,10 +1,10 @@
 import TraceSummary from '@/components/trace/TraceSummary';
 import TraceGraph from '@/components/trace/TraceGraph';
 
-export default function TraceReport({ view, busy, wait, onResume, onTrace }) {
+export default function TraceReport({ reportRef, view, busy, wait, onResume, onTrace }) {
   const partial = view.remaining > 0;
   return (
-    <section id="trace-report" tabIndex={-1} aria-labelledby="trace-report-title">
+    <section ref={reportRef} id="trace-report" tabIndex={-1} aria-labelledby="trace-report-title">
       <small>{partial ? 'PARTIAL RESULTS' : 'TRACE COMPLETE'}</small>
       <h2 id="trace-report-title">{partial ? 'Trace report so far' : 'Trace report'}</h2>
       <p className="font-mono">{view.pages} {view.pages === 1 ? 'page' : 'pages'} retrieved · {view.rows.length} unique {view.rows.length === 1 ? 'transaction' : 'transactions'}</p>
