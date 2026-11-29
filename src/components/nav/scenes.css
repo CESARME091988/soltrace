@@ -27,6 +27,7 @@
 html.snap-scenes {
   scroll-snap-type: y mandatory;
   scroll-padding-top: var(--nav-h, 64px);
+  scroll-behavior: smooth;
 }
 
 html.snap-scenes .scene {
