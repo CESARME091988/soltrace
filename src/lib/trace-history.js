@@ -10,13 +10,16 @@ import { memecoinTrades } from '@/lib/trace-memecoin.server';
 
 export const getTracePass = createServerFn().middleware([requireUser]).handler(({ context }) => activeTracePass(context));
 
-export const getTraceAccess = createServerFn().middleware([requireUser]).handler(async ({ context }) => {
-  const pass = await activeTracePass(context);
+const testTierInput = z.enum(['snapshot', 'deep', 'full']).optional();
+
+export const getTraceAccess = createServerFn().middleware([requireUser])
+  .validator(z.object({ testTier: testTierInput })).handler(async ({ context, data }) => {
+  const pass = await activeTracePass(context, data.testTier);
   return { pass, preview: pass ? null : await freePreviewStatus(context) };
 });
 
-export const historyPage = createServerFn({ method: 'POST' }).middleware([requireUser]).validator(z.object({ address: z.string().max(44).refine(validWallet), depth: z.literal([1, 3, 5, 'unlimited']), before: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional() })).handler(async ({ data, context }) => {
-  const pass = await activeTracePass(context);
+export const historyPage = createServerFn({ method: 'POST' }).middleware([requireUser]).validator(z.object({ address: z.string().max(44).refine(validWallet), depth: z.literal([1, 3, 5, 'unlimited']), testTier: testTierInput, before: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional() })).handler(async ({ data, context }) => {
+  const pass = await activeTracePass(context, data.testTier);
   let preview = null;
   let usageId = null;
   if (pass) {

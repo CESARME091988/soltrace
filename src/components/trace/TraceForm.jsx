@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 
 import { canTraceDepth, traceDepthLabel, traceDepths as levels } from '@/lib/trace-model';
 
-export default function TraceForm({ value, onChange, depth, onDepth, maxDepth, onTrace, busy, wait, preview }) {
+export default function TraceForm({ value, onChange, depth, onDepth, maxDepth, onTrace, busy, wait, preview, ownerTest }) {
   const maxIndex = levels.findLastIndex(level => canTraceDepth(level, maxDepth));
   const current = Math.max(0, Math.min(depth, maxIndex));
   const disabled = !maxDepth || busy || wait;
@@ -17,7 +17,7 @@ export default function TraceForm({ value, onChange, depth, onDepth, maxDepth, o
     {maxDepth === 0 && preview?.exhausted && <p>Free preview used ({preview.pagesUsed} of {preview.pages} pages). <Link viewTransition to="/payments" className="underline">View plans</Link> to keep tracing.</p>}
     {maxDepth === 1 && (preview
       ? <p>Free preview: one wallet, {preview.remaining} of {preview.pages} pages left{preview.wallet ? ' on this wallet' : ''}. <Link viewTransition to="/payments" className="underline">Upgrade</Link> for more hops and pages.</p>
-      : <p>Snapshot covers one wallet. <Link viewTransition to="/payments" className="underline">Upgrade to Deep Trace</Link> for up to five hops and the transfer graph.</p>)}
+      : <p>Snapshot covers one wallet.{!ownerTest && <> <Link viewTransition to="/payments" className="underline">Upgrade to Deep Trace</Link> for up to five hops and the transfer graph.</>}</p>)}
     {maxDepth > 1 && <p>Deeper traces fetch additional wallets and consume more Helius credits. Collection pauses every 25 pages for approval.</p>}
   </form>;
 }

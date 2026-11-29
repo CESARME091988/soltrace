@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
 import { getTraceAccess } from '@/lib/trace-history';
+import { tiers } from '@/lib/solana-tiers';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import TraceAccess from '@/components/trace/TraceAccess';
 import TraceWorkspace from '@/components/trace/TraceWorkspace';
@@ -10,24 +11,27 @@ import '@/components/trace/tracer.css';
 
 export const Route = createFileRoute('/trace')({
   ssr: false,
-  validateSearch: s => ({ address: typeof s.address === 'string' ? s.address : undefined }),
+  validateSearch: s => ({
+    address: typeof s.address === 'string' ? s.address : undefined,
+    testTier: typeof s.testTier === 'string' && Object.hasOwn(tiers, s.testTier) ? s.testTier : undefined,
+  }),
   head: () => soltracePageMeta('Solana wallet tracer | SolTrace', 'Inspect finalized Solana transfers and follow wallet counterparties with SolTrace.'),
   component: Lookup,
 });
 
 function Lookup() {
-  const { address } = Route.useSearch();
+  const { address, testTier } = Route.useSearch();
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
   const queryClient = useQueryClient();
-  const accessKey = ['trace-access', user?.id];
-  const access = useQuery({ queryKey: accessKey, enabled: !!user, queryFn: () => getTraceAccess() });
+  const accessKey = ['trace-access', user?.id, testTier ?? 'full'];
+  const access = useQuery({ queryKey: accessKey, enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
   const updatePreview = preview => queryClient.setQueryData(accessKey, current => current && !current.pass ? { ...current, preview } : current);
   return <main className="report rwrap lookup tracer">
     <section>
       <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
       <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
       <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} preview={access.data?.preview} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
-      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}`} address={address} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch} onPreviewChange={updatePreview}/>}
+      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'full'}`} address={address} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch} onPreviewChange={updatePreview}/>}
     </section>
   </main>;
 }

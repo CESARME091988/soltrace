@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getTracePass } from '@/lib/trace-history';
 import { useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { beginSolanaPayment, solanaCheckoutReady } from '@/lib/solana-checkout';
@@ -19,6 +20,7 @@ function Payments() {
   const { simulation } = Route.useSearch();
   const { user, isLoadingAuth, navigateToLogin } = useAuth();
   const [order, setOrder] = useState(null);
+  const pass = useQuery({ queryKey: ['trace-pass', user?.id], enabled: !simulation && user?.role === 'admin' && user?.collaborator_role === 'editor', queryFn: () => getTracePass() });
   const queryClient = useQueryClient();
   const refreshHistory = () => queryClient.invalidateQueries({ queryKey: ['solana-payments', user?.id] });
   const begin = useMutation({ mutationFn: async tier => {
@@ -35,7 +37,7 @@ function Payments() {
     {simulation ? <PaymentSimulation key={user?.id ?? 'anonymous'} user={user} authLoading={isLoadingAuth} onSignIn={navigateToLogin}/> : <>
       <section><div className="flex flex-wrap items-baseline justify-between gap-2"><small>SOLTRACE / ACCESS</small><Link to="/payments" search={{ simulation: simulation ? undefined : true }} className="text-xs underline">{simulation ? 'Exit test mode' : 'Open payment test mode'}</Link></div><h1 className="mt-2 text-4xl font-bold tracking-tight">Solana plans</h1><p>Compare three ways to unlock more wallet-tracing tools.</p>
         {!ready && <p>Payments are not being accepted yet.</p>}
-        <PaymentTiers ready={ready} busy={isLoadingAuth || begin.isPending} onSelect={selectTier} />
+        <PaymentTiers ready={ready} busy={isLoadingAuth || begin.isPending} onSelect={selectTier} ownerTest={pass.data?.ownerTest} />
         {begin.isError && <p role="alert">Could not start checkout. Try again.</p>}
       </section>
       {user && order?.owner_id === user.id && <SolanaCheckout key={order.id} order={order} onRetry={selectTier} onConfirmed={refreshHistory} />}
