@@ -28,7 +28,7 @@ function Report() {
   return <div className="report">
     <main className="scenes">
       <section className="scene" id="case-file"><CaseHero /></section>
-      <section className="scene" id="timeline"><div className="rwrap"><Timeline /></div></section>
+      <section className="scene" id="timeline" aria-labelledby="timeline-title"><Timeline /></section>
       <section className="scene" id="network"><div className="rwrap">
         <small>02 / NETWORK EXPOSURE</small><h2>Chain breakdown</h2>
         <div className="chain-row">{chains.map(([name, amount, note]) => <article key={name} style={{ '--chain': `var(--${name.toLowerCase()})` }}><strong>{name}</strong><div className="metric">{amount}</div><p>{note}</p></article>)}</div>
