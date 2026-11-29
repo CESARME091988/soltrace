@@ -5,6 +5,7 @@ import { caseShare, caseRows } from '@/lib/share-case';
 import { caseShareId, traceShareId } from '@/lib/share-schema';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import Address from '@/components/Address';
+import SharedEvidenceText from '@/components/share/SharedEvidenceText';
 import FlowMap from '@/components/report/FlowMap';
 import '@/components/report/report.css';
 import '@/components/trace/tracer.css';
@@ -31,13 +32,13 @@ function PublicReport() {
   return <main className="report rwrap lookup tracer">
     <nav aria-label="SolTrace" className="flex flex-wrap justify-between gap-3"><Link to="/">← Back to SolTrace</Link><Link to="/trace" search={{ address: report.wallet }}>Run a fresh wallet trace →</Link></nav>
     <section><small>{kind === 'case' ? 'CASE FILE / 001' : 'SHARED TRACE / SOLANA MAINNET'}</small>
-      <h1 className="text-3xl font-semibold">{report.title}</h1><p>{report.summary}</p><Address address={report.wallet}/>
-      {report.facts.map((line, i) => <p key={i} className="break-words">{line}</p>)}
+      <h1 className="text-3xl font-semibold">{report.title}</h1><p><SharedEvidenceText text={report.summary}/></p><Address address={report.wallet}/>
+      {report.facts.map((line, i) => <p key={i} className="break-words"><SharedEvidenceText text={line}/></p>)}
       {kind === 'trace' && <p>This snapshot preserves the results included by the sharer. It does not update automatically or independently verify their claims.</p>}
       {kind === 'case' && caseRows[index] && <FlowMap key={index} initialNode={index}/>}
     </section>
     {kind === 'trace' && !!report.graph?.nodes.length && <ClientOnly fallback={<p>Loading transfer network…</p>}><Suspense fallback={<p role="status">Loading transfer network…</p>}><SharedGraph key={shareId} graph={report.graph} wallet={report.wallet}/></Suspense></ClientOnly>}
-    {!!report.steps.length && <section><h2>Hop-by-hop breakdown</h2><ol className="grid list-disc gap-2 pl-5">{report.steps.map((step, i) => <li key={i} className="break-words">{step}</li>)}</ol></section>}
-    {!!report.narrative.length && <section><h2>Investigation narrative</h2>{report.narrative.map((line, i) => <p key={i} className="break-words">{line}</p>)}</section>}
+    {!!report.steps.length && <section><h2>Hop-by-hop breakdown</h2><ol className="grid list-disc gap-2 pl-5">{report.steps.map((step, i) => <li key={i} className="break-words"><SharedEvidenceText text={step}/></li>)}</ol></section>}
+    {!!report.narrative.length && <section><h2>Investigation narrative</h2>{report.narrative.map((line, i) => <p key={i} className="break-words"><SharedEvidenceText text={line}/></p>)}</section>}
   </main>;
 }
