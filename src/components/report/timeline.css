@@ -7,6 +7,11 @@
 .timeline-arrows button:disabled {opacity:.35; cursor:default;}
 .timeline-track {position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:100%; gap:var(--timeline-gap); overflow-x:auto; overscroll-behavior-inline:contain; scroll-snap-type:x mandatory; scroll-padding-inline:var(--timeline-gutter); scroll-behavior:smooth; scrollbar-width:none; padding:.5rem var(--timeline-gutter); margin:0; list-style:none;}
 .timeline-track::-webkit-scrollbar {display:none;}
+.timeline-heading #timeline-hint {margin-top:.65rem; font-size:.8rem;}
+.timeline-track {cursor:grab; user-select:none;}
+.timeline-track[data-dragging] {scroll-snap-type:none; scroll-behavior:auto;}
+.timeline-track[data-dragging],.timeline-track[data-dragging] .timeline-card {cursor:grabbing;}
+.timeline-card {cursor:grab;}
 .timeline-rail {position:relative;}
 .timeline-rail::before {content:''; position:absolute; inset-inline:0; top:50%; height:1px; pointer-events:none; background:linear-gradient(90deg,hsl(var(--primary) / .13) 20%,hsl(var(--primary) / .6) 50%,hsl(var(--primary) / .13) 80%); background-size:40rem 100%; animation:timeline-flow 20s linear infinite;}
 .timeline-track > li {scroll-snap-align:start; min-width:0;}
