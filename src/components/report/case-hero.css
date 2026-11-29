@@ -1,0 +1,20 @@
+.scenes > #case-file {margin-top:calc(-1 * var(--nav-h));}
+.case-cinema {position:relative; isolation:isolate; overflow:hidden; display:grid; place-items:center; min-height:100vh; min-height:100dvh; padding:calc(var(--nav-h) + 3rem) 1rem 5rem; text-align:center; background:var(--bg);}
+.case-horizon {position:absolute; inset:0; z-index:-1; overflow:hidden; perspective:56vh; pointer-events:none; background:radial-gradient(ellipse at 50% 68%, hsl(var(--primary) / .04), transparent 65%);}
+.case-horizon i {position:absolute; left:-55%; right:-55%; bottom:-40%; height:98%; transform:rotateX(66deg); background-image:linear-gradient(hsl(var(--primary) / .11) 1px, transparent 1px),linear-gradient(90deg,hsl(var(--primary) / .11) 1px, transparent 1px); background-size:64px 64px; mask-image:linear-gradient(transparent, black 65%); animation:case-grid-flow 28s linear infinite;}
+.case-cinema-copy {position:relative;}
+.case-cinema .case-cinema-copy h1 {margin:0; line-height:.85; letter-spacing:-.075em;}
+.case-cinema h1 strong,.case-cinema h1 b {display:block;}
+.case-cinema h1 strong {font-family:var(--font-display); font-weight:1000; font-size:clamp(5rem,min(21vw,27vh),20rem); color:hsl(var(--primary)); font-variant-numeric:tabular-nums;}
+.case-cinema h1 b {margin-top:.14em; font-size:clamp(3.3rem,min(10vw,13vh),9rem); font-weight:750; letter-spacing:-.07em;}
+.case-cinema .case-byline,.case-cinema .case-ledger,.case-scroll {font-family:var(--font-mono);}
+.case-cinema .case-byline {margin:clamp(1.5rem,4vh,3rem) 0 0; font-size:clamp(.68rem,1.2vw,.9rem); letter-spacing:.025em;}
+.case-cinema .case-ledger {width:fit-content; margin:1rem auto 0; border-block:1px solid hsl(var(--foreground) / .13); padding:.55rem .8rem; font-size:clamp(.65rem,1vw,.8rem);}
+.case-ledger strong {font-weight:500; color:hsl(var(--foreground));}
+.case-scroll,.case-share {position:absolute; bottom:max(1.25rem,env(safe-area-inset-bottom));}
+.case-scroll {left:50%; transform:translateX(-50%); display:grid; justify-items:center; gap:.4rem; font-size:.65rem; letter-spacing:.12em; color:var(--secondary-text); animation:case-scroll-fade 5s ease-in-out infinite alternate;}
+.case-share {right:clamp(1rem,4vw,4rem);}
+.case-cinema .case-share button {color:var(--secondary-text); background:transparent; font-size:.78rem; font-weight:500;}
+@keyframes case-grid-flow {to {background-position:0 64px;}}
+@keyframes case-scroll-fade {to {opacity:.32;}}
+@media (prefers-reduced-motion:reduce) {.case-horizon i,.case-scroll {animation:none;}}
