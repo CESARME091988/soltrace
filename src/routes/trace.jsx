@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
-import { getTracePass } from '@/lib/trace-history';
+import { getTraceAccess } from '@/lib/trace-history';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import TraceAccess from '@/components/trace/TraceAccess';
 import TraceWorkspace from '@/components/trace/TraceWorkspace';
@@ -18,14 +18,14 @@ export const Route = createFileRoute('/trace')({
 function Lookup() {
   const { address } = Route.useSearch();
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
-  const access = useQuery({ queryKey: ['trace-pass', user?.id], enabled: !!user, queryFn: () => getTracePass() });
+  const access = useQuery({ queryKey: ['trace-access', user?.id], enabled: !!user, queryFn: () => getTraceAccess() });
   return <main className="report rwrap lookup tracer">
     <nav aria-label="SolTrace" className="flex flex-wrap justify-between gap-3"><Link viewTransition to="/">← SolTrace case file</Link><Link viewTransition to="/payments">Payments</Link></nav>
     <section>
       <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
       <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
-      <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
-      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}`} address={address} pass={access.data} onAccessDenied={access.refetch}/>}
+      <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} preview={access.data?.preview} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
+      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}`} address={address} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch}/>}
     </section>
   </main>;
 }
