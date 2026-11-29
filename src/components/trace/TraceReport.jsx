@@ -1,5 +1,6 @@
+import { lazy, Suspense } from 'react';
 import TraceSummary from '@/components/trace/TraceSummary';
-import TraceGraph from '@/components/trace/TraceGraph';
+const TraceGraph = lazy(() => import('@/components/trace/TraceGraph'));
 import TracePanel from '@/components/trace/TracePanel';
 
 export default function TraceReport({ reportRef, view, busy, wait, onResume, onTrace, graphAllowed, canResume }) {
@@ -13,7 +14,7 @@ export default function TraceReport({ reportRef, view, busy, wait, onResume, onT
       {view.rows.length > 0 ? (
         <>
           <TraceSummary view={view} />
-          {graphAllowed ? <TraceGraph key={view.root} view={view} onTrace={onTrace} /> : <TracePanel key={view.root} members={[view.root]} view={view} />}
+          {graphAllowed ? <Suspense fallback={<div className="trace-canvas" role="status">Loading transfer network…</div>}><TraceGraph key={view.root} view={view} onTrace={onTrace} /></Suspense> : <TracePanel key={view.root} members={[view.root]} view={view} />}
         </>
       ) : <p>No finalized transactions were found in the pages retrieved.</p>}
       {partial && !busy && (
