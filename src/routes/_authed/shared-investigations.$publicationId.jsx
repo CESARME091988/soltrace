@@ -36,7 +36,7 @@ function PublishedInvestigationPage() {
   const query = useQuery({ queryKey: ['published-investigation', user.id, publicationId], queryFn: ({ signal }) => load(publicationId, signal), staleTime: Infinity, gcTime: 0, retry: false });
   const { investigation, view } = query.data ?? {};
   return <main className="report rwrap lookup tracer">
-    <Link to="/trace" hash="shared-investigations" className="underline">Back to shared investigations</Link>
+    <Link to="/shared-investigations" className="underline">Back to shared investigations</Link>
     <h1 className="text-3xl font-semibold">Published investigation</h1>
     {query.isPending ? <p role="status">Loading investigation…</p> : query.isError ? <p role="alert">Could not load the investigation. <button type="button" className="underline" onClick={() => query.refetch()}>Retry</button></p> : !investigation ? <p>This published investigation is unavailable.</p> : <>
       <p className="break-all font-mono">{investigation.wallet}</p>
