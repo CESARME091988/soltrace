@@ -1,0 +1,46 @@
+import { decodeInvestigationPages } from '@/lib/investigation-journal';
+
+const store = context => context.getBase44().asServiceRole.entities;
+const ownerScope = context => ({ owner_id: context.user.id, access_until: { $gt: new Date().toISOString() } });
+const details = ({ id, wallet, tier, depth, access_until, created_date }) => ({ id, wallet, tier, depth, access_until, created_date });
+
+export async function createInvestigation(context, { wallet, depth }, pass, accessUntil) {
+  const record = await store(context).Investigation.create({ owner_id: context.user.id, wallet, depth: String(depth), tier: pass.tier, access_until: accessUntil });
+  return details(record);
+}
+
+export async function listInvestigations(context, cursor) {
+  const page = await store(context).Investigation.filter(ownerScope(context), { sort: '-created_date', limit: 20, cursor });
+  return { ...page, items: page.items.map(details) };
+}
+
+export async function openInvestigation(context, id) {
+  const { items: [record] } = await store(context).Investigation.filter({ id, ...ownerScope(context) }, { limit: 1 });
+  return record ? details(record) : null;
+}
+
+export function readInvestigationParts(context, id, cursor) {
+  return store(context).InvestigationPage.filter({ investigation_id: id }, { sort: 'page_index', limit: 10, cursor });
+}
+
+export async function readSavedPage(context, id, index) {
+  const page = await store(context).InvestigationPage.filter({ investigation_id: id, page_index: index }, { limit: 50 });
+  return decodeInvestigationPages(page.items)[0] ?? null;
+}
+
+export async function saveInvestigationPage(context, investigation, input, page) {
+  if (Date.parse(investigation.access_until) <= Date.now()) return false;
+  // Bounded JSON fragments preserve transfers without exceeding entity field or record limits.
+  const json = JSON.stringify(page);
+  const batch = crypto.randomUUID();
+  const parts = Math.ceil(json.length / 96000);
+  const records = Array.from({ length: parts }, (_, part) => {
+    const segment = json.slice(part * 96000, (part + 1) * 96000);
+    const content = Array.from({ length: Math.ceil(segment.length / 12000) }, (_, i) => segment.slice(i * 12000, (i + 1) * 12000));
+    return { investigation_id: investigation.id, page_index: input.pageIndex, address: input.address, before: input.before ?? '', batch, part, parts, content };
+  });
+  const entity = store(context).InvestigationPage;
+  if (records.length === 1) await entity.create(records[0]);
+  else await entity.bulkCreate(records);
+  return true;
+}

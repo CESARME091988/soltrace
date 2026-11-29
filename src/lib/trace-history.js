@@ -7,6 +7,7 @@ import { claimFreePage, releaseFreePage, freePreviewStatus } from '@/lib/free-pr
 import { tiers } from '@/lib/solana-tiers';
 import { includesCircleProgram } from '@/lib/trace-cctp.server';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
+import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
 
 export const getTracePass = createServerFn().middleware([requireUser]).handler(({ context }) => activeTracePass(context));
 
@@ -18,8 +19,23 @@ export const getTraceAccess = createServerFn().middleware([requireUser])
   return { pass, preview: pass ? null : await freePreviewStatus(context) };
 });
 
-export const historyPage = createServerFn({ method: 'POST' }).middleware([requireUser]).validator(z.object({ address: z.string().max(44).refine(validWallet), depth: z.literal([1, 3, 5, 'unlimited']), testTier: testTierInput, before: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional() })).handler(async ({ data, context }) => {
-  const pass = await activeTracePass(context, data.testTier);
+export const historyPage = createServerFn({ method: 'POST' }).middleware([requireUser]).validator(z.object({
+  address: z.string().max(44).refine(validWallet), depth: z.literal([1, 3, 5, 'unlimited']), testTier: testTierInput,
+  before: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional(),
+  investigationId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(), pageIndex: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+})).handler(async ({ data, context }) => {
+  const investigation = data.investigationId ? await openInvestigation(context, data.investigationId) : null;
+  if (data.investigationId && !investigation) return { accessDenied: true, error: 'This saved investigation is no longer available.' };
+  if (investigation) {
+    if (data.pageIndex === undefined || investigation.depth !== String(data.depth) || (data.pageIndex === 0 && (data.address !== investigation.wallet || data.before))) return { error: 'Invalid investigation checkpoint. Reopen the investigation to resume.' };
+    const saved = await readSavedPage(context, investigation.id, data.pageIndex);
+    if (saved) {
+      if (Date.parse(investigation.access_until) <= Date.now()) return { accessDenied: true, error: 'This saved investigation is no longer available.' };
+      if (saved.address !== data.address || saved.before !== (data.before ?? '')) return { error: 'This investigation changed in another tab. Reopen it to resume.' };
+      return { rows: saved.rows, next: saved.next };
+    }
+  }
+  const pass = investigation ?? await activeTracePass(context, data.testTier);
   let preview = null;
   let usageId = null;
   if (pass) {
@@ -69,5 +85,9 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       transfers,
     };
   });
-  return { rows, next: raw.length ? raw.at(-1).signature : null, preview };
+  const page = { rows, next: raw.length ? raw.at(-1).signature : null };
+  if (investigation && !(page.next && page.next === data.before) && !await saveInvestigationPage(context, investigation, data, page)) {
+    return { accessDenied: true, error: 'This saved investigation is no longer available.' };
+  }
+  return { ...page, preview };
 });

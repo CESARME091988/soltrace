@@ -1,0 +1,53 @@
+{
+  "name": "InvestigationPage",
+  "type": "object",
+  "properties": {
+    "investigation_id": {
+      "type": "string"
+    },
+    "page_index": {
+      "type": "integer"
+    },
+    "address": {
+      "type": "string"
+    },
+    "before": {
+      "type": "string"
+    },
+    "batch": {
+      "type": "string"
+    },
+    "part": {
+      "type": "integer"
+    },
+    "parts": {
+      "type": "integer"
+    },
+    "content": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "investigation_id",
+    "page_index",
+    "address",
+    "before",
+    "batch",
+    "part",
+    "parts",
+    "content"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

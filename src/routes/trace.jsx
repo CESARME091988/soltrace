@@ -5,6 +5,7 @@ import { getTraceAccess } from '@/lib/trace-history';
 import { tiers } from '@/lib/solana-tiers';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import TraceAccess from '@/components/trace/TraceAccess';
+import InvestigationHistory from '@/components/trace/InvestigationHistory';
 import TraceWorkspace from '@/components/trace/TraceWorkspace';
 import '@/components/report/report.css';
 import '@/components/trace/tracer.css';
@@ -31,7 +32,8 @@ function Lookup() {
       <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
       <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
       <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} preview={access.data?.preview} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
-      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'full'}`} address={address} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch} onPreviewChange={updatePreview}/>}
+      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'full'}`} address={address} userId={user.id} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch} onPreviewChange={updatePreview}/>}
     </section>
+    {user && <InvestigationHistory userId={user.id}/>}
   </main>;
 }
