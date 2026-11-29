@@ -3,10 +3,9 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth-middleware';
 import { validWallet } from '@/lib/trace-model';
 import { tiers } from '@/lib/solana-tiers';
-import { matchesPayment, newReference } from '@/lib/solana-payment-proof.server';
+import { newReference } from '@/lib/solana-payment-proof.server';
+import { confirmFinalizedPayment, iso, rpc } from '@/lib/solana-payment-confirm.server';
 import { secrets } from 'base44:runtime';
-
-const iso = (ms = Date.now()) => new Date(ms).toISOString();
 const recipient = () => secrets.get('SOLANA_PAYMENT_RECIPIENT')?.trim();
 const ready = () => validWallet(recipient() ?? '') && !!secrets.get('HELIUS_API_KEY');
 const publicStatus = (order) => {
@@ -36,15 +35,6 @@ export const beginSolanaPayment = createServerFn({ method: 'POST' }).middleware(
     return { payment };
   });
 
-async function rpc(method, params) {
-  const url = new URL('https://mainnet.helius-rpc.com/');
-  url.searchParams.set('api-key', secrets.get('HELIUS_API_KEY'));
-  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(8000) }).catch(() => null);
-  if (!response?.ok) return { unavailable: true };
-  const payload = await response.json().catch(() => null);
-  return payload && !payload.error ? payload : { unavailable: true };
-}
-
 export const checkSolanaPayment = createServerFn({ method: 'POST' }).middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(128) }))
   .handler(async ({ context, data }) => {
@@ -63,12 +53,9 @@ export const checkSolanaPayment = createServerFn({ method: 'POST' }).middleware(
     for (const entry of signatures) {
       if (entry.err || !entry.signature) continue;
       if (entry.confirmationStatus !== 'finalized') { stage = 'confirming'; continue; }
-      const { result: tx, unavailable: transactionUnavailable } = await rpc('getTransaction', [entry.signature, { commitment: 'finalized', encoding: 'json', maxSupportedTransactionVersion: 0 }]);
-      if (transactionUnavailable || !tx) { stage = 'confirming'; continue; }
-      if (!matchesPayment(tx, payment, entry.signature)) continue;
-      const patch = { status: 'confirmed', signature: entry.signature, access_until: iso(now + tiers[payment.tier].hours * 3_600_000) };
-      const update = await records.updateMany({ ...query, status: 'pending' }, { $set: patch });
-      return { payment: update.updated ? { ...payment, ...patch } : await scoped(context).get(payment.id) };
+      const result = await confirmFinalizedPayment(records, payment, entry.signature);
+      if (result.state === 'waiting') { stage = 'confirming'; continue; }
+      if (result.state === 'confirmed') return { payment: result.payment ?? await scoped(context).get(payment.id) };
     }
     return { payment: publicStatus(payment), stage };
   });
