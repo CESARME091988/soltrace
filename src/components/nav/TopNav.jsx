@@ -6,6 +6,7 @@ import '@/components/nav/nav.css';
 
 const links = [
   { label: 'Case File', to: '/', hash: 'case-file' },
+  { label: 'Knowledge', to: '/knowledge' },
   { label: 'Timeline', to: '/', hash: 'timeline' },
   { label: 'Chains', to: '/', hash: 'network' },
   { label: 'Solana', to: '/', hash: 'wallet' },
@@ -78,7 +79,7 @@ export default function TopNav() {
   const currentHash = hash?.replace(/^#/, '');
   const currentFor = link => link.hash
     ? pathname === '/' && (section ?? (currentHash || 'case-file')) === link.hash ? 'location' : undefined
-    : pathname === link.to ? 'page' : undefined;
+    : pathname === link.to ? 'page' : link.to === '/knowledge' && pathname.startsWith('/knowledge/') ? 'location' : undefined;
 
   function jump(link) {
     if (link.hash && pathname === '/' && currentHash === link.hash) {
