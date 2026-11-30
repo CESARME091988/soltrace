@@ -3,6 +3,7 @@ import { traceFindings } from '@/lib/trace-findings';
 import TraceFindings from '@/components/trace/TraceFindings';
 import ShareReport from '@/components/share/ShareReport';
 import TraceSummary from '@/components/trace/TraceSummary';
+import InvestigationFilm from '@/components/trace/InvestigationFilm';
 import WalletBalances from '@/components/WalletBalances';
 import { useWalletBalances } from '@/hooks/useWalletBalances';
 const TraceGraph = lazy(() => import('@/components/trace/TraceGraph'));
@@ -28,6 +29,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, gr
       <p className="font-mono">{view.pages} {view.pages === 1 ? 'page' : 'pages'} retrieved · {view.rows.length} unique {view.rows.length === 1 ? 'transaction' : 'transactions'}</p>
       {!readOnly && <ShareReport key={view.root} view={view} tier={tier} merged={merged} investigationId={investigationId} busy={busy}/>}
       {partial && <p>The historical transfer totals and graph only reflect the pages retrieved so far.</p>}
+      {!busy && <InvestigationFilm key={`${view.root}:${view.pages}:${view.rows.length}`} view={view}/>}
       <WalletBalances query={balances}/>
       {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       {view.rows.length > 0 ? (
