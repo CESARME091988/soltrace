@@ -45,13 +45,15 @@ export const publishSharedReport = createServerFn({ method: 'POST' }).middleware
     }
     if (id !== await reportKey(report)) throw new Error('Report preview changed. Open sharing again.');
     const entities = store(context);
-    if (!await find(context, id)) await entities.SharedReport.create({ share_id: id, payload: report });
+    const reportCreated = !await find(context, id);
+    if (reportCreated) await entities.SharedReport.create({ share_id: id, payload: report });
     if (report.title === 'Solana wallet trace') {
       const key = { owner_id: context.user.id, share_id: id };
       const { items } = await entities.InvestigationShare.filter(key, { limit: 1 });
       if (!items.length) await entities.InvestigationShare.create({ ...key, wallet: report.wallet });
+      return { id, created: !items.length };
     }
-    return id;
+    return { id, created: reportCreated };
   });
 
 export const publishCaseShare = createServerFn({ method: 'POST' }).middleware([requireUser])

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { platforms, sharePost } from '@/lib/share-posts';
 import { publishCaseShare, publishSharedReport, recordReportShare } from '@/lib/share-server';
 import { useWalletBalances } from '@/hooks/useWalletBalances';
+import { base44 } from '@/api/base44Client';
 
 export default function ShareActions({ id, report, caseReport, path, publication, full, investigation, onPublished, refresh }) {
   const [selected, select] = useState(investigation ? 'link' : 'x');
@@ -21,8 +22,9 @@ export default function ShareActions({ id, report, caseReport, path, publication
     setPending(true); setFeedback('');
     let completed = false, published = !publication;
     try {
-      const save = publication ? ('report' in publication ? publishSharedReport : publishCaseShare)({ data: publication }).then(() => {
+      const save = publication ? ('report' in publication ? publishSharedReport : publishCaseShare)({ data: publication }).then(result => {
         published = true;
+        if (!caseReport && result?.created) base44.analytics.track({ eventName: 'investigation_shared' });
         if (investigation) { setLinkReady(true); onPublished(); }
       }) : Promise.resolve();
       if (download) { await save; (await import('@/lib/share-png')).downloadSharePng(report, id, balances.data); }

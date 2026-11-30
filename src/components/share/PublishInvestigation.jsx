@@ -3,13 +3,17 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { publishInvestigation } from '@/lib/published-investigations';
+import { base44 } from '@/api/base44Client';
 
 export default function PublishInvestigation({ investigationId, pages, partial, busy }) {
   const queryClient = useQueryClient();
   const [confirmed, setConfirmed] = useState(false);
   const publish = useMutation({
     mutationFn: () => publishInvestigation({ data: { id: investigationId, pages } }),
-    onSuccess: result => { if (result.id) void queryClient.invalidateQueries({ queryKey: ['published-investigations'] }); },
+    onSuccess: result => {
+      if (result.created) base44.analytics.track({ eventName: 'investigation_shared' });
+      if (result.id) void queryClient.invalidateQueries({ queryKey: ['published-investigations'] });
+    },
   });
   const id = publish.data?.id;
   const url = id ? `https://sol-trace-pro.base44.app/shared-investigations/${id}` : '';

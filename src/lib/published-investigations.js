@@ -35,7 +35,7 @@ export const publishInvestigation = createServerFn({ method: 'POST' }).middlewar
       ? existing.published_alias === identity.published_alias && existing.published_avatar === identity.published_avatar
         ? existing : await entity.update(existing.id, identity)
       : await entity.create({ ...key, ...identity, wallet: saved.wallet, tier: saved.tier, depth: saved.depth });
-    return { id: published.id };
+    return { id: published.id, created: !existing };
   });
 
 export const listPublishedInvestigations = createServerFn().middleware([requireUser])
