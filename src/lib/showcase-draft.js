@@ -10,6 +10,6 @@ export const loadShowcaseDraft = createServerFn({ method: 'GET' }).middleware([r
   }
   return {
     launch: 'SolTrace is live. Full Solana wallet investigations are free for everyone.\n\n1. Sign in\n2. Paste a Solana wallet address\n3. Click Trace wallet\n\nSee where funds moved, explore the transfer map, and save your investigation. No payment required.\n\nhttps://sol-trace.app/trace',
-    caseFile: 'Follow the funds in SolTrace Case File 001. Explore the interactive Solana transfer map, follow a route, and open the evidence behind it. No sign-in required.\n\nhttps://sol-trace.app/#case-file',
+    caseFile: 'Follow the funds in SolTrace Case File 001. Explore the interactive Solana transfer map, follow a route, and open the evidence behind it. No sign-in required.\n\nhttps://sol-trace.app/case-file/binance',
   };
 });

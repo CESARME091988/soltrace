@@ -30,7 +30,7 @@ function ShowcasePage() {
     <ShowcaseGraphics />
     <details className="space-y-4 rounded-lg border bg-card p-5">
       <summary className="cursor-pointer text-sm font-semibold">Case File 001 showcase</summary>
-      <Link to="/" hash="wallet" className="inline-block text-sm text-primary underline underline-offset-4">Open the Solana transfer map</Link>
+      <Link to="/case-file/binance" hash="wallet" className="inline-block text-sm text-primary underline underline-offset-4">Open the Solana transfer map</Link>
       <ShowcaseVideo />
       <ShowcasePost initialText={caseFile} />
     </details>

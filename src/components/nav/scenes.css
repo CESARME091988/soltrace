@@ -24,6 +24,10 @@
   border-bottom: 0;
 }
 
+.case-investigation > .scene[id] {
+  scroll-margin-top: var(--nav-h, 64px);
+}
+
 html.report-scenes {
   scroll-padding-top: var(--nav-h, 64px);
   scroll-behavior: smooth;

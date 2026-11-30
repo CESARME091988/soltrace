@@ -7,12 +7,7 @@ import '@/components/nav/nav.css';
 const xProfile = 'https://x.com/SOLTRACEHQ';
 const links = [
   { label: 'Case File', to: '/', hash: 'case-file' },
-  { label: 'WLFI', to: '/wlfi' },
   { label: 'Knowledge', to: '/knowledge' },
-  { label: 'Timeline', to: '/', hash: 'timeline' },
-  { label: 'Chains', to: '/', hash: 'network' },
-  { label: 'Solana', to: '/', hash: 'wallet' },
-  { label: 'Status', to: '/', hash: 'status' },
   { label: 'Investigate', to: '/', hash: 'investigate' },
   { label: 'Roadmap', to: '/', hash: 'roadmap' },
   { label: 'Shared Investigations', to: '/shared-investigations' },
@@ -80,9 +75,11 @@ export default function TopNav() {
   }, [open]);
 
   const currentHash = hash?.replace(/^#/, '');
-  const currentFor = link => link.hash
-    ? pathname === '/' && (section ?? (currentHash || 'case-file')) === link.hash ? 'location' : undefined
-    : pathname === link.to ? 'page' : link.to === '/knowledge' && pathname.startsWith('/knowledge/') ? 'location' : undefined;
+  const currentFor = link => {
+    if (link.hash === 'case-file' && (pathname === '/wlfi' || pathname.startsWith('/case-file/'))) return 'location';
+    if (link.hash) return pathname === '/' && (section ?? (currentHash || 'case-file')) === link.hash ? 'location' : undefined;
+    return pathname === link.to ? 'page' : link.to === '/knowledge' && pathname.startsWith('/knowledge/') ? 'location' : undefined;
+  };
 
   function jump(link) {
     if (link.hash && pathname === '/' && currentHash === link.hash) {
