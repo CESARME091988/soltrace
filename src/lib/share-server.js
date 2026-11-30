@@ -14,6 +14,8 @@ export const loadSharedReport = createServerFn().validator(shareId).handler(asyn
   if (caseShareId.test(data)) return null;
   return (await find(context, data))?.payload ?? null;
 });
+export const hasSharedReport = createServerFn().validator(shareId).handler(async ({ data, context }) =>
+  traceShareId.test(data) && !!await find(context, data));
 export const getShareCount = createServerFn().validator(shareId).handler(({ data, context }) =>
   store(context).ReportShareEvent.count({ trace_id: data }));
 

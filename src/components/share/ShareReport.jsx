@@ -17,7 +17,7 @@ export default function ShareReport({ view, tier, node, merged = true, caseNode,
         <h3 className="text-sm font-semibold">Share a public snapshot link</h3>
         <p className="text-sm text-muted-foreground">Anyone with that link can view the snapshot, and it may appear in Most shared investigations.</p>
       </>}
-      {open && <ShareComposer view={view} tier={tier} node={node} merged={merged} caseNode={caseNode}/>}
+      {open && <ShareComposer view={view} tier={tier} node={node} merged={merged} caseNode={caseNode} completedTrace={investigation && view.pages > 0 && view.remaining === 0 && !busy && !view.msg}/>}
     </DialogContent>
   </Dialog>;
 }
