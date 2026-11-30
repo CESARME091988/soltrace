@@ -30,7 +30,7 @@ export default function InvestigationHistory({ userId }) {
   }, [nextExpiry, refetch, history.isError]);
   return <section id="investigation-history" className="scroll-mt-24" aria-labelledby="investigation-history-title">
     <h2 id="investigation-history-title">Investigation history</h2>
-    <p>Reopen a saved trace until its pass expires. Free Preview shows which wallet you traced, but doesn’t save the report.</p>
+    <p>Reopen your saved investigations here. Earlier preview entries show the wallet but don’t include saved results.</p>
     <label className="my-3 flex flex-wrap items-center gap-2 text-sm font-medium">
       Investigation tier
       <select className="rounded-md border bg-card px-3 py-2 text-foreground" value={tier} onChange={event => setTier(event.target.value)}>

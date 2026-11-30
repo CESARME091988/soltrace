@@ -7,7 +7,7 @@ export default function useStartInvestigation(userId, testTier) {
   const queryClient = useQueryClient();
   return useMutation({ mutationFn: async ({ wallet, depth }) => {
     const investigation = await startInvestigation({ data: { wallet, depth, testTier } });
-    if (!investigation) throw new Error('An active pass for this trace depth is required.');
+    if (!investigation) throw new Error('Could not start an investigation at this depth.');
     return investigation;
   }, onSuccess: investigation => {
     void queryClient.invalidateQueries({ queryKey: ['investigation-history', userId] });

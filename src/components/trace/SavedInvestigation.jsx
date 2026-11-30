@@ -4,6 +4,7 @@ import useStartInvestigation from '@/hooks/useStartInvestigation';
 import { replayInvestigation } from '@/lib/investigation-progress';
 import { tiers } from '@/lib/solana-tiers';
 import { utc } from '@/lib/trace-model';
+import { isFreeInvestigation } from '@/lib/investigation-access';
 import useTrace from '@/hooks/useTrace';
 import TraceRun from '@/components/trace/TraceRun';
 
@@ -11,10 +12,12 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
   const [job] = useState(() => replayInvestigation(investigation, pages));
   const [expired, setExpired] = useState(false);
   const [shouldStart] = useState(() => autoStart && job.pages === 0);
-  const startNew = useStartInvestigation(userId, investigation.tier);
+  const free = isFreeInvestigation(investigation);
+  const startNew = useStartInvestigation(userId, free ? undefined : investigation.tier);
   const trace = useTrace(() => setExpired(true), undefined, job);
   const { resume } = trace;
   useEffect(() => {
+    if (free) return;
     let timer;
     function schedule() {
       const remaining = Date.parse(investigation.access_until) - Date.now();
@@ -23,7 +26,7 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
     }
     schedule();
     return () => clearTimeout(timer);
-  }, [investigation.access_until]);
+  }, [free, investigation.access_until]);
   useEffect(() => {
     if (!shouldStart) return;
     const timer = setTimeout(() => { onStart(); resume(); }, 0);
@@ -41,7 +44,7 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
     <h1 className="mt-3 text-3xl font-semibold">Saved investigation</h1>
     {expired ? <p role="status">This investigation’s access window has ended.</p> : <>
       <p className="break-all font-mono">{investigation.wallet}</p>
-      <p>{tiers[investigation.tier].name} · Available until {utc(Date.parse(investigation.access_until) / 1000)}</p>
+      <p>{free ? 'Free · Full Investigation' : `${tiers[investigation.tier].name} · Available until ${utc(Date.parse(investigation.access_until) / 1000)}`}</p>
       {startNew.isError && <p role="alert">Could not start a new investigation for that wallet. Try again.</p>}
       <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} canResume saved onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
     </>}

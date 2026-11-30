@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
 import { getTraceAccess } from '@/lib/trace-history';
 import { tiers } from '@/lib/solana-tiers';
@@ -24,22 +24,13 @@ export const Route = createFileRoute('/trace')({
 function Lookup() {
   const { address, testTier } = Route.useSearch();
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
-  const queryClient = useQueryClient();
-  const accessKey = ['trace-access', user?.id, testTier ?? 'full'];
-  const access = useQuery({ queryKey: accessKey, enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
-  const updatePreview = preview => {
-    const previous = queryClient.getQueryData(accessKey)?.preview;
-    queryClient.setQueryData(accessKey, current => current && !current.pass ? { ...current, preview } : current);
-    if (previous?.pagesUsed === 0 && preview.pagesUsed > 0) {
-      void queryClient.invalidateQueries({ queryKey: ['investigation-history', user?.id] });
-    }
-  };
+  const access = useQuery({ queryKey: ['trace-access', user?.id, testTier ?? 'free-full'], enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
   return <main className="report rwrap lookup tracer">
     <section>
       <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
       <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
-      <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} preview={access.data?.preview} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
-      {user && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'full'}`} address={address} userId={user.id} pass={access.data?.pass} preview={access.data?.preview} onAccessDenied={access.refetch} onPreviewChange={updatePreview}/>}
+      <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
+      {user && access.data?.pass && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'free-full'}`} address={address} userId={user.id} pass={access.data.pass}/>}
     </section>
     {user && <>
       <InvestigationHistory userId={user.id}/>
