@@ -3,6 +3,11 @@ import { getRequest } from '@tanstack/react-start/server';
 import { z } from 'zod';
 
 const threadId = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
+const linkPattern = /(?:\b[a-z][a-z\d+.-]*:\/\/|\b(?:mailto|tel|sms):\S|\bwww\.|(?<![\p{L}\p{N}_])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:[\p{L}]{2,63}|xn--[a-z\d-]+)(?![\p{L}\p{N}_-])|\b(?:\d{1,3}\.){3}\d{1,3}(?=[:/]))/iu;
+
+function containsLink(body) {
+  return linkPattern.test(body.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/[。｡]/g, '.'));
+}
 
 export const listCommunityMessages = createServerFn({ method: 'GET' })
   .validator(z.object({ threadId: threadId.optional(), cursor: z.string().max(2000).optional() }))
@@ -27,6 +32,7 @@ export const postCommunityMessage = createServerFn({ method: 'POST' })
     threadId: threadId.optional(),
   }))
   .handler(async ({ context, data }) => {
+    if (containsLink(data.body)) return { error: 'Links aren’t allowed in community posts or replies.' };
     const client = context.getBase44();
     const messages = client.asServiceRole.entities.CommunityMessage;
     const user = getRequest().headers.has('authorization') ? await client.auth.me().catch(error => {

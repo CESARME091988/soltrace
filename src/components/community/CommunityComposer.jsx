@@ -39,7 +39,7 @@ export default function CommunityComposer({ threadId, onPosted }) {
       </select>
     </label>}
     <Textarea aria-label={threadId ? 'Your reply' : 'Your message'} placeholder={threadId ? 'Write a reply…' : 'Ask a question or share feedback…'} value={body} onChange={event => setBody(event.target.value)} maxLength={1200} required className="min-h-20 resize-none" />
-    <p className="text-xs text-muted-foreground">Posts are public. Don’t share personal details or wallet secrets.</p>
+    <p className="text-xs text-muted-foreground">Posts are public. No links, personal details, or wallet secrets.</p>
     {error && <p role="alert" className="text-sm text-foreground">{error}</p>}
     <Button type="submit" disabled={pending || !body.trim()}>{pending ? 'Posting…' : threadId ? 'Post reply' : 'Publish post'}</Button>
   </form>;
