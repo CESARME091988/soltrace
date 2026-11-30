@@ -4,6 +4,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import AvatarNavLink from '@/components/avatar/AvatarNavLink';
 import '@/components/nav/nav.css';
 
+const xProfile = 'https://x.com/SOLTRACEHQ';
 const links = [
   { label: 'Case File', to: '/', hash: 'case-file' },
   { label: 'Knowledge', to: '/knowledge' },
@@ -94,6 +95,7 @@ export default function TopNav() {
       <Link to="/" hash="case-file" className="topnav-brand" aria-label="SolTrace home" onClick={() => jump(links[0])}><Activity aria-hidden="true" /><span>SolTrace</span></Link>
       <nav className="topnav-links" aria-label="Primary">
         {links.map(link => <Link key={link.label} to={link.to} hash={link.hash} aria-current={currentFor(link)} onClick={() => jump(link)}>{link.label}</Link>)}
+        <a href={xProfile} target="_blank" rel="noopener noreferrer" aria-label="Follow @SOLTRACEHQ on X (opens in a new tab)">X ↗</a>
       </nav>
       <div className="topnav-actions">
         <AvatarNavLink current={pathname === '/avatar'} onClick={() => setOpen(false)}/>
@@ -105,6 +107,7 @@ export default function TopNav() {
     </header>
     {open && <nav className="topnav-menu" id="topnav-menu" aria-label="Sections">
       {links.map(link => <Link key={link.label} to={link.to} hash={link.hash} aria-current={currentFor(link)} onClick={() => jump(link)}>{link.label}</Link>)}
+      <a href={xProfile} target="_blank" rel="noopener noreferrer" aria-label="Follow @SOLTRACEHQ on X (opens in a new tab)" onClick={() => setOpen(false)}>Follow on X ↗</a>
       <Link to="/trace" className="topnav-cta" aria-current={pathname === '/trace' ? 'page' : undefined} onClick={() => setOpen(false)}>Trace Wallet</Link>
     </nav>}
   </>;
