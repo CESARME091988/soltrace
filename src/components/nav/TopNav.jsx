@@ -7,6 +7,7 @@ import '@/components/nav/nav.css';
 const xProfile = 'https://x.com/SOLTRACEHQ';
 const links = [
   { label: 'Case File', to: '/', hash: 'case-file' },
+  { label: 'WLFI', to: '/wlfi' },
   { label: 'Knowledge', to: '/knowledge' },
   { label: 'Timeline', to: '/', hash: 'timeline' },
   { label: 'Chains', to: '/', hash: 'network' },

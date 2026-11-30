@@ -1,0 +1,32 @@
+.wlfi-case { --wlfi-line: hsl(var(--border)); }
+.wlfi-case > .scene { background-color: var(--bg); }
+.wlfi-case > .wlfi-hero { background: radial-gradient(ellipse at 80% 65%, hsl(var(--primary) / .10), transparent 55%), var(--bg); }
+.wlfi-hero h1 { font-size: clamp(3.4rem, 9vw, 8rem); max-width: 10ch; }
+.wlfi-hero h1 span { display:block; }
+.wlfi-case .wlfi-content > h2 { font-size: clamp(2.45rem, 6vw, 5.75rem); line-height: .99; margin: .5rem 0 clamp(1.1rem, 3vh, 2rem); }
+.wlfi-content > p { max-width: 72ch; }
+.wlfi-evidence, .wlfi-markets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.35rem 0; }
+.wlfi-evidence > div, .wlfi-markets > div { padding: 1rem; background: var(--surface); border: 1px solid var(--wlfi-line); border-radius: var(--radius); }
+.wlfi-evidence > div:first-child { grid-column: 1 / -1; }
+.wlfi-evidence dt, .wlfi-markets dt { color: var(--secondary-text); font: .8rem var(--font-mono); margin-bottom: .5rem; }
+.wlfi-figure { font: 500 clamp(1.7rem, 4.2vw, 4rem)/1.15 var(--font-mono); letter-spacing: -.075em; margin-bottom: .6rem; }
+.wlfi-timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.8rem, 2vw, 1.4rem); }
+.wlfi-timeline li { padding: .85rem 1rem; border: 1px solid var(--wlfi-line); border-top-color: hsl(var(--primary) / .5); border-radius: var(--radius); background: var(--surface); }
+.wlfi-timeline h3 { margin: .3rem 0; font-size: 1.1rem; }
+.wlfi-timeline figcaption, .wlfi-map figcaption { color: var(--secondary-text); font-size: .75rem; margin-top: .75rem; }
+.wlfi-timeline figcaption a, .wlfi-timeline figcaption span { display: block; margin-top: .25rem; }
+.wlfi-timeline a:hover, .wlfi-evidence a:hover { text-decoration: underline; }
+.wlfi-case .wlfi-question { max-width: 29ch; font-size: clamp(1.9rem, 4.5vw, 4.25rem); line-height: 1.08; letter-spacing: -.05em; font-weight: 600; color: var(--text-primary); }
+.wlfi-map { margin-top: 1.5rem; }
+.wlfi-clusters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.8rem, 2vw, 1.4rem); }
+.wlfi-cluster { --node-line: hsl(var(--primary) / .7); border: 1px solid var(--wlfi-line); background: var(--surface); border-radius: var(--radius); padding: 1rem; }
+.wlfi-cluster[data-tone=solana] { --node-line: var(--solana); }
+.wlfi-cluster[data-tone=ethereum] { --node-line: var(--ethereum); }
+.wlfi-node { padding: .45rem .6rem; border: 1px solid var(--wlfi-line); border-radius: var(--radius); background: var(--bg); font-size: .85rem; }
+.wlfi-node-root { border-color: var(--node-line); font-weight: 600; margin-top: .55rem; }
+.wlfi-cluster ul { margin-left: .75rem; padding: .65rem 0 0 .8rem; border-left: 1px solid var(--node-line); }
+.wlfi-cluster li { position: relative; margin-bottom: .38rem; }
+.wlfi-cluster li::before { content: ''; position: absolute; right: 100%; top: 50%; width: .8rem; border-top: 1px solid var(--node-line); }
+.wlfi-case footer { max-width: 80ch; padding: 1.25rem 0 0; }
+@media (max-width: 850px) { .wlfi-timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .wlfi-evidence, .wlfi-markets, .wlfi-timeline, .wlfi-clusters { grid-template-columns: 1fr; } }
