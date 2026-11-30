@@ -1,21 +1,3 @@
-import { Link, useRouterState } from '@tanstack/react-router';
-import { ChevronRight, Crosshair } from 'lucide-react';
-import { pageCrumbs } from '@/components/workspace/tree-data';
-
-export default function ViewportBar() {
-  const pathname = useRouterState({ select: state => state.location.pathname });
-  const crumbs = pageCrumbs(pathname);
-  return <div className="ws-viewbar">
-    <div className="ws-crumbs">
-      <Crosshair size={12} aria-hidden="true" />
-      {crumbs.map((crumb, index) => <span key={`${crumb.label}-${index}`} className="flex items-center gap-1.5 min-w-0">
-        {index > 0 && <ChevronRight className="sep" size={11} aria-hidden="true" />}
-        {crumb.to ? <Link to={crumb.to}>{crumb.label}</Link> : <strong>{crumb.label}</strong>}
-      </span>)}
-    </div>
-    <div className="ws-viewbar-tools">
-      <span className="ws-chip">FREE ACCESS</span>
-      <Link to="/trace" className="ws-btn ws-btn-primary">Trace wallet</Link>
-    </div>
-  </div>;
-}
+import {ZoomIn,ZoomOut,Hand,Scan,Box,GitFork,Pause,FileText} from 'lucide-react';
+const commands=[['Zoom in',ZoomIn],['Zoom out',ZoomOut],['Pan',Hand],['Fit view',Scan],['3D',Box],['Flow',GitFork],['Pause',Pause]];
+export default function ViewportBar({title,subtitle,tools}){return <><header className="cad-title"><FileText size={17}/><h1>{title}</h1><span>{subtitle}</span></header><div className="cad-tools" role="toolbar" aria-label="Document view">{commands.map(([label,Icon])=><button key={label} type="button" title={label==='Pause'?'Pause / resume':label} aria-label={label==='Pause'?'Pause / resume':label} disabled={tools.caps[label]===false} aria-pressed={label==='Pan'?tools.pan:undefined} onClick={()=>tools.run(label)}><Icon size={15}/></button>)}</div></>}

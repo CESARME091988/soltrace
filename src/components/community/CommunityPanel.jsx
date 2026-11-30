@@ -6,7 +6,7 @@ import CommunityFeed from '@/components/community/CommunityFeed';
 export default function CommunityPanel() {
   return <Sheet>
     <SheetTrigger asChild>
-      <Button aria-label="Feedback and Announcements" className="fixed bottom-11 right-4 z-40 min-h-11 rounded-full shadow-lg sm:bottom-12 sm:right-6">
+      <Button aria-label="Feedback and Announcements" variant="ghost" className="ml-auto h-full rounded-none px-3 text-xs">
         <MessagesSquare aria-hidden="true" /><span className="hidden sm:inline">Feedback and Announcements</span>
       </Button>
     </SheetTrigger>

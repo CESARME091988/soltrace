@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import CaseHero from '@/components/report/CaseHero';
-import CaseFilm from '@/components/report/CaseFilm';
+import CaseDocument from '@/components/workspace/CaseDocument';
 import Timeline from '@/components/report/Timeline';
 import DeepDive from '@/components/report/DeepDive';
 import ChainScene from '@/components/report/ChainScene';
@@ -20,17 +20,17 @@ export const Route = createFileRoute('/case-file/binance')({
 });
 
 function BinanceCase() {
-  return <main className="report scenes case-investigation">
+  return <CaseDocument id="001" graphic={<DeepDive/>}>
     <section className="scene"><CaseHero /></section>
-    <CaseFilm id="001" />
+
     <section className="scene" id="timeline" aria-labelledby="timeline-title"><Timeline /></section>
     <section className="scene final-scene" id="network" aria-labelledby="network-title"><ChainScene /></section>
-    <section className="scene" id="wallet" aria-labelledby="solana-scene-title"><DeepDive /></section>
+
     <section className="scene final-scene" id="status" aria-labelledby="status-title"><RecoveryScene /></section>
     <section className="scene final-scene" id="investigate" aria-labelledby="investigate-title"><div className="rwrap final-scene-content closing-content">
       <small>06 / INVESTIGATE</small><h2 id="investigate-title">Inspect a Solana wallet</h2>
       <TraceSceneLink />
       <footer><a href={alertUrl} target="_blank" rel="noreferrer">FBI alert · October 31, 2026 ↗</a><p>Public-information research only. The FBI advisory describes the attribution and a loss exceeding $6 billion. Detailed amounts and flows are estimates from the supplied brief, not independently verified live balances. Transaction-level signatures were not supplied; an association does not establish ownership.</p></footer>
     </div></section>
-  </main>;
+  </CaseDocument>;
 }

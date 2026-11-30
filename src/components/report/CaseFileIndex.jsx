@@ -51,7 +51,7 @@ export default function CaseFileIndex() {
           </div>
         </div>
         <aside className="start-col">
-          <div className="start-panel start-panel-map">
+          <div className="start-panel start-panel-map cad-graphic cad-wallet-preview">
             <div className="start-panel-head">
               <span><Network size={13} aria-hidden="true" /> Wallet map</span>
               <span className="start-panel-count">Live render</span>

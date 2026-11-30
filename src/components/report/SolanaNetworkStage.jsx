@@ -23,7 +23,7 @@ export default function SolanaNetworkStage({ Graph, placeholder }) {
         {Graph ? <Suspense fallback={placeholder}><Graph scope={scope} onOpen={open} onInit={setGraph} /></Suspense> : placeholder}
       </div>
       <div className="solana-network-toolbar" role="group" aria-label="Transfer Network controls">
-        <button ref={reset} type="button" disabled={!graph} onClick={() => graph.fitView({ padding: .1, maxZoom: 1.35 })}><Scan size={15} aria-hidden="true" /> Reset view</button>
+        <button data-command="fit" ref={reset} type="button" disabled={!graph} onClick={() => graph.fitView({ padding: .1, maxZoom: 1.35 })}><Scan size={15} aria-hidden="true" /> Reset view</button>
         <button type="button" disabled={!graph} onClick={toggle}>{expanded ? <Minimize size={15} aria-hidden="true" /> : <Maximize size={15} aria-hidden="true" />}{expanded ? 'Exit fullscreen' : 'Fullscreen'}</button>
       </div>
       {!scope && <p className="solana-network-hint">Select a node or route to inspect evidence.</p>}

@@ -1,5 +1,5 @@
 import { ArrowDown } from 'lucide-react';
-import ShareReport from '@/components/share/ShareReport';
+
 import '@/components/report/case-hero.css';
 
 export default function CaseHero() {
@@ -11,6 +11,6 @@ export default function CaseHero() {
       <p className="case-ledger" title="Reported November 29 snapshot, not a live feed"><strong>$2.35B</strong> still moving · <strong>$2.85B</strong> frozen</p>
     </div>
     <div className="case-scroll" aria-hidden="true">Scroll<ArrowDown size={14} /></div>
-    <div className="case-share"><ShareReport /></div>
+
   </div>;
 }

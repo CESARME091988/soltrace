@@ -1,24 +1,6 @@
-import { ArrowUpRight } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-
-export default function TimelineEvent({ event: [time, chain, label, detail, number] }) {
-  const stamp = time === 'Time unspecified' ? time : `${time} UTC`;
-  return <li>
-    <Dialog>
-      <DialogTrigger asChild>
-        <button type="button" className="timeline-card" style={{ '--event-color': `var(--${chain.toLowerCase()}, hsl(var(--primary)))` }}>
-          <span className="timeline-stamp">{stamp}</span>
-          <span className="timeline-chain">{chain}</span>
-          <span className={number ? 'timeline-number' : 'timeline-number timeline-unreported'}>{number ?? 'Amount not reported'}</span>
-          <span className="timeline-label">{label}<ArrowUpRight size={18} aria-hidden="true" /></span>
-        </button>
-      </DialogTrigger>
-      <DialogContent className="z-[81] max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg bg-card p-8" overlayClassName="z-[80]">
-        <p className="font-mono text-xs text-muted-foreground">29 Oct 2026 · {stamp}</p>
-        <DialogTitle className="text-2xl">{chain}: {label}</DialogTitle>
-        {number && <p className="font-mono text-3xl font-medium text-primary">{number}</p>}
-        <DialogDescription className="leading-relaxed">{detail}</DialogDescription>
-      </DialogContent>
-    </Dialog>
-  </li>;
+import {useState} from 'react';
+import {ChevronDown} from 'lucide-react';
+export default function TimelineEvent({event:[time,chain,label,detail,number]}){
+ const [open,setOpen]=useState(false),stamp=time==='Time unspecified'?time:`${time} UTC`;
+ return <li><button type="button" className="timeline-card" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><span className="timeline-stamp">{stamp}</span><strong>{chain}</strong><span className="font-mono">{number??'Amount not reported'}</span><span className="timeline-label">{label}<ChevronDown size={14}/></span></button>{open&&<div className="cad-event-detail"><small>29 Oct 2026 · {stamp}</small><h3>{chain}: {label}</h3>{number&&<span className="font-mono">{number}</span>}<p>{detail}</p></div>}</li>;
 }

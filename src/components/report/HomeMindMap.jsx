@@ -5,6 +5,7 @@ import { nodes, edges } from '@/lib/home-mind-map';
 const project = ({ x, y }) => [250 + x * 85, 139 - y * 74];
 
 export default function HomeMindMap() {
+  const [flat,setFlat]=useState(false);
   const host = useRef(null);
   const paused = useRef(false);
   const [motion, setMotion] = useState({ ready: false, reduced: false, paused: false });
@@ -44,15 +45,16 @@ export default function HomeMindMap() {
   }, []);
   return <figure className="overflow-hidden rounded-lg border bg-card text-primary">
     <div className="relative aspect-[2/1] min-h-40 bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/0.1),transparent_72%)]" aria-hidden="true">
-      <svg viewBox="0 0 500 250" className={`absolute inset-0 size-full ${motion.ready ? 'invisible' : ''}`}>
+      <button hidden data-command="orbit" disabled={!motion.ready} onClick={()=>setFlat(false)}/><button hidden data-command="flow" onClick={()=>setFlat(true)}/>
+      <svg viewBox="0 0 500 250" className={`absolute inset-0 size-full ${motion.ready && !flat ? 'invisible' : ''}`}>
         {edges.map(([a, b]) => { const [x1, y1] = project(nodes[a]); const [x2, y2] = project(nodes[b]); return <path key={`${a}-${b}`} d={`M${x1} ${y1} Q${(x1 + x2) / 2} ${(y1 + y2) / 2 - 14} ${x2} ${y2}`} fill="none" stroke="currentColor" opacity=".35"/>; })}
         {nodes.map((node, i) => { const [cx, cy] = project(node); return <circle key={i} cx={cx} cy={cy} r={[8, 5, 3, 1.7][node.hop]} fill="currentColor" opacity={node.hop === 3 ? 0.55 : 1}/>; })}
       </svg>
-      <div ref={host} className="absolute inset-0" />
+      <div ref={host} className={flat?'absolute inset-0 invisible':'absolute inset-0'} />
     </div>
     <figcaption className="flex min-h-11 items-center justify-between gap-2 border-t px-3 py-2 font-mono text-[0.65rem] uppercase tracking-wide sm:px-4">
       <span>Starting wallet → Transaction paths → Connected wallets</span>
-      {motion.ready && !motion.reduced && <button type="button" className="shrink-0 rounded p-1" aria-label={motion.paused ? 'Play animation' : 'Pause animation'} onClick={() => { paused.current = !paused.current; setMotion(value => ({ ...value, paused: paused.current })); }}>{motion.paused ? <Play size={16} /> : <Pause size={16} />}</button>}
+      {motion.ready && !flat && !motion.reduced && <button data-command="pause" type="button" className="shrink-0 rounded p-1" aria-label={motion.paused ? 'Play animation' : 'Pause animation'} onClick={() => { paused.current = !paused.current; setMotion(value => ({ ...value, paused: paused.current })); }}>{motion.paused ? <Play size={16} /> : <Pause size={16} />}</button>}
     </figcaption>
   </figure>;
 }

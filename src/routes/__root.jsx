@@ -1,7 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from "@tanstack/react-router";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import WorkspaceShell from "@/components/workspace/WorkspaceShell";
-import CommunityPanel from "@/components/community/CommunityPanel";
+
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/AuthContext";
@@ -44,7 +44,7 @@ function RootComponent() {
   return (
     <AuthProvider>
       {bare ? <Outlet /> : <WorkspaceShell><Outlet /></WorkspaceShell>}
-      {!bare && <CommunityPanel />}
+
       <Toaster />
     </AuthProvider>
   );

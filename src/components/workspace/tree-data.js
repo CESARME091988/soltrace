@@ -27,11 +27,11 @@ export const cases = [
 ];
 
 export const knowledgeChapters = [
-  ['', 'Overview'],
+  ['', 'Bitcoin'],
   ['ethereum', 'Ethereum'],
   ['solana', 'Solana'],
   ['stablecoins', 'Stablecoins'],
-  ['networks', 'Networks'],
+  ['networks', 'Cross-chain'],
 ];
 
 export const workspaceLinks = [

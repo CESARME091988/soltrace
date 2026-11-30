@@ -6,7 +6,7 @@ import { cases, knowledgeChapters, workspaceLinks } from '@/components/workspace
 const icons = { wallet: Wallet, users: Users, user: UserRound };
 
 export default function InvestigationTree({ open, onClose }) {
-  const pathname = useRouterState({ select: state => state.location.pathname });
+  const pathname = useRouterState({ select: state => state.location.pathname.replace(/\/$/,'') || '/' });
   const hash = useRouterState({ select: state => state.location.hash?.replace(/^#/, '') });
   const [closed, setClosed] = useState({});
   const toggle = id => setClosed(value => ({ ...value, [id]: !value[id] }));
@@ -58,6 +58,9 @@ export default function InvestigationTree({ open, onClose }) {
           <span className="ws-node-label">{label}</span>
         </Link>;
       })}
+      <Link className="ws-child" to="/" aria-current={pathname === '/' && !hash ? 'page' : undefined}>Workspace</Link>
+      <Link className="ws-child" to="/" hash="roadmap" aria-current={pathname === '/' && hash === 'roadmap' ? 'page' : undefined}>Roadmap</Link>
+      <Link className="ws-child" to="/payments" aria-current={pathname === '/payments' ? 'page' : undefined}>Access</Link>
       <Link to="/trace" hash="investigation-history" className="ws-child" aria-current={pathname === '/trace' && hash === 'investigation-history' ? 'page' : undefined}>Saved investigations</Link>
     </div>
     <div className="ws-tree-foot">
