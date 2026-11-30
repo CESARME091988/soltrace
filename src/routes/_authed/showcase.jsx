@@ -4,11 +4,16 @@ import ShowcaseVideo from '@/components/share/ShowcaseVideo';
 import ShowcaseGraphics from '@/components/share/ShowcaseGraphics';
 import { loadShowcaseDraft } from '@/lib/showcase-draft';
 import { canUseSoltraceStaffTools } from '@/lib/soltrace-owner';
+import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 
 export const Route = createFileRoute('/_authed/showcase')({
   beforeLoad: ({ context }) => { if (!canUseSoltraceStaffTools(context.user)) throw notFound(); },
   loader: () => loadShowcaseDraft(),
-  head: () => ({ meta: [{ title: 'X showcase | SolTrace' }, { name: 'robots', content: 'noindex, nofollow' }] }),
+  head: () => soltracePageMeta(
+    'SolTrace Showcase - Solana On-Chain Investigations',
+    'Browse published on-chain investigations tracing illicit fund flows on Solana. Built with SolTrace.',
+    { robots: 'noindex, nofollow' },
+  ),
   component: ShowcasePage,
 });
 
