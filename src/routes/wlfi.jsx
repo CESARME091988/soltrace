@@ -30,9 +30,9 @@ function WlfiCase() {
         <div className="rwrap wlfi-content">
           <small>04 / OPEN TRACE</small>
           <h2 id="wlfi-trace">The Solana question.</h2>
-          <p className="wlfi-question">Nothing public shows this mint received the ether-sale proceeds. That is the open trace.</p>
+          <p className="wlfi-question">Nothing public shows the Solana mint received those proceeds. That is the open trace.</p>
           <WlfiMap />
-          <footer><p>Public-information research only. An association is not ownership. Accusations are not findings. Figures are from reporting on 28–29 Nov 2026, not live balances.</p></footer>
+          <footer><small>Case file 002 · sol-trace.app/wlfi</small><p>Public-information research only. An association is not ownership. Accusations are not findings. Figures are from reporting on 28–29 Nov 2026, not live balances.</p></footer>
         </div>
       </section>
     </main>

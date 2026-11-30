@@ -9,7 +9,7 @@ export default function WlfiObject() {
   return <div className="rwrap wlfi-content">
     <small>01 / MINT, not a wallet</small>
     <h2 id="wlfi-object">The object.</h2>
-    <p>This is the Solana SPL mint for World Liberty Financial (WLFI). It defines the token and its supply. It is not a wallet or the treasury.</p>
+    <p>This is the Solana WLFI mint. About 774 million tokens. It is not a wallet or the treasury.</p>
     <dl className="wlfi-evidence">
       {evidence.map(([label, address, path]) => <div key={label}>
         <dt>{label}</dt><dd><a className="font-mono break-all" href={`https://solscan.io/${path}/${address}`} target="_blank" rel="noreferrer">{address}</a></dd>
