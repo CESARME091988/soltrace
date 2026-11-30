@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight } from 'lucide-react';
+import HomeMindMap from '@/components/report/HomeMindMap';
 
 const cases = [
   { id: '001', title: 'Binance breach', to: '/case-file/binance', description: 'Follow the breach timeline, cross-chain fund flows, Solana transfers, and recovery status.' },
@@ -9,7 +10,13 @@ const cases = [
 export default function CaseFileIndex() {
   return <section className="scene" id="case-file" aria-labelledby="case-file-title">
     <div className="rwrap">
-      <p className="mb-6 max-w-2xl">SolTrace is a free tool for investigating Solana wallets. Trace where funds came from and where they went, explore transfers on an interactive map, and save or share your findings.</p>
+      <div className="mb-8 grid items-center gap-5 md:grid-cols-2 md:gap-10">
+        <div className="space-y-3">
+          <small>HOW SOLTRACE WORKS</small>
+          <p className="max-w-md">SolTrace is a free tool for investigating Solana wallets. Trace where funds came from and where they went, explore transfers on an interactive map, and save or share your findings.</p>
+        </div>
+        <HomeMindMap />
+      </div>
       <small>SOLTRACE / EXAMPLE INVESTIGATIONS</small>
       <h1 id="case-file-title">Case File</h1>
       <div className="grid gap-4 sm:grid-cols-2">
