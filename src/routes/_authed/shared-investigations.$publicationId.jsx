@@ -11,7 +11,7 @@ import '@/components/trace/tracer.css';
 
 export const Route = createFileRoute('/_authed/shared-investigations/$publicationId')({
   loader: ({ params, abortController }) => load(params.publicationId, abortController.signal),
-  head: ({ loaderData }) => publishedInvestigationMeta(loaderData),
+  head: ({ loaderData, params }) => publishedInvestigationMeta(loaderData, params.publicationId),
   pendingMs: 0,
   pendingMinMs: 0,
   pendingComponent: () => <PublicationFrame><p role="status">Loading investigation…</p></PublicationFrame>,

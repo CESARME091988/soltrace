@@ -5,6 +5,7 @@ import CommunityPanel from "@/components/community/CommunityPanel";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/AuthContext";
+import { soltraceSocialImage } from "@/lib/soltrace-page-meta";
 import { Base44Scripts } from "base44:document";
 import appCss from "@/index.css?url";
 
@@ -18,7 +19,7 @@ export const Route = createRootRoute({
       { name: "description", content: "SolTrace blockchain investigation workspace." },
       { property: "og:site_name", content: "SolTrace" },
       { property: "og:type", content: "website" },
-      { property: "og:image", content: "https://media.base44.com/images/public/6b0c27a19f521d6095bea04b/e1ff83271530b08da837a5881fc69b0d_generated_image.png/v1/fill/w_1200,h_630,al_c,q_82,enc_jpeg/e1ff83271530b08da837a5881fc69b0d_generated_image.jpg" },
+      { property: "og:image", content: soltraceSocialImage },
       { property: "og:image:type", content: "image/jpeg" },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },

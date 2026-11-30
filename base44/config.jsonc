@@ -1,5 +1,6 @@
 {
-  "name": "base44-app",
+  "name": "SolTrace",
+  "description": "SolTrace is a free Solana investigation workspace for tracing wallet transactions, mapping fund flows, and saving or sharing on-chain findings for independent research.",
   "site": {
     "installCommand": "npm install",
     "buildCommand": "npm run build",

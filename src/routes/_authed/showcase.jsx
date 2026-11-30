@@ -12,7 +12,7 @@ export const Route = createFileRoute('/_authed/showcase')({
   head: () => soltracePageMeta(
     'SolTrace Showcase - Solana On-Chain Investigations',
     'Browse published on-chain investigations tracing illicit fund flows on Solana. Built with SolTrace.',
-    { robots: 'noindex, nofollow' },
+    { robots: 'noindex, nofollow', path: '/showcase' },
   ),
   component: ShowcasePage,
 });

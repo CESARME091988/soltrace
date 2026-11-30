@@ -15,7 +15,7 @@ import '@/components/nav/scenes.css';
 import '@/components/report/final-scenes.css';
 
 export const Route = createFileRoute('/')({
-  head: () => soltracePageMeta('Binance breach: case file 001 | SolTrace', 'An annotated report on the October 2026 Binance breach, with a timeline, network estimates and Solana fund flows.'),
+  head: () => soltracePageMeta('Binance breach: case file 001 | SolTrace', 'An annotated report on the October 2026 Binance breach, with a timeline, network estimates and Solana fund flows.', { path: '/' }),
   component: Report,
 });
 
