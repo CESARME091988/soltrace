@@ -26,11 +26,17 @@ function Lookup() {
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
   const access = useQuery({ queryKey: ['trace-access', user?.id, testTier ?? 'free-full'], enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
   return <main className="report rwrap lookup tracer">
-    <section>
-      <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
-      <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
-      <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
-      {user && access.data?.pass && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'free-full'}`} address={address} userId={user.id} pass={access.data.pass}/>}
+    <section className="tracer-launch-section">
+      <div className="tracer-launch">
+        <div className="tracer-launch-head">
+          <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
+          <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
+        </div>
+        <div className="tracer-launch-body">
+          <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
+          {user && access.data?.pass && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'free-full'}`} address={address} userId={user.id} pass={access.data.pass}/>}
+        </div>
+      </div>
     </section>
     {user && <>
       <InvestigationHistory userId={user.id}/>

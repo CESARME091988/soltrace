@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router';
-import CaseChapters from '@/components/report/CaseChapters';
 import CaseHero from '@/components/report/CaseHero';
 import CaseFilm from '@/components/report/CaseFilm';
 import Timeline from '@/components/report/Timeline';
@@ -14,7 +13,6 @@ import '@/components/nav/scenes.css';
 import '@/components/report/final-scenes.css';
 
 const path = '/case-file/binance';
-const chapters = [['timeline', 'Timeline'], ['network', 'Chains'], ['wallet', 'Solana'], ['status', 'Status']];
 
 export const Route = createFileRoute('/case-file/binance')({
   head: () => soltracePageMeta('Binance breach: case file 001 | SolTrace', 'An annotated report on the October 2026 Binance breach, with a timeline, network estimates and Solana fund flows.', { path }),
@@ -23,7 +21,6 @@ export const Route = createFileRoute('/case-file/binance')({
 
 function BinanceCase() {
   return <main className="report scenes case-investigation">
-    <CaseChapters to={path} title="001 / Binance breach" chapters={chapters} />
     <section className="scene"><CaseHero /></section>
     <CaseFilm id="001" />
     <section className="scene" id="timeline" aria-labelledby="timeline-title"><Timeline /></section>

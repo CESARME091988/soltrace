@@ -33,7 +33,7 @@ html.solana-network-expanded {overflow:hidden;}
 .solana-network-toolbar button,.solana-network-panel-heading button {display:inline-flex; align-items:center; gap:.4rem; border:1px solid hsl(var(--border)); border-radius:var(--radius); padding:.45rem .65rem; background:var(--surface); color:hsl(var(--primary)); font-size:.75rem;}
 .solana-network-toolbar button:disabled {opacity:.5;}
 .solana-network-frame .solana-network-hint {position:absolute; inset:auto .75rem .45rem; text-align:center; font:.68rem var(--font-mono); pointer-events:none;}
-.solana-network-panel {position:absolute; z-index:6; inset:3.25rem .75rem .75rem auto; display:flex; flex-direction:column; width:min(31rem,48%); border:1px solid hsl(var(--primary) / .35); border-radius:var(--radius); background:var(--surface); box-shadow:0 12px 40px hsl(var(--background) / .75);}
+.solana-network-panel {position:absolute; z-index:6; top:3.25rem; right:0; bottom:0; display:flex; flex-direction:column; width:min(30rem,46%); border-left:1px solid hsl(var(--primary) / .35); background:#0f1116;}
 .solana-network-panel-heading {display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; padding:.75rem 1rem; border-bottom:1px solid hsl(var(--border));}
 .solana-network-panel-heading button {padding:.35rem;}
 .solana-network-panel .solana-network-panel-heading h3 {margin:.2rem 0 0; line-height:1.2;}

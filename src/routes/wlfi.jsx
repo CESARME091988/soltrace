@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
 import WlfiObject from '@/components/wlfi/WlfiObject';
-import CaseChapters from '@/components/report/CaseChapters';
 import CaseFilm from '@/components/report/CaseFilm';
 import WlfiMarkets from '@/components/wlfi/WlfiMarkets';
 import WlfiTimeline from '@/components/wlfi/WlfiTimeline';
@@ -18,9 +17,6 @@ export const Route = createFileRoute('/wlfi')({
 function WlfiCase() {
   return <div className="report">
     <main className="scenes wlfi-case case-investigation">
-      <CaseChapters to="/wlfi" title="002 / WLFI on Solana" chapters={[
-        ['object', 'Solana mint'], ['markets', 'Markets'], ['timeline', 'Timeline'], ['status', 'Open trace'],
-      ]} />
       <section className="scene wlfi-hero" aria-labelledby="wlfi-hero">
         <div className="rwrap">
           <small>Case file 002. WLFI on Solana.</small>
