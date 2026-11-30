@@ -1,8 +1,7 @@
-import { lazy, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import SolanaNetworkStage from '@/components/report/SolanaNetworkStage';
+import SolanaSceneGraph from '@/components/report/SolanaSceneGraph';
 import '@/components/report/solana-scene.css';
-
-const SolanaSceneGraph = lazy(() => import('@/components/report/SolanaSceneGraph'));
 
 export default function DeepDive() {
   const scene = useRef(null);
