@@ -9,6 +9,7 @@ const cases = [
 export default function CaseFileIndex() {
   return <section className="scene" id="case-file" aria-labelledby="case-file-title">
     <div className="rwrap">
+      <p className="mb-6 max-w-2xl">SolTrace is a free tool for investigating Solana wallets. Trace where funds came from and where they went, explore transfers on an interactive map, and save or share your findings.</p>
       <small>SOLTRACE / EXAMPLE INVESTIGATIONS</small>
       <h1 id="case-file-title">Case File</h1>
       <div className="grid gap-4 sm:grid-cols-2">
