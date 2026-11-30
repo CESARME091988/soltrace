@@ -1,6 +1,7 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from "@tanstack/react-router";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import TopNav from "@/components/nav/TopNav";
+import CommunityPanel from "@/components/community/CommunityPanel";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/AuthContext";
@@ -45,6 +46,7 @@ function RootComponent() {
       <div className={bare ? undefined : "app-shell"}>
         <Outlet />
       </div>
+      {!bare && <CommunityPanel />}
       <Toaster />
     </AuthProvider>
   );
