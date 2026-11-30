@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createFileRoute, useRouterState } from '@tanstack/react-router';
 import CaseHero from '@/components/report/CaseHero';
+import CaseFilm from '@/components/report/CaseFilm';
 import Timeline from '@/components/report/Timeline';
 import DeepDive from '@/components/report/DeepDive';
 import ChainScene from '@/components/report/ChainScene';
@@ -32,6 +33,7 @@ function Report() {
   return <div className="report">
     <main className="scenes">
       <section className="scene" id="case-file"><CaseHero /></section>
+      <CaseFilm id="001" />
       <section className="scene" id="timeline" aria-labelledby="timeline-title"><Timeline /></section>
       <section className="scene final-scene" id="network" aria-labelledby="network-title"><ChainScene /></section>
       <section className="scene" id="wallet" aria-labelledby="solana-scene-title"><DeepDive /></section>

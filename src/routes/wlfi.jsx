@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import WlfiObject from '@/components/wlfi/WlfiObject';
+import CaseFilm from '@/components/report/CaseFilm';
 import WlfiMarkets from '@/components/wlfi/WlfiMarkets';
 import WlfiTimeline from '@/components/wlfi/WlfiTimeline';
 import WlfiMap from '@/components/wlfi/WlfiMap';
@@ -23,6 +24,7 @@ function WlfiCase() {
           <p>World Liberty Financial · opened <time dateTime="2025-09-01">1 Sep 2025</time> · Solana supply is not the Ethereum supply.</p>
         </div>
       </section>
+      <CaseFilm id="002" />
       <section className="scene" aria-labelledby="wlfi-object"><WlfiObject /></section>
       <section className="scene" aria-labelledby="wlfi-markets"><WlfiMarkets /></section>
       <section className="scene" aria-labelledby="wlfi-timeline"><WlfiTimeline /></section>
