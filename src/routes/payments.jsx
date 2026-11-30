@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { beginSolanaPayment, solanaCheckoutReady } from '@/lib/solana-checkout';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
+import { canUseSoltraceStaffTools } from '@/lib/soltrace-owner';
 import PaymentTiers from '@/components/payments/PaymentTiers';
 import PaymentHistory from '@/components/payments/PaymentHistory';
 import SolanaCheckout from '@/components/payments/SolanaCheckout';
@@ -20,7 +21,7 @@ function Payments() {
   const { simulation } = Route.useSearch();
   const { user, isLoadingAuth, navigateToLogin } = useAuth();
   const [order, setOrder] = useState(null);
-  const pass = useQuery({ queryKey: ['trace-pass', user?.id], enabled: !simulation && user?.role === 'admin' && user?.collaborator_role === 'editor', queryFn: () => getTracePass() });
+  const pass = useQuery({ queryKey: ['trace-pass', user?.id], enabled: !simulation && canUseSoltraceStaffTools(user), queryFn: () => getTracePass() });
   const queryClient = useQueryClient();
   const refreshHistory = () => queryClient.invalidateQueries({ queryKey: ['solana-payments', user?.id] });
   const begin = useMutation({ mutationFn: async tier => {

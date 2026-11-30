@@ -1,7 +1,7 @@
-import { isSoltraceOwner } from '@/lib/soltrace-owner';
+import { canUseSoltraceStaffTools } from '@/lib/soltrace-owner';
 
 export async function activeTracePass(context, testTier = 'full') {
-  if (isSoltraceOwner(context.user)) {
+  if (canUseSoltraceStaffTools(context.user)) {
     return { tier: testTier, ownerTest: true };
   }
   const payments = context.getBase44().entities.SolanaPayment;

@@ -1,10 +1,10 @@
 import { createServerFn } from '@tanstack/react-start';
 import { setResponseStatus } from '@tanstack/react-start/server';
 import { requireUser } from '@/lib/auth-middleware';
-import { isSoltraceOwner } from '@/lib/soltrace-owner';
+import { canUseSoltraceStaffTools } from '@/lib/soltrace-owner';
 
 export const loadShowcaseDraft = createServerFn({ method: 'GET' }).middleware([requireUser]).handler(({ context }) => {
-  if (!isSoltraceOwner(context.user)) {
+  if (!canUseSoltraceStaffTools(context.user)) {
     setResponseStatus(404);
     throw new Error('Not found');
   }
