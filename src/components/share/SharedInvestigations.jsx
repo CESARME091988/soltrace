@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { listInvestigationShares } from '@/lib/share-server';
+import { soltraceSiteUrl } from '@/lib/soltrace-page-meta';
 import { utc } from '@/lib/trace-model';
 import PublishedInvestigations from '@/components/share/PublishedInvestigations';
 
@@ -16,7 +17,7 @@ export default function SharedInvestigations({ userId }) {
 
   async function copy(id) {
     try {
-      await navigator.clipboard.writeText(`https://sol-trace-pro.base44.app/shared/${id}`);
+      await navigator.clipboard.writeText(`${soltraceSiteUrl}/shared/${id}`);
       toast.success('Investigation link copied.');
     } catch {
       toast.error('Could not copy. Open the shared report and copy its address.');

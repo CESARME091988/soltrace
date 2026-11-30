@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { platforms, sharePost } from '@/lib/share-posts';
+import { soltraceSiteUrl } from '@/lib/soltrace-page-meta';
 import { publishCaseShare, publishSharedReport, recordReportShare } from '@/lib/share-server';
 import { useWalletBalances } from '@/hooks/useWalletBalances';
 import { base44 } from '@/api/base44Client';
@@ -14,7 +15,7 @@ export default function ShareActions({ id, report, caseReport, path, publication
   const preview = useRef(null);
   const options = [...platforms, ...(full ? [['thread', 'Long-form thread'], ...(report.graph?.nodes.length ? [['png', 'Infographic PNG']] : [])] : [])];
   const name = options.find(([key]) => key === selected)?.[1];
-  const url = new URL(path, 'https://sol-trace-pro.base44.app').href;
+  const url = new URL(path, soltraceSiteUrl).href;
   const directLink = investigation && selected === 'link';
   const post = directLink ? url : sharePost(selected === 'png' ? 'caption' : selected, report, url);
   async function perform(download = false) {

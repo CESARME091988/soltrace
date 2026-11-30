@@ -1,8 +1,8 @@
-const siteUrl = 'https://sol-trace.app';
+export const soltraceSiteUrl = 'https://sol-trace.app';
 export const soltraceSocialImage = 'https://media.base44.com/images/public/6b0c27a19f521d6095bea04b/e1ff83271530b08da837a5881fc69b0d_generated_image.png/v1/fill/w_1200,h_630,al_c,q_82,enc_jpeg/e1ff83271530b08da837a5881fc69b0d_generated_image.jpg';
 
 export function soltracePageMeta(title, description, { robots, path } = {}) {
-  const canonical = path ? new URL(path, siteUrl).href : undefined;
+  const canonical = path ? new URL(path, soltraceSiteUrl).href : undefined;
   return { meta: [
     { title },
     { name: 'description', content: description },

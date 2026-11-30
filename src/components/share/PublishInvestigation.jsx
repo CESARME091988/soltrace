@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { publishInvestigation } from '@/lib/published-investigations';
+import { soltraceSiteUrl } from '@/lib/soltrace-page-meta';
 import { base44 } from '@/api/base44Client';
 
 export default function PublishInvestigation({ investigationId, pages, partial, busy }) {
@@ -16,7 +17,7 @@ export default function PublishInvestigation({ investigationId, pages, partial, 
     },
   });
   const id = publish.data?.id;
-  const url = id ? `https://sol-trace-pro.base44.app/shared-investigations/${id}` : '';
+  const url = id ? `${soltraceSiteUrl}/shared-investigations/${id}` : '';
 
   async function copy(event) {
     const input = event.currentTarget.parentElement.querySelector('input');
