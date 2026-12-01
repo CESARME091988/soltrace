@@ -7,7 +7,7 @@ export default function NeuronFilaments({edges,points,width,active,onEdge,labels
  return <g>{edges.map((edge,i)=>{
   const a=points.get(edge.source),b=points.get(edge.target);if(!a||!b)return null;
   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
-  const chosen=active.has(edge.id),color=chosen?'#b8ffcf':'#9ad7ff';
+  const chosen=active.has(edge.id),color=edge.color??(chosen?'#b8ffcf':'#9ad7ff');
   const bend=edge.returnPath?-Math.min(width*.22,len*.43):Math.min(width*.048,len*.16)*(pairs.has(`${edge.target}>${edge.source}`)?1:i%2?-1:1);
   const path=(s=0)=>`M${a.x},${a.y} C${a.x+dx*.27+nx*(bend+s)},${a.y+dy*.27+ny*(bend+s)} ${a.x+dx*.7+nx*(bend+s*.45)},${a.y+dy*.7+ny*(bend+s*.45)} ${b.x},${b.y}`;
   const t=.59, u=1-t, w=3*u*u*t*.27+3*u*t*t*.7+t**3, offset=3*u*t*bend;

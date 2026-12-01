@@ -61,7 +61,7 @@ export default function Timeline() {
   }
   return <div className="timeline-scene">
     <div className="timeline-heading">
-      <div><small>01 / EVENT LOG</small><h2 id="timeline-title">Incident timeline</h2><p id="timeline-hint">Drag or swipe to browse. Select a card for details.</p></div>
+      <p id="timeline-hint">Drag or swipe to browse. Select a card for details.</p>
       <div className="timeline-arrows">
         <button type="button" aria-label="Previous events" aria-controls="timeline-events" disabled={edges.start} onClick={() => move(-1)}><ArrowLeft size={19} /></button>
         <button type="button" aria-label="Next events" aria-controls="timeline-events" disabled={edges.end} onClick={() => move(1)}><ArrowRight size={19} /></button>

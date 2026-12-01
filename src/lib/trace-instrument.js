@@ -15,7 +15,7 @@ export function traceInstrument(base,root,rows){
    for(const a of participants){const key=`${a}>${id}`;if(!relates.has(key))relates.set(key,{id:key,source:a,target:id,relation:true,data:{transfers:[]}});relates.get(key).data.transfers.push(entry);}
   }
  }}
- const nodes=[...base.nodes.map(n=>({...n,data:{...n.data,type:'wallet',calloutLabel:`wallet · ${n.data.members?.length>1?`${n.data.members.length} addresses`:short(n.data.address??n.id)}`}})),...extra.values()];
+ const nodes=[...base.nodes.map(n=>({...n,data:{...n.data,type:'wallet',calloutLabel:n.data.calloutLabel??`wallet · ${n.data.members?.length>1?`${n.data.members.length} addresses`:short(n.data.address??n.id)}`}})),...extra.values()];
  const rings=[[],[],[],[]];for(const n of nodes)rings[n.id===root?0:direct.has(n.id)?1:n.data.type!=='wallet'?2:3].push(n);
  rings.forEach((group,k)=>group.forEach((n,i)=>{const angle=(i+.11*k)*2*Math.PI/group.length-.72*k,r=[0,1,1.95,2.7][k];n.data.ring=k;n.data.xyz=[r*Math.cos(angle),r*Math.sin(angle),.11*Math.sin(angle*2)*k];}));
  const edges=[...base.edges,...relates.values()].map(e=>({...e,label:transferFact(e.data.transfers),ariaLabel:e.relation?`Transaction context, not a payment: ${transferFact(e.data.transfers)}`:e.ariaLabel}));

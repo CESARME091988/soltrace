@@ -24,7 +24,7 @@ function Report() {
   useEffect(() => {
     const id = hash?.replace(/^#/, '');
     if (id === 'roadmap') { void navigate({ to: '/roadmap', replace: true }); return; }
-    if (['timeline', 'network', 'wallet', 'status'].includes(id)) {
+    if (['holdings', 'history', 'counterparties', 'transfers'].includes(id)) {
       void navigate({ to: '/case-file/binance', hash: id, replace: true });
     } else if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
   }, [hash, navigate]);

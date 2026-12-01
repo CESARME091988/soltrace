@@ -5,11 +5,10 @@ export const cases = [
     to: '/case-file/binance',
     meta: '29 Oct 2026',
     chapters: [
-      ['timeline', 'Timeline'],
-      ['network', 'Chains'],
-      ['wallet', 'Solana transfer network'],
-      ['status', 'Recovery status'],
-      ['investigate', 'Inspect a wallet'],
+      ['holdings', 'Holdings'],
+      ['history', 'History'],
+      ['counterparties', 'Counterparties'],
+      ['transfers', 'Transfers'],
     ],
   },
   {
@@ -18,10 +17,10 @@ export const cases = [
     to: '/wlfi',
     meta: '1 Sep 2025',
     chapters: [
-      ['object', 'Solana mint'],
-      ['markets', 'Markets'],
-      ['timeline', 'Timeline'],
-      ['status', 'Open trace'],
+      ['holdings', 'Holdings'],
+      ['history', 'History'],
+      ['counterparties', 'Counterparties'],
+      ['transfers', 'Transfers'],
     ],
   },
 ];
