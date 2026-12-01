@@ -49,6 +49,7 @@ const titles = {
   '/avatar': 'Investigator avatar',
   '/shared-investigations': 'Shared investigations',
   '/payments': 'Access',
+  '/roadmap': 'SolTrace Coin roadmap',
   '/showcase': 'Showcase',
 };
 

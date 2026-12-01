@@ -5,7 +5,7 @@
   width: min(1320px, 89%);
   padding: clamp(2rem, 5vh, 4.5rem) 0;
 }
-.roadmap-scene .roadmap-intro h2 {
+.roadmap-scene .roadmap-intro h1 {
   margin: .35rem 0 .75rem;
   font-size: clamp(2.65rem, 6vw, 6rem);
   line-height: .98;

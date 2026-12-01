@@ -59,7 +59,7 @@ export default function InvestigationTree({ open, onClose }) {
         </Link>;
       })}
       <Link className="ws-child" to="/" aria-current={pathname === '/' && !hash ? 'page' : undefined}>Workspace</Link>
-      <Link className="ws-child" to="/" hash="roadmap" aria-current={pathname === '/' && hash === 'roadmap' ? 'page' : undefined}>Roadmap</Link>
+      <Link className="ws-child" to="/roadmap" aria-current={pathname === '/roadmap' ? 'page' : undefined}>SolTrace Coin roadmap</Link>
       <Link className="ws-child" to="/payments" aria-current={pathname === '/payments' ? 'page' : undefined}>Access</Link>
       <Link to="/trace" hash="investigation-history" className="ws-child" aria-current={pathname === '/trace' && hash === 'investigation-history' ? 'page' : undefined}>Saved investigations</Link>
     </div>

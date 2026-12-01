@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router';
 import CaseFileIndex from '@/components/report/CaseFileIndex';
 import TraceSceneLink from '@/components/report/TraceSceneLink';
-import RoadmapScene from '@/components/report/RoadmapScene';
+
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import '@/components/report/report.css';
 import '@/components/nav/scenes.css';
@@ -23,6 +23,7 @@ function Report() {
   }, []);
   useEffect(() => {
     const id = hash?.replace(/^#/, '');
+    if (id === 'roadmap') { void navigate({ to: '/roadmap', replace: true }); return; }
     if (['timeline', 'network', 'wallet', 'status'].includes(id)) {
       void navigate({ to: '/case-file/binance', hash: id, replace: true });
     } else if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
@@ -34,7 +35,7 @@ function Report() {
         <small>INVESTIGATE</small><h2 id="investigate-title">Inspect a Solana wallet</h2>
         <TraceSceneLink />
       </div></section>}
-      {hash==='roadmap'&&<RoadmapScene />}
+
     </main>
   </div>;
 }
