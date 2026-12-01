@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ReactFlow, Background, Controls } from '@xyflow/react';
+import ReactFlow from '@/components/workspace/SheetFlow';
+import { Background, Controls } from '@xyflow/react';
 import Address from '@/components/Address';
 import { exchangeGroupLabel } from '@/lib/exchange-wallets';
 
@@ -21,7 +22,7 @@ export default function SharedGraph({ graph, wallet }) {
       event.stopPropagation();
       select(item.getAttribute('data-id'));
     }}>
-      <ReactFlow nodes={nodes} edges={edges} fitView minZoom={.05} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} colorMode="dark" onNodeClick={(_, n) => select(n.id)}>
+      <ReactFlow nodes={nodes} edges={edges} fitView minZoom={.05} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} rootId={graph.nodes.find(n => n.members.includes(wallet))?.id} onNodeClick={(_, n) => select(n.id)}>
         <Background/><Controls showInteractive={false}/>
       </ReactFlow>
     </div>

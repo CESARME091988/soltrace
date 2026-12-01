@@ -1,4 +1,5 @@
-import { ReactFlow, Background, Controls, Position } from '@xyflow/react';
+import ReactFlow from '@/components/workspace/SheetFlow';
+import { Background, Controls, Position } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 import { caseConnections as connections } from '@/lib/share-case';
@@ -14,7 +15,7 @@ export default function CaseFlowCanvas({ rows, onSelect }) {
     event.stopPropagation();
     onSelect(Number(node.getAttribute('data-id')));
   }}>
-    <ReactFlow aria-label="Reported Solana transfer network" nodes={nodes} edges={edges} fitView minZoom={0.23} fitViewOptions={{ padding: .09 }} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} colorMode="dark" zoomOnScroll={false} onNodeClick={(_, node) => onSelect(Number(node.id))}>
+    <ReactFlow aria-label="Reported Solana transfer network" nodes={nodes} edges={edges} fitView minZoom={0.23} fitViewOptions={{ padding: .09 }} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} rootId="0" zoomOnScroll={false} onNodeClick={(_, node) => onSelect(Number(node.id))}>
       <Background/><Controls showInteractive={false}/>
     </ReactFlow>
   </div>;

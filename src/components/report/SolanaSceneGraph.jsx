@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Controls, MarkerType, Position, ReactFlow, applyNodeChanges } from '@xyflow/react';
+import ReactFlow from '@/components/workspace/SheetFlow';
+import { Controls, MarkerType, Position, applyNodeChanges } from '@xyflow/react';
 import SolanaFundEdge from '@/components/report/SolanaFundEdge';
 import { caseConnections, caseRows } from '@/lib/share-case';
 import '@xyflow/react/dist/style.css';
@@ -43,7 +44,7 @@ export default function SolanaSceneGraph({ scope, onOpen, onInit }) {
     <ReactFlow key={String(compact)} aria-label="Reported Solana transfer network" nodes={nodes.map(node => ({ ...node, selected: scope?.kind === 'node' && node.id === scope.id }))} edges={edges.map(edge => ({ ...edge, selected: scope?.kind === 'route' && edge.id === scope.id }))} edgeTypes={edgeTypes}
       onNodesChange={changes => setNodes(current => applyNodeChanges(changes.filter(change => change.type !== 'select' && change.type !== 'remove'), current))}
       onNodeClick={(event, node) => onOpen({ kind: 'node', id: node.id }, event.currentTarget)} onEdgeClick={(event, edge) => onOpen({ kind: 'route', id: edge.id }, event.currentTarget)} onInit={onInit} fitView fitViewOptions={fit} minZoom={.1} maxZoom={2.6}
-      nodesConnectable={false} deleteKeyCode={null} colorMode="dark" zoomOnScroll={false} preventScrolling={false}>
+      nodesConnectable={false} deleteKeyCode={null} rootId="0" zoomOnScroll={false} preventScrolling={false}>
       <Controls showInteractive={false} showFitView={false} />
     </ReactFlow>
   </div>;

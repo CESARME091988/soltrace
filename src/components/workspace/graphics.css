@@ -1,0 +1,15 @@
+/* Graphics sheets only. Application chrome and launch form keep their own colors. */
+.ws.cad :is(.cad-graphic,.cad-transfer-graphic,.trace-canvas,.flowcanvas,.solana-network-frame,.solana-scene-graph,.knowledge-viewport,.wlfi-map,.mind-map-sheet,.mind-map-sheet>div,.sheet-flow){background:#e7ebf0!important;color:#1c2430;color-scheme:light;--bg:#e7ebf0;--surface:#fff;--primary:153 41% 31%;--foreground:216 26% 15%;--card:0 0% 100%;--background:213 23% 92%;--border:220 12% 85%;--secondary-text:#5c6778;--text-primary:#1c2430;--muted-foreground:216 13% 42%}
+.ws.cad .mind-map-sheet figcaption{background:#f7f8f9;color:#5c6778;border-color:#d5d8de}
+.ws.cad .sheet-flow{--xy-background-color:#e7ebf0;--xy-edge-stroke-default:#8b97a6;--xy-edge-stroke-selected:#2f6f4e;--xy-edge-label-background-color:#fff;--xy-edge-label-color:#1c2430}
+.sheet-flow .react-flow__background{display:none}
+.sheet-flow .react-flow__node-default{color:#1c2430!important;border:1px solid #c5ced8!important;background:#fff!important;box-shadow:none!important}
+.sheet-flow .react-flow__node-default.sheet-root{background:#2f9e62!important;border-color:#2f9e62!important}.sheet-flow .react-flow__node-default.sheet-hub{background:#6d5bd0!important;border-color:#6d5bd0!important}
+.sheet-node-label,.wlfi-chip,.ws.cad .knowledge-pin{display:inline-block;padding:.15em .4em;border:1px solid #d5d8de;background:#fff;color:#1c2430;border-radius:3px}
+.sheet-flow .react-flow__node-default:is(:focus-visible,.selected),.ws.cad .knowledge-pin[aria-pressed=true]{outline:2px solid #2f6f4e;outline-offset:2px}
+.sheet-flow .react-flow__edge .react-flow__edge-path{stroke:#8b97a6!important;stroke-width:1.5!important;vector-effect:non-scaling-stroke}
+.ws.cad .sheet-flow .react-flow__edge:is(:hover,:focus,:focus-within,.selected) .react-flow__edge-path{stroke:#2f6f4e!important}
+.sheet-flow .react-flow__edge-textbg{fill:white;stroke:#d5d8de}.sheet-flow .react-flow__edge-text{fill:#1c2430}.sheet-flow .solana-fund-particle{fill:#2f6f4e;filter:none}.ws.cad .solana-network-frame .solana-network-hint,.ws.cad .wlfi-map figcaption{color:#5c6778}
+.ws.cad .wlfi-cluster{--node-line:#8b97a6;background:transparent;border-color:#c5ced8}.ws.cad .wlfi-map .wlfi-node{background:#fff;border:1px solid #c5ced8;color:#1c2430}.ws.cad .wlfi-map .wlfi-node-root{background:#6d5bd0}.wlfi-map .wlfi-cluster ul{border-left-width:1.5px}.wlfi-map .wlfi-cluster li::before{border-top-width:1.5px}.wlfi-map li:is(:hover,:focus-within)::before{border-color:#2f6f4e}.ws.cad .wlfi-map small{color:#1c2430}
+.ws.cad :is(.cad-evidence,.cad-reading,.solana-network-panel,.trace-panel,.cad-event-detail){background:#fff;color:#1c2430}
+.ws.cad :is(.trace-stats>div,.timeline-card,.wlfi-evidence>div,.wlfi-markets>div,.wlfi-timeline li,.chain-grid>div,.recovery-grid>div){background:#fff;color:#1c2430;border:1px solid #d5d8de}.ws.cad :is(.chain-grid,.recovery-grid)>div{padding:.65rem}.ws.cad .timeline-rail::before{background:#d5dbe3}

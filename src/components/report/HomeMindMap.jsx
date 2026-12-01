@@ -43,12 +43,12 @@ export default function HomeMindMap() {
       scene?.dispose();
     };
   }, []);
-  return <figure className="overflow-hidden rounded-lg border bg-card text-primary">
-    <div className="relative aspect-[2/1] min-h-40 bg-[radial-gradient(ellipse_at_center,hsl(var(--primary)/0.1),transparent_72%)]" aria-hidden="true">
+  return <figure className="mind-map-sheet overflow-hidden rounded-lg border bg-card text-primary">
+    <div className="relative aspect-[2/1] min-h-40 mind-map-canvas" aria-hidden="true">
       <button hidden data-command="orbit" disabled={!motion.ready} onClick={()=>setFlat(false)}/><button hidden data-command="flow" onClick={()=>setFlat(true)}/>
       <svg viewBox="0 0 500 250" className={`absolute inset-0 size-full ${motion.ready && !flat ? 'invisible' : ''}`}>
-        {edges.map(([a, b]) => { const [x1, y1] = project(nodes[a]); const [x2, y2] = project(nodes[b]); return <path key={`${a}-${b}`} d={`M${x1} ${y1} Q${(x1 + x2) / 2} ${(y1 + y2) / 2 - 14} ${x2} ${y2}`} fill="none" stroke="currentColor" opacity=".35"/>; })}
-        {nodes.map((node, i) => { const [cx, cy] = project(node); return <circle key={i} cx={cx} cy={cy} r={[8, 5, 3, 1.7][node.hop]} fill="currentColor" opacity={node.hop === 3 ? 0.55 : 1}/>; })}
+        {edges.map(([a, b]) => { const [x1, y1] = project(nodes[a]); const [x2, y2] = project(nodes[b]); return <path key={`${a}-${b}`} d={`M${x1} ${y1} Q${(x1 + x2) / 2} ${(y1 + y2) / 2 - 14} ${x2} ${y2}`} fill="none" stroke="#8b97a6" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>; })}
+        {nodes.map((node, i) => { const [cx, cy] = project(node); return <circle key={i} cx={cx} cy={cy} r={[8, 5, 3, 1.7][node.hop]} fill={node.hop === 0 ? '#2f9e62' : node.hop === 3 ? '#ffffff' : '#6d5bd0'} stroke={node.hop === 3 ? '#c5ced8' : 'none'} vectorEffect="non-scaling-stroke"/>; })}
       </svg>
       <div ref={host} className={flat?'absolute inset-0 invisible':'absolute inset-0'} />
     </div>

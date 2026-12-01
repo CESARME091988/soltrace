@@ -1,5 +1,6 @@
 import {useMemo,useState} from 'react';
-import {ReactFlow,Background,Controls} from '@xyflow/react';import '@xyflow/react/dist/style.css';
+import ReactFlow from '@/components/workspace/SheetFlow';
+import {Background,Controls} from '@xyflow/react';import '@xyflow/react/dist/style.css';
 import { layout } from '@/lib/trace-layout';
 import TracePanel from '@/components/trace/TracePanel';
 import TraceEdgePanel from '@/components/trace/TraceEdgePanel';
@@ -25,7 +26,7 @@ export default function TraceGraph({ view, onTrace, tier, merged, merge, readOnl
     <p>{graph.nodes.length} of {graph.total} nodes shown, ranked by transfer count. Addresses in a group appeared together in transactions; that does not establish common ownership.</p>
     <div className="trace-grid">
       <div className="trace-canvas" onKeyDownCapture={inspectWithKeyboard}>
-        <ReactFlow key={view.root + merged + graph.nodes.length} nodes={graph.nodes} edges={graph.edges} fitView minZoom={.05} style={{ position: 'absolute' }} nodesDraggable={false} nodesConnectable={false} nodesFocusable edgesFocusable colorMode="dark"
+        <ReactFlow key={view.root + merged + graph.nodes.length} nodes={graph.nodes} edges={selected?.kind === 'edge' ? graph.edges.map(edge => ({ ...edge, selected: edge.id === selected.id })) : graph.edges} fitView minZoom={.05} style={{ position: 'absolute' }} nodesDraggable={false} nodesConnectable={false} nodesFocusable edgesFocusable rootId={view.root}
           onNodeClick={(_, node) => select({ kind: 'node', id: node.id })} onEdgeClick={(_, edge) => select({ kind: 'edge', id: edge.id })}>
           <Background/><Controls showInteractive={false}/>
         </ReactFlow>

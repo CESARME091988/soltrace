@@ -1,4 +1,5 @@
-import { Background, Controls, MarkerType, Position, ReactFlow } from '@xyflow/react';
+import ReactFlow from '@/components/workspace/SheetFlow';
+import { Background, Controls, MarkerType, Position } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 const lanes = [[0, 90], [220, 90], [440, 0], [660, 90], [880, 180], [440, 235]];
@@ -14,7 +15,7 @@ export default function KnowledgeFlowMap({ topic, selected, onSelect, playing })
     if (!node || !['Enter', ' '].includes(event.key)) return;
     event.preventDefault(); event.stopPropagation(); onSelect(Number(node.dataset.id));
   }}><ReactFlow aria-label={`${topic.name} lesson flow map`} nodes={nodes} edges={edges} fitView fitViewOptions={{ padding: .15 }} minZoom={.18}
-    colorMode="dark" nodesConnectable={false} nodesDraggable={false} edgesFocusable={false} zoomOnScroll={false} onNodeClick={(_, node) => onSelect(Number(node.id))}>
+    rootId="0" nodesConnectable={false} nodesDraggable={false} edgesFocusable={false} zoomOnScroll={false} onNodeClick={(_, node) => onSelect(Number(node.id))}>
     <Background/><Controls showInteractive={false}/>
   </ReactFlow></div>;
 }
