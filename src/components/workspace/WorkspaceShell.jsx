@@ -11,6 +11,7 @@ import '@/components/workspace/cad.css';
 import '@/components/workspace/documents.css';
 import '@/components/workspace/evidence.css';
 import '@/components/workspace/graphics.css';
+import '@/components/workspace/document.css';
 
 export default function WorkspaceShell({ children }) {
   const pathname = useRouterState({ select: state => state.location.pathname.replace(/\/$/,'') || '/' });

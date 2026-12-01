@@ -1,9 +1,7 @@
 import { wlfiTimeline } from '@/components/wlfi/wlfi-timeline';
 
 export default function WlfiTimeline() {
-  return <div className="rwrap wlfi-content">
-    <small>03 / TIMELINE</small>
-    <h2 id="wlfi-timeline">Timeline.</h2>
+  return <div className="wlfi-content">
     <ol className="wlfi-timeline">
       {wlfiTimeline.map(({ label, title, body, sources, note }) => <li key={title}>
         <figure>

@@ -1,9 +1,22 @@
-import {Link,useRouterState} from '@tanstack/react-router';
-import {Activity,Wallet,FolderOpen,Scan,RotateCcw,FileText,PanelLeft,PanelRight,Box,GitFork,Maximize,BookOpen,ExternalLink,Share2,Download} from 'lucide-react';
-const groups=[['Investigate',[['Trace wallet',Wallet,'/trace'],['Open case',FolderOpen,'/','#case-file'],['Fit view',Scan],['Reset',RotateCcw]]],['Cases',[['001 Binance',FileText,'/case-file/binance'],['002 WLFI',FileText,'/wlfi']]],['View',[['Tree',PanelLeft],['Evidence',PanelRight],['3D',Box],['Flow',GitFork],['Full screen',Maximize]]],['Reference',[['Knowledge',BookOpen,'/knowledge'],['X',ExternalLink,'https://x.com/SOLTRACEHQ']]],['Output',[['Share',Share2],['Export',Download]]]];
-const tabs=[['Workspace','/'],['Investigate','/trace'],['Knowledge','/knowledge'],['Review','/shared-investigations']];
+import { Link, useRouterState } from '@tanstack/react-router';
+import { Activity, Box, Download, GitFork, PanelRight, RotateCcw, Scan, Share2 } from 'lucide-react';
+import AddressSearch, { addressSearchId } from '@/components/workspace/AddressSearch';
+
+const groups = [
+  ['View', [['Fit view', Scan, 'Fit'], ['Reset', RotateCcw], ['3D', Box], ['Flow', GitFork], ['Evidence', PanelRight]]],
+  ['Output', [['Share', Share2], ['Export', Download]]],
+];
+const tabs = [['Workspace','/'],['Investigate','/trace'],['Knowledge','/knowledge'],['Review','/shared-investigations']];
+
 export default function CommandRibbon({tools}){
  const path=useRouterState({select:s=>s.location.pathname.replace(/\/$/,'')||'/'});
- return <><div className="ws-menubar"><Link to="/" className="ws-brand"><Activity/>SolTrace</Link><nav className="ws-tabs" aria-label="Workspace sections">{tabs.map(([name,to])=><Link key={name} to={to} className="ws-tab" aria-current={(to==='/'?path==='/':path.startsWith(to))?'page':undefined}>{name}</Link>)}</nav><div className="ws-menubar-end"><span>Solana mainnet</span><span>Free access</span><Link className="ws-btn ws-btn-primary" to="/trace">Trace wallet</Link></div></div>
- <div className="ws-ribbon" role="toolbar" aria-label="Investigation commands">{groups.map(([group,items])=><div key={group} className="ws-group"><div className="ws-group-items">{items.map(([name,Icon,to,hash])=>{const body=<><Icon size={18}/><span>{name}</span></>;return to?.startsWith('https')?<a key={name} className="ws-cmd ws-cmd-social" href={to} target="_blank" rel="noreferrer">{body}</a>:to?<Link key={name} className="ws-cmd" to={to} hash={hash?.slice(1)} aria-current={path===to?'page':undefined}>{body}</Link>:<button key={name} className="ws-cmd" disabled={tools.caps[name]===false} onClick={()=>tools.run(name)} aria-pressed={tools.last===name} title={tools.caps[name]===false?`${name} is unavailable in this view`:name}>{body}</button>})}</div><span className="ws-group-label">{group}</span></div>)}</div></>;
+ return <>
+  <div className="ws-menubar">
+    <Link to="/" className="ws-brand"><Activity/>SolTrace</Link>
+    <AddressSearch/>
+    <nav className="ws-tabs" aria-label="Workspace sections">{tabs.map(([name,to])=><Link key={name} to={to} className="ws-tab" aria-current={(to==='/'?path==='/':path.startsWith(to))?'page':undefined}>{name}</Link>)}</nav>
+    <div className="ws-menubar-end"><span>Solana mainnet</span><span>Free access</span><button type="submit" form={addressSearchId} className="ws-btn ws-btn-primary">Trace wallet</button></div>
+  </div>
+  <div className="ws-ribbon" role="toolbar" aria-label="Investigation commands">{groups.map(([group,items])=><div key={group} className="ws-group"><div className="ws-group-items">{items.map(([name,Icon,label])=><button key={name} type="button" className="ws-cmd" disabled={tools.caps[name]===false} onClick={()=>tools.run(name)} aria-pressed={tools.last===name} title={tools.caps[name]===false?`${label??name} is unavailable in this view`:(label??name)}><Icon size={18}/><span>{label??name}</span></button>)}</div><span className="ws-group-label">{group}</span></div>)}</div>
+ </>;
 }

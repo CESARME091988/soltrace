@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import useStartInvestigation from '@/hooks/useStartInvestigation';
 import { replayInvestigation } from '@/lib/investigation-progress';
-import { tiers } from '@/lib/solana-tiers';
-import { utc } from '@/lib/trace-model';
 import { isFreeInvestigation } from '@/lib/investigation-access';
 import useTrace from '@/hooks/useTrace';
 import TraceRun from '@/components/trace/TraceRun';
@@ -41,10 +39,7 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
       <Link to="/trace" hash="investigation-history" className="underline">Close investigation</Link>
       <Link to="/trace" hash="shared-investigations" className="underline">Shared investigations</Link>
     </div>
-    <h1 className="mt-3 text-3xl font-semibold">Saved investigation</h1>
     {expired ? <p role="status">This investigation’s access window has ended.</p> : <>
-      <p className="break-all font-mono">{investigation.wallet}</p>
-      <p>{free ? 'Free · Full Investigation' : `${tiers[investigation.tier].name} · Available until ${utc(Date.parse(investigation.access_until) / 1000)}`}</p>
       {startNew.isError && <p role="alert">Could not start a new investigation for that wallet. Try again.</p>}
       <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} canResume saved onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
     </>}
