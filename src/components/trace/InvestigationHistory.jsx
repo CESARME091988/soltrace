@@ -30,7 +30,7 @@ export default function InvestigationHistory({ userId }) {
   }, [nextExpiry, refetch, history.isError]);
   return <section id="investigation-history" className="scroll-mt-24" aria-labelledby="investigation-history-title">
     <h2 id="investigation-history-title">Investigation history</h2>
-    <p>Reopen your saved investigations here. Earlier preview entries show the wallet but don’t include saved results.</p>
+    <p>Reopen a saved investigation to review its results or resume from the last saved page. Earlier preview entries show the wallet but don’t include saved results.</p>
     <label className="my-3 flex flex-wrap items-center gap-2 text-sm font-medium">
       Investigation tier
       <select className="rounded-md border bg-card px-3 py-2 text-foreground" value={tier} onChange={event => setTier(event.target.value)}>

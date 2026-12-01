@@ -36,9 +36,11 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
   }, [expired, trace.busy]);
   return <section>
     <div className="flex flex-wrap gap-x-4 gap-y-2">
-      <Link to="/trace" hash="investigation-history" className="underline">Close investigation</Link>
+      <Link to="/trace" hash="investigation-history" className="underline">Back to saved investigations</Link>
+      <Link to="/" target="_blank" rel="noopener noreferrer" className="underline">Open workspace in a new tab ↗</Link>
       <Link to="/trace" hash="shared-investigations" className="underline">Shared investigations</Link>
     </div>
+    {!expired && <p className="text-sm">Keep this tab open to continue tracing, or reopen the investigation from Saved investigations and resume from the last saved page.</p>}
     {expired ? <p role="status">This investigation’s access window has ended.</p> : <>
       {startNew.isError && <p role="alert">Could not start a new investigation for that wallet. Try again.</p>}
       <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} canResume saved onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
