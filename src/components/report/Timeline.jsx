@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { events } from '@/components/report/data';
 import TimelineEvent from '@/components/report/TimelineEvent';
 import useTimelineDrag from '@/hooks/useTimelineDrag';
+import { observeFrameSize } from '@/lib/observe-frame-size';
 import '@/components/report/timeline.css';
 
 function stops(track) {
@@ -33,11 +34,10 @@ export default function Timeline() {
       if (destination.current !== null && Math.abs(track.scrollLeft - destination.current) <= 2) destination.current = null;
       setEdges(previous => previous.start === start && previous.end === end ? previous : { start, end });
     };
-    const resize = new ResizeObserver(() => { destination.current = null; sync(); });
-    resize.observe(track);
+    const stopResize = observeFrameSize(track, () => { destination.current = null; sync(); });
     track.addEventListener('scroll', sync, { passive: true });
     sync();
-    return () => { resize.disconnect(); track.removeEventListener('scroll', sync); };
+    return () => { stopResize(); track.removeEventListener('scroll', sync); };
   }, []);
   function move(direction) {
     const track = trackRef.current;

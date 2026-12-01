@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sheetLine } from '@/lib/graphics-line';
+import { observeFrameSize } from '@/lib/observe-frame-size';
 
 export function mountMindMap(host, { nodes, edges, animateAll, emphasize }) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -55,7 +56,10 @@ export function mountMindMap(host, { nodes, edges, animateAll, emphasize }) {
     }
     renderer.render(scene, camera);
   }
-  const resize = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+  let lastTime = 0;
+  renderer.domElement.className = 'absolute inset-0 size-full';
+  host.append(renderer.domElement);
+  const stopResize = observeFrameSize(host, ({ width, height }) => {
     if (!width || !height) return;
     camera.aspect = width / height;
     camera.position.z = Math.max(6.8, 8.9 / camera.aspect);
@@ -66,15 +70,11 @@ export function mountMindMap(host, { nodes, edges, animateAll, emphasize }) {
     renderer.setSize(width, height, false);
     draw(lastTime);
   });
-  let lastTime = 0;
-  renderer.domElement.className = 'absolute inset-0 size-full';
-  host.append(renderer.domElement);
-  resize.observe(host);
   return {
     canvas: renderer.domElement,
     draw(time) { lastTime = time; draw(time); },
     dispose() {
-      resize.disconnect();
+      stopResize();
       renderer.domElement.remove();
       renderer.dispose();
       renderer.forceContextLoss();

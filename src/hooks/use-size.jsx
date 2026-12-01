@@ -1,4 +1,5 @@
 import * as React from "react"
+import { observeFrameSize } from "@/lib/observe-frame-size"
 
 export function useSize(ref) {
   const [size, setSize] = React.useState(null)
@@ -15,13 +16,9 @@ export function useSize(ref) {
     const rect = element.getBoundingClientRect()
     setSize({ width: rect.width, height: rect.height })
 
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      setSize({ width, height })
+    return observeFrameSize(element, ({ width, height }) => {
+      setSize(previous => previous?.width === width && previous?.height === height ? previous : { width, height })
     })
-
-    observer.observe(element)
-    return () => observer.disconnect()
   }, [ref])
 
   return size

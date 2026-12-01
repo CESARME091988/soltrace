@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createKnowledgeScene } from '@/components/knowledge/createKnowledgeScene';
+import { observeFrameSize } from '@/lib/observe-frame-size';
 
 export default function KnowledgeOrbit({ topic, selected, onSelect, playing, onUnavailable }) {
   const host = useRef(null), labels = useRef([]), control = useRef({ yaw: -.16, pitch: .16, drag: null, dirty: true });
@@ -12,7 +13,7 @@ export default function KnowledgeOrbit({ topic, selected, onSelect, playing, onU
     try { model = createKnowledgeScene(element, topic); } catch { onUnavailable(); return; }
     const { renderer, camera, group, nodes, projection } = model;
     let width = 0, height = 0, frame, time = 0, previous, visible = false;
-    const resize = new ResizeObserver(([{ contentRect }]) => {
+    const stopResize = observeFrameSize(element, contentRect => {
       ({ width, height } = contentRect);
       if (width > 0 && height > 0) model.fit(width, height);
       state.dirty = true;
@@ -24,7 +25,7 @@ export default function KnowledgeOrbit({ topic, selected, onSelect, playing, onU
       camera.updateProjectionMatrix(); element.dataset.zoom = Math.round(camera.zoom * 100); state.dirty = true;
     };
     element.addEventListener('cad-camera', view); renderer.domElement.addEventListener('webglcontextlost', onUnavailable);
-    resize.observe(element); visibility.observe(element); setReady(true);
+    visibility.observe(element); setReady(true);
     function draw(now) {
       const animate = visible && current.current.playing;
       if (animate && previous != null) time += Math.min(48, now - previous);
@@ -43,7 +44,7 @@ export default function KnowledgeOrbit({ topic, selected, onSelect, playing, onU
       frame = requestAnimationFrame(draw);
     }
     frame = requestAnimationFrame(draw);
-    return () => { element.removeEventListener('cad-camera', view); renderer.domElement.removeEventListener('webglcontextlost', onUnavailable); resize.disconnect(); visibility.disconnect(); cancelAnimationFrame(frame); model.dispose(); };
+    return () => { element.removeEventListener('cad-camera', view); renderer.domElement.removeEventListener('webglcontextlost', onUnavailable); stopResize(); visibility.disconnect(); cancelAnimationFrame(frame); model.dispose(); };
   }, [topic, onUnavailable]);
   return <div ref={host} className="knowledge-viewport knowledge-orbit" onPointerDown={event => {
     if (event.target.closest('button') || event.button !== 0) return;
