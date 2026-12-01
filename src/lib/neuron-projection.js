@@ -23,12 +23,14 @@ export function projectNeuron(placed, size, camera, drift, forest) {
   const fit = orient(camera.yaw, camera.pitch);
   const points = drift ? orient(camera.yaw + drift, camera.pitch) : fit;
   const [l, r] = scaleFor(fit, 'x'), [t, b] = scaleFor(fit, 'y');
-  const gutter = Math.max(16, Math.min(width, height) * .08);
-  const scale = Math.min((width - 2 * gutter) / Math.max(.85, r - l), (height - 2 * gutter) / Math.max(.85, b - t)) * camera.zoom;
+  const radial = placed.some(p=>p.ring===0);
+  const mx=radial?0:(l+r)/2, my=radial?0:(t+b)/2;
+  const sx = Math.max(1,width*.88-20)/Math.max(.65,2*Math.max(r-mx,mx-l))*camera.zoom;
+  const sy = Math.max(1,height*.88-20)/Math.max(.65,2*Math.max(b-my,my-t))*camera.zoom;
   const crowd = Math.min(1, Math.max(.65, Math.sqrt(26 / points.length)));
   return new Map(points.map(p => [p.id, { ...p,
-    x: width / 2 + camera.x + (p.x - (l + r) / 2) * scale,
-    y: height / 2 + camera.y + (p.y - (t + b) / 2) * scale,
+    x: width / 2 + camera.x + (p.x - mx) * sx,
+    y: height / 2 + camera.y + (p.y - my) * sy,
     radius: somaRadius[p.tone] * p.perspective * crowd * Math.min(1.35, Math.pow(camera.zoom, .35)),
   }]));
 }

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import TraceFlowCanvas from '@/components/trace/TraceFlowCanvas';
+import TraceInstrument from '@/components/trace/TraceInstrument';
 import TraceFlowInspector from '@/components/trace/TraceFlowInspector';
 import { walletFlowGraph } from '@/lib/trace-flow-map';
 import { downloadTraceFlowCsv, walletFlowScope } from '@/lib/trace-flow-csv';
@@ -21,7 +21,7 @@ export default function TraceWalletFlow({ view, peers }) {
     </div>
     <p>Arrowheads show the direction of transfers. Select a wallet or path to explore it. The CSV includes all loaded activity for this wallet, not just the six top counterparties per direction shown on the map.</p>
     {!graph.edges.length ? <p>No direct transfers were found to map.</p> : <>
-      <TraceFlowCanvas graph={graph} label="Animated wallet transfer map" onNode={(node, element) => inspect({ wallet: node.data.address }, element)} onEdge={(edge, element) => inspect({ transfers: edge.data.transfers }, element)} />
+      <div className="relative h-[clamp(16rem,44dvh,26rem)]"><TraceInstrument base={graph} view={view} label="Wallet transfer map" onWallet={(e,n)=>inspect({wallet:n.data.address},e.currentTarget)} onRoute={(e,edge)=>inspect({transfers:edge.data.transfers},e.currentTarget)}/></div>
       <TraceFlowInspector selection={selected} view={view} peers={peers} onClose={() => select(null)} onCloseAutoFocus={event => {
         if (opener.current?.isConnected) { event.preventDefault(); opener.current.focus({ preventScroll: true }); }
       }} />

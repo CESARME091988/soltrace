@@ -1,8 +1,5 @@
 import NeuronGraph from '@/components/neuron/NeuronGraph';
-import { caseConnections, caseRows } from '@/lib/share-case';
-
-const nodes = caseRows.map(([label], index) => ({ id: String(index), data: { label } }));
-const edges = caseConnections.map(([source, target]) => ({ id: `${source}-${target}`, source: String(source), target: String(target) }));
+import {caseNodes as nodes,caseEdges as edges} from '@/lib/case-instrument';
 
 export default function SolanaSceneGraph({ scope, onOpen, onInit, mode }) {
   return <NeuronGraph label="Reported Solana transfer network" caption="Transfer Network · Reported Solana fund flows · 29 Oct 2026"

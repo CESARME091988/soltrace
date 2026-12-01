@@ -7,7 +7,8 @@ const clusters = [
   [['WLFI contract', 'markets'], ['Blacklist function', 'timeline'], ['Sun’s holdings (allegation)', 'timeline'], ['Strategic Reserve ETH sale', 'markets']],
   [['USD1 mint', 'object'], ['USD1 token accounts', 'object']],
 ];
-const nodes = clusters.flatMap(group => group.map(([label, chapter]) => ({ id: label, data: { label, chapter } })));
+const offsets=[[0,-.02],[-.32,.62],[.3,.96],[.34,-.78]];
+const nodes=clusters.flatMap((group,g)=>group.map(([label,chapter],i)=>({id:label,data:{label,chapter,hub:i===0,calloutLabel:i===0?['Solana · WLFI mint','Ethereum · WLFI token','USD1 mint'][g]:label,xyz:[(g-1)*1.32+offsets[i][0],offsets[i][1]+.12*Math.sin(g*2),.06*Math.sin(i)]}})));
 const groups = clusters.map(group => group.map(([label]) => label));
 const edges = groups.flatMap(([source, ...leaves]) => leaves.filter(target => target !== 'Strategic Reserve ETH sale').map(target => ({ id: `${source}:${target}`, source, target })));
 

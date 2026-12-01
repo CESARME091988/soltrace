@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import SheetFlow from '@/components/workspace/SheetFlow';
+import TraceInstrument from '@/components/trace/TraceInstrument';
 import { layout } from '@/lib/trace-layout';
 import TracePanel from '@/components/trace/TracePanel';
 import TraceEdgePanel from '@/components/trace/TraceEdgePanel';
@@ -17,8 +17,7 @@ export default function TraceGraph({ view, onTrace, tier, merged, merge, readOnl
     <p>{graph.nodes.length} of {graph.total} nodes shown, ranked by transfer count. Addresses in a group appeared together in transactions; that does not establish common ownership.</p>
     <div className="trace-grid">
       <div className="trace-canvas">
-        <SheetFlow key={view.root + merged} aria-label="Transfer network" nodes={graph.nodes} edges={graph.edges} rootId={graph.nodes.find(n => n.data.members.includes(view.root))?.id}
-          selectedNode={activeNode?.id ?? null} selectedEdge={activeEdge?.id ?? null} onNodeClick={(_, node) => select({ kind: 'node', id: node.id })} onEdgeClick={(_, edge) => select({ kind: 'edge', id: edge.id })}/>
+        <TraceInstrument key={view.root+merged} view={view} base={graph} selectedNode={activeNode?.id??null} selectedEdge={activeEdge?.id??null} onWallet={(_,node)=>select({kind:'node',id:node.id})} onRoute={(_,edge)=>select({kind:'edge',id:edge.id})}/>
       </div>
       {activeNode && <TracePanel key={activeNode.id} members={activeNode.data.members} label={activeNode.data.label} nodeId={activeNode.id} graph={graph} view={view} tier={tier} merged={merged} onTrace={onTrace} onClose={close} readOnly={readOnly}/>}
       {activeEdge && <TraceEdgePanel key={activeEdge.id} transfers={activeEdge.data.transfers} onClose={close}/>}

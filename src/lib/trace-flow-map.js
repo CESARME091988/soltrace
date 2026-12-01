@@ -1,5 +1,6 @@
 import { MarkerType, Position } from '@xyflow/react';
 import { short } from '@/lib/trace-model';
+import {transferFact} from '@/lib/transfer-fact';
 import { exchangeMapLabel } from '@/lib/exchange-wallets';
 
 function node(id, label, x, y, data, highlight = false) {
@@ -7,7 +8,7 @@ function node(id, label, x, y, data, highlight = false) {
 }
 
 function edge(id, source, target, transfers, phase, interactive = true) {
-  return { id, source, target, type: 'funds', interactionWidth: interactive ? 28 : 0, selectable: interactive, focusable: interactive, data: { transfers, phase }, markerEnd: { type: MarkerType.ArrowClosed, color: 'hsl(var(--primary) / .7)' }, ariaLabel: `${transfers.length} transfers from ${source} to ${target}` };
+  return { id, source, target, label:transferFact(transfers), type: 'funds', interactionWidth: interactive ? 28 : 0, selectable: interactive, focusable: interactive, data: { transfers, phase }, markerEnd: { type: MarkerType.ArrowClosed, color: 'hsl(var(--primary) / .7)' }, ariaLabel: `${transfers.length} transfers from ${source} to ${target}` };
 }
 
 export function walletFlowGraph(wallet, peers, root = wallet) {
@@ -17,9 +18,9 @@ export function walletFlowGraph(wallet, peers, root = wallet) {
     const inbound = direction === 'in';
     const ranked = [...peers].filter(([, p]) => p[direction].length).sort((a, b) => b[1][direction].length - a[1][direction].length).slice(0, 6);
     ranked.forEach(([address, p], i) => {
-      const id = `${direction}:${address}`;
-      nodes.push(node(id, short(address), inbound ? -300 : 300, (i - (ranked.length - 1) / 2) * 72, { address }, address === root));
-      edges.push(edge(`path:${id}`, inbound ? id : wallet, inbound ? wallet : id, p[direction], i % 5));
+      const id=address;
+      if(!nodes.some(n=>n.id===id))nodes.push(node(id, short(address), inbound ? -300 : 300, (i - (ranked.length - 1) / 2) * 72, { address, calloutLabel:`wallet · ${short(address)}` }, address === root));
+      edges.push(edge(`path:${direction}:${id}`, inbound ? id : wallet, inbound ? wallet : id, p[direction], i % 5));
     });
   }
   return { nodes, edges };

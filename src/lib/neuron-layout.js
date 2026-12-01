@@ -68,6 +68,12 @@ export function layoutNeuron(nodes, edges, rootId, groups) {
       }
     }
   }
+  for (const p of placed) {
+    const data=byId.get(p.id).data;
+    if(data?.xyz) [p.x,p.y,p.z]=data.xyz;
+    if(data?.layer!=null) p.tone=data.hub?'hub':'leaf';
+    p.ring=data?.ring;
+  }
   const points = new Map(placed.map(point => [point.id, point]));
   return { placed, points, parents, roots, edges: edges.filter(e => points.has(e.source) && points.has(e.target)) };
 }

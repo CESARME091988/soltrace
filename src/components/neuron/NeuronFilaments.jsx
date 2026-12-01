@@ -1,26 +1,23 @@
-import { filament } from '@/lib/neuron-projection';
 import { graphActivate } from '@/components/neuron/NeuronSoma';
 
-export default function NeuronFilaments({ edges, points, width, active, time, onEdge, labels, directed }) {
-  const routes = new Set(edges.map(edge => `${edge.source}\u0000${edge.target}`));
-  return <g>{edges.map((edge, i) => {
-    const a = points.get(edge.source), b = points.get(edge.target);
-    if (!a || !b) return null;
-    const reciprocal = routes.has(`${edge.target}\u0000${edge.source}`);
-    const { line, ribbon, point } = filament(a, b, reciprocal ? 0 : i, width);
-    const selected = active.has(edge.id);
-    const color = selected ? '#1f8a52' : '#7d8b9c';
-    const pulse = selected ? point((time * .31 + i * .18) % 1) : null;
-    const head = directed && Math.hypot(a.x - b.x, a.y - b.y) > 34 ? point(.69) : null;
-    const before = head && point(.62);
-    const angle = head && Math.atan2(head.y - before.y, head.x - before.x) * 180 / Math.PI;
-    const label = edge.ariaLabel || `${labels.get(edge.source)} ${directed ? 'to' : 'and'} ${labels.get(edge.target)}`;
-    return <g key={edge.id}>
-      <path d={ribbon} fill={color} opacity={selected ? 1 : .82} />
-      {head && <path d="M-3,-2.25 L2,0 L-3,2.25Z" transform={`translate(${head.x},${head.y}) rotate(${angle})`} fill={color}/>}
-      {pulse && <circle cx={pulse.x} cy={pulse.y} r="2.2" fill={color} opacity=".55"/>}
-      {onEdge && <path data-id={edge.id} d={line} className="neuron-edge-hit neuron-hit" role="button" tabIndex={0} aria-label={label} aria-pressed={selected}
-        onClick={event => graphActivate(event, e => onEdge(e, edge))} onKeyDown={event => graphActivate(event, e => onEdge(e, edge))}><title>{label}</title></path>}
-    </g>;
-  })}</g>;
+// Multiple fine strands describe one connection. They never introduce intermediate nodes.
+export default function NeuronFilaments({edges,points,width,active,onEdge,labels,directed}) {
+ const count=edges.length>120?3:edges.length>45?5:9;
+ const pairs=new Set(edges.map(e=>`${e.source}>${e.target}`));
+ return <g>{edges.map((edge,i)=>{
+  const a=points.get(edge.source),b=points.get(edge.target);if(!a||!b)return null;
+  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
+  const chosen=active.has(edge.id),color=chosen?'#b8ffcf':'#9ad7ff';
+  const bend=edge.returnPath?-Math.min(width*.22,len*.43):Math.min(width*.048,len*.16)*(pairs.has(`${edge.target}>${edge.source}`)?1:i%2?-1:1);
+  const path=(s=0)=>`M${a.x},${a.y} C${a.x+dx*.27+nx*(bend+s)},${a.y+dy*.27+ny*(bend+s)} ${a.x+dx*.7+nx*(bend+s*.45)},${a.y+dy*.7+ny*(bend+s*.45)} ${b.x},${b.y}`;
+  const t=.59, u=1-t, w=3*u*u*t*.27+3*u*t*t*.7+t**3, offset=3*u*t*bend;
+  const x=a.x+dx*w+nx*offset,y=a.y+dy*w+ny*offset,angle=Math.atan2(dy+ny*3*(1-2*t)*bend,dx+nx*3*(1-2*t)*bend)*180/Math.PI;
+  const label=edge.label||edge.ariaLabel||`${labels.get(edge.source)} to ${labels.get(edge.target)}`;
+  return <g key={edge.id} opacity={edge.weak ? .23 : 1}><title>{edge.ariaLabel||label}</title>
+   <g fill="none" stroke={color} pointerEvents="none">{Array.from({length:count},(_,k)=><path key={k} d={path(((k/(count-1))-.5)*Math.min(60,len*.42))} strokeWidth={chosen?.95:.65} opacity={chosen?.35:.24}/>)}<path d={path()} opacity={chosen?.94:.53} strokeWidth={chosen?1.8:1}/></g>
+   {directed&&!edge.relation&&len>22&&<path d="M-5,-3 L3,0 -5,3 -3,0Z" fill={color} transform={`translate(${x} ${y}) rotate(${angle})`}/>}
+   {edge.label&&<text className="instrument-edge-label" textAnchor="middle" x={x} y={y-7}>{edge.label}</text>}
+   {onEdge&&<path className="neuron-edge-hit neuron-hit" d={path()} role="button" tabIndex={0} aria-label={label} onClick={e=>onEdge(e,edge)} onKeyDown={e=>graphActivate(e,ev=>onEdge(ev,edge))}/>}
+  </g>;
+ })}</g>;
 }
