@@ -219,6 +219,25 @@
   color: #2f6f3e;
 }
 
+.ws .ws-ribbon .ws-cmd-social {
+  background: var(--ws-mint);
+  color: var(--ws-mint-ink);
+  border: 1px solid var(--ws-active-line);
+  font-weight: 600;
+}
+
+.ws .ws-ribbon .ws-cmd-social svg {
+  color: currentColor;
+}
+
+.ws .ws-ribbon .ws-cmd-social:hover {
+  filter: brightness(0.95);
+}
+
+.ws .ws-ribbon .ws-cmd-social:focus-visible {
+  outline-color: var(--ws-active-line);
+}
+
 .ws-cmd[aria-current="page"] {
   background: var(--ws-active);
   border-color: #a4d9ab;
