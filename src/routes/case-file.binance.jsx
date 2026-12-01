@@ -3,6 +3,7 @@ import DocBand from '@/components/workspace/DocBand';
 import DocIdentity from '@/components/workspace/DocIdentity';
 import DocEvidence from '@/components/workspace/DocEvidence';
 import DocTransfers from '@/components/workspace/DocTransfers';
+import ShareReport from '@/components/share/ShareReport';
 import ChainScene from '@/components/report/ChainScene';
 import Timeline from '@/components/report/Timeline';
 import RecoveryScene from '@/components/report/RecoveryScene';
@@ -43,7 +44,8 @@ function BinanceCase() {
   return <div className="investigation-document">
     <DocIdentity title="Binance breach · case file 001" address={wallet} chain="Solana" label="Listed wallet"
       figures={['970,521 SOL reported', '$2.35B still moving', '$2.85B frozen']}
-      note="Reported November 29 snapshot, not a live balance."/>
+      note="Reported November 29 snapshot, not a live balance."
+      actions={<ShareReport caseNode={null}/>}/>
     <DocBand id="holdings" index="01" title="Holdings" note="Reported chain exposure from the case brief.">
       <div className="doc-body"><ChainScene/></div>
     </DocBand>
