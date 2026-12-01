@@ -1,37 +1,51 @@
 import * as T from 'three';
-import { sheetLine } from '@/lib/graphics-line';
+import { knowledgeNode, knowledgeLink } from '@/components/knowledge/knowledge-objects';
+import { layoutKnowledge, ROLES } from '@/components/knowledge/knowledge-layout';
 
 export function createKnowledgeScene(host, topic) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setClearColor(0xe7ebf0, 1);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0xe7ebf0, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.domElement.setAttribute('aria-hidden', 'true');
   host.prepend(renderer.domElement);
-  const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(38, 1, 0.1, 150);
-  const group = new T.Group(); scene.add(group);
-  scene.add(new T.HemisphereLight(0xe3f5ff, 0x182030, 2.7));
-  const light = new T.DirectionalLight(0xffffff, 3); light.position.set(4, 6, 8); scene.add(light);
-  const degree = topic.nodes.map((_, i) => topic.edges.filter(pair => pair.includes(i)).length);
-  const positions = topic.nodes.map((_, i) => new T.Vector3((i - (topic.nodes.length - 1) / 2) * 2.05, [0.2, 1.15, -0.5, 1, -0.9, 0.1][i], [0.5, -1, 0.75, -0.85, 0.75, -0.6][i]));
-  const solids = positions.map((point, i) => {
-    const color = i === 0 ? 0x2f9e62 : degree[i] > 1 ? 0x6d5bd0 : 0xffffff;
-    const geometry = new T.IcosahedronGeometry(0.47, i % 2);
-    const solid = new T.Mesh(geometry, new T.MeshStandardMaterial({ color, metalness: 0, roughness: 0.85, flatShading: true }));
-    const ring = new T.Mesh(new T.TorusGeometry(0.67, 0.018, 8, 52), new T.MeshBasicMaterial({ color }));
-    solid.position.copy(point); ring.position.copy(point); ring.rotation.x = Math.PI / 3;
-    group.add(solid, ring); return solid;
-  });
-  const signals = topic.edges.map(([from, to]) => {
-    const a = positions[from], b = positions[to], delta = b.clone().sub(a);
-    const arrow = new T.ArrowHelper(delta.clone().normalize(), a.clone().addScaledVector(delta, 0.19), delta.length() * 0.6, 0x8b97a6, 0.21, 0.15);
-    const pulse = new T.Mesh(new T.SphereGeometry(0.085, 12, 8), new T.MeshBasicMaterial({ color: 0x2f6f4e }));
-    arrow.line.visible = false;
-    const shaft = sheetLine([arrow.position, arrow.position.clone().addScaledVector(delta.clone().normalize(), delta.length() * .6 - .2)]);
-    group.add(shaft, arrow, pulse); return { a, b, pulse };
-  });
+  const scene = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, .1, 60), group = new T.Group();
+  camera.position.z = 13;
+  scene.add(group, new T.HemisphereLight(0xffffff, 0x8a98ac, 2.1));
+  const key = new T.DirectionalLight(0xffffff, 2.6); key.position.set(-4, 6, 7); scene.add(key);
+  const rim = new T.DirectionalLight(0xb6c4e0, 1.2); rim.position.set(3, -2, -5); scene.add(rim);
+  const nodes = topic.nodes.map((_, i) => knowledgeNode(i === 0 ? ROLES.root : topic.edges.some(([from]) => from === i) ? ROLES.hub : ROLES.leaf));
+  const links = topic.edges.map(([from, to]) => knowledgeLink(from, to));
+  for (const node of nodes) group.add(node.group);
+  for (const { line, arrow, pulse } of links) group.add(line, arrow, pulse);
   const projection = new T.Vector3();
-  return { renderer, scene, camera, group, positions, solids, signals, projection,
+  let portrait;
+  return { renderer, camera, group, nodes, projection,
+    fit(width, height) {
+      const aspect = width / height, nextPortrait = aspect < 1.05;
+      if (portrait !== nextPortrait) {
+        portrait = nextPortrait;
+        layoutKnowledge(topic, portrait).forEach((point, i) => nodes[i].group.position.set(...point));
+        for (const link of links) link.layout(nodes[link.from].group.position, nodes[link.to].group.position);
+      }
+      const halfX = Math.max(...nodes.map(node => Math.abs(node.group.position.x))) + .98;
+      const halfY = Math.max(...nodes.map(node => Math.abs(node.group.position.y))) + .95;
+      const fit = Math.max(halfY, halfX / aspect);
+      camera.left = -fit * aspect; camera.right = fit * aspect; camera.top = fit; camera.bottom = -fit;
+      camera.updateProjectionMatrix(); renderer.setSize(width, height, false);
+    },
+    draw(time, selected) {
+      nodes.forEach(({ group: node, core, wire, orbit }, i) => {
+        core.rotation.set(time * .00024 + i * .71, time * .00034 + i * .33, 0);
+        wire.rotation.copy(core.rotation); orbit.rotation.z = i + time * .00043;
+        node.scale.setScalar(i === selected ? 1.17 : 1);
+      });
+      links.forEach(({ line, arrow, pulse, curve, from, to }, i) => {
+        const color = from === selected || to === selected ? ROLES.active : ROLES.edge;
+        line.material.color.setHex(color); arrow.material.color.setHex(color);
+        curve.getPoint((time / 1550 + i * .27 + .12) % 1, pulse.position);
+      });
+      renderer.render(scene, camera);
+    },
     dispose() {
       scene.traverse(object => { object.geometry?.dispose(); object.material?.dispose(); });
       renderer.dispose(); renderer.domElement.remove();

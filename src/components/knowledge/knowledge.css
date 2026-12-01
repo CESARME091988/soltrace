@@ -1,7 +1,10 @@
 .knowledge-viewport { position: relative; height: clamp(250px, 38vw, 440px); overflow: hidden; background: radial-gradient(ellipse at 55% 52%, hsl(var(--accent)), hsl(var(--background)) 72%); }
 .knowledge-orbit { touch-action: pan-y; cursor: grab; }
 .knowledge-orbit:active { cursor: grabbing; }
-.knowledge-orbit canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.knowledge-orbit::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(#8b97a61a 1px, transparent 1px), linear-gradient(90deg, #8b97a61a 1px, transparent 1px); background-size: 24px 24px; }
+.knowledge-orbit canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+.ws.cad .knowledge-orbit .knowledge-pin { visibility: hidden; width: 1.65rem; height: 1.65rem; padding: 0; }
+@media (pointer: coarse) { .knowledge-pin::before { content: ''; position: absolute; inset: -9px; } }
 .knowledge-pin { position: absolute; transform: translate(-50%, -50%); display: grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid currentColor; border-radius: 100%; cursor: pointer; background: hsl(var(--background)); font: 600 0.75rem var(--font-mono); }
 .knowledge-pin:hover, .knowledge-pin[aria-pressed='true'] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); z-index: 1; }
 .knowledge-viewport .react-flow__node.selected { box-shadow: 0 0 0 2px hsl(var(--primary)); }
