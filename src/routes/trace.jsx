@@ -7,6 +7,7 @@ import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import TraceAccess from '@/components/trace/TraceAccess';
 import InvestigationHistory from '@/components/trace/InvestigationHistory';
 import SharedInvestigations from '@/components/share/SharedInvestigations';
+import HomeMindMap from '@/components/report/HomeMindMap';
 import TraceWorkspace from '@/components/trace/TraceWorkspace';
 import '@/components/report/report.css';
 import '@/components/trace/tracer.css';
@@ -26,12 +27,18 @@ function Lookup() {
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
   const access = useQuery({ queryKey: ['trace-access', user?.id, testTier ?? 'free-full'], enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
   return <main className="report rwrap lookup tracer">
-    <section>
-      <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
-      <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
-      <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
-      {user && access.data?.pass && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'free-full'}`} address={address} userId={user.id} pass={access.data.pass}/>}
-    </section>
+    <div className="cad-trace-launch"><div className="cad-graphic cad-wallet-preview" aria-label="Illustrative wallet map"><HomeMindMap/></div><section className="tracer-launch-section">
+      <div className="tracer-launch">
+        <div className="tracer-launch-head">
+          <small>WALLET INTELLIGENCE / SOLANA MAINNET</small><h2>Trace any wallet</h2>
+          <p>Inspect finalized transfers, follow counterparties and explore the programs a wallet interacts with.</p>
+        </div>
+        <div className="tracer-launch-body">
+          <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={access.data?.pass} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>
+          {user && access.data?.pass && <TraceWorkspace key={`${user.id}:${address ?? ''}:${testTier ?? 'free-full'}`} address={address} userId={user.id} pass={access.data.pass}/>}
+        </div>
+      </div>
+    </section></div>
     {user && <>
       <InvestigationHistory userId={user.id}/>
       <SharedInvestigations userId={user.id}/>

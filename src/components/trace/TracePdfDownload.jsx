@@ -25,7 +25,7 @@ export default function TracePdfDownload({ view, balances, checkingBalances }) {
   }
 
   return <div className="mt-4">
-    <button type="button" className="action disabled:opacity-50" disabled={busy || checkingBalances} onClick={download}>
+    <button data-command="export" type="button" className="action disabled:opacity-50" disabled={busy || checkingBalances} onClick={download}>
       <Download size={16} aria-hidden="true"/>{busy ? 'Preparing PDF…' : checkingBalances ? 'Checking balances…' : 'Download PDF report'}
     </button>
     {error && <p role="alert">The PDF could not be downloaded. Try again.</p>}

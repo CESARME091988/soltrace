@@ -18,7 +18,8 @@ export default function KnowledgeOrbit({ topic, selected, onSelect, playing, onU
       camera.position.z = Math.max(12, (topic.nodes.length * 3.5) / Math.max(.5, camera.aspect));
       camera.updateProjectionMatrix();
     });
-    observer.observe(element); setReady(true);
+    const view=e=>{if(e.detail==='fit'){control.current.yaw=.12;control.current.pitch=.12;camera.zoom=1}else camera.zoom=Math.max(.4,Math.min(3,camera.zoom+(e.detail==='in'?.1:-.1)));camera.updateProjectionMatrix();element.dataset.zoom=Math.round(camera.zoom*100)};
+    element.addEventListener('cad-camera',view);observer.observe(element); setReady(true);
     function draw(now) {
       if (previous != null && current.current.playing) tick += Math.min(48, now - previous);
       previous = now;
@@ -33,7 +34,7 @@ export default function KnowledgeOrbit({ topic, selected, onSelect, playing, onU
       frame = requestAnimationFrame(draw);
     }
     frame = requestAnimationFrame(draw);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); model.dispose(); };
+    return () => { element.removeEventListener('cad-camera',view);observer.disconnect(); cancelAnimationFrame(frame); model.dispose(); };
   }, [topic, onUnavailable]);
   return <div ref={host} className="knowledge-viewport knowledge-orbit" style={{ color: topic.color }} onPointerDown={event => {
     if (event.target.closest('button') || event.button !== 0) return;

@@ -21,7 +21,7 @@ export default function TraceFlowCanvas({ graph, label, onNode, onEdge }) {
     event.stopPropagation();
     callback(entry, item);
   }
-  return <div className="solana-scene-graph h-[clamp(14rem,44dvh,26rem)] !min-h-0 [&_.react-flow__node]:cursor-pointer [&_.react-flow__edge-interaction]:[pointer-events:stroke] [&_.react-flow__edge:is(:hover,:focus-visible)_.solana-fund-edge]:![stroke:hsl(var(--primary))]" onKeyDownCapture={activate}>
+  return <div className="cad-transfer-graphic solana-scene-graph h-[clamp(14rem,44dvh,26rem)] !min-h-0 [&_.react-flow__node]:cursor-pointer [&_.react-flow__edge-interaction]:[pointer-events:stroke] [&_.react-flow__edge:is(:hover,:focus-visible)_.solana-fund-edge]:![stroke:hsl(var(--primary))]" onKeyDownCapture={activate}>
     <ReactFlow key={graph.nodes.map(node => node.id).join(',')} aria-label={label} nodes={applyNodeChanges(positions, graph.nodes)} edges={graph.edges} edgeTypes={edgeTypes} fitView fitViewOptions={fit} colorMode="dark" minZoom={.1} maxZoom={2.6} nodesConnectable={false} deleteKeyCode={null} zoomOnScroll={false}
       onNodesChange={edits => setPositions(previous => {
         const moved = edits.filter(edit => edit.type === 'position');

@@ -36,7 +36,7 @@ export default function SolanaCaseExplorer({ scope, onOpen, onClose }) {
       <SolanaSceneInspector selected={Number(active.id)} onSelect={id => onOpen({ kind: 'node', id: String(id) })} onRoute={id => onOpen({ kind: 'route', id })} />
       <div className="space-y-2 border-t pt-3">
         <p>Reported totals are not independently established by the individual transactions shown here.</p>
-        <button type="button" className="inline-flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-xs text-primary" onClick={() => {
+        <button data-command="export" type="button" className="inline-flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-xs text-primary" onClick={() => {
           const { columns, rows } = caseFlowCsv(scope, data);
           downloadFlowCsv(`soltrace-solana-case-${scope.kind}-${scope.id}.csv`, columns, rows);
         }}><Download size={14} aria-hidden="true" /> Export selected evidence</button>

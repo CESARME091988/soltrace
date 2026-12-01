@@ -29,12 +29,12 @@ function Report() {
   }, [hash, navigate]);
   return <div className="report">
     <main className="scenes">
-      <CaseFileIndex />
-      <section className="scene final-scene" id="investigate" aria-labelledby="investigate-title"><div className="rwrap final-scene-content closing-content">
+      {hash!=='roadmap'&&<CaseFileIndex />}
+      {hash!=='roadmap'&&<section className="scene final-scene" id="investigate" aria-labelledby="investigate-title"><div className="rwrap final-scene-content closing-content">
         <small>INVESTIGATE</small><h2 id="investigate-title">Inspect a Solana wallet</h2>
         <TraceSceneLink />
-      </div></section>
-      <RoadmapScene />
+      </div></section>}
+      {hash==='roadmap'&&<RoadmapScene />}
     </main>
   </div>;
 }

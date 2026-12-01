@@ -1,0 +1,2 @@
+import CommunityPanel from '@/components/community/CommunityPanel';
+export default function WorkspaceStatusBar({title,tools}){return <footer className="ws-status" aria-label="Workspace status"><span><i className="cad-connected"/>Solana mainnet</span><span className="opt">{title}</span><span>{tools.pan?'Pan':tools.last}</span><span>{tools.zoom}%</span><CommunityPanel/></footer>}
