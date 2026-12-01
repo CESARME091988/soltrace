@@ -4,6 +4,7 @@ import Address from '@/components/Address';
 import Amount from '@/components/Amount';
 import WalletBalances from '@/components/WalletBalances';
 import SolanaSceneInspector from '@/components/report/SolanaSceneInspector';
+import CaseFilm from '@/components/report/CaseFilm';
 import { useWalletBalances } from '@/hooks/useWalletBalances';
 import { caseFlowScope, caseFlowCsv, caseNodes, mainCaseNode } from '@/lib/case-flow-evidence';
 import { downloadFlowCsv } from '@/lib/trace-flow-csv';
@@ -11,7 +12,7 @@ import { short } from '@/lib/trace-model';
 
 const SolanaCaseDetailMap = lazy(() => import('@/components/report/SolanaCaseDetailMap'));
 
-export default function SolanaCaseExplorer({ scope, onOpen, onClose }) {
+export default function SolanaCaseExplorer({ scope, onOpen, onClose, showSummary }) {
   const data = caseFlowScope(scope);
   const route = scope.kind === 'route' ? data.routes[0] : null;
   const active = caseNodes[Number(route?.to ?? scope.id)];
@@ -28,6 +29,7 @@ export default function SolanaCaseExplorer({ scope, onOpen, onClose }) {
       <button ref={close} type="button" aria-label="Close evidence panel" onClick={onClose}><X size={18} /></button>
     </div>
     <div className="solana-network-panel-body">
+      {showSummary && <CaseFilm/>}
       <p>{active.note}</p>
       {active.address && <Address address={active.address} />}
       {isMain && <div className="solana-scene-metric"><small>REPORTED INFLOW</small><strong><Amount units="970521000000000" /></strong></div>}

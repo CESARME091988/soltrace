@@ -3,7 +3,7 @@ import SolanaNetworkStage from '@/components/report/SolanaNetworkStage';
 import SolanaSceneGraph from '@/components/report/SolanaSceneGraph';
 import '@/components/report/solana-scene.css';
 
-export default function DeepDive() {
+export default function DeepDive({ mode = 'flow', onInspect }) {
   const scene = useRef(null);
   const [visible, setVisible] = useState(false);
 
@@ -24,6 +24,6 @@ export default function DeepDive() {
       <h2 id="solana-scene-title">Transfer Network</h2>
       <p>Solana deep dive · Reported fund flows · 29 Oct 2026</p>
     </div>
-    <SolanaNetworkStage placeholder={placeholder} Graph={visible ? SolanaSceneGraph : null} />
+    <SolanaNetworkStage placeholder={placeholder} Graph={visible ? SolanaSceneGraph : null} mode={mode} onInspect={onInspect} />
   </div>;
 }

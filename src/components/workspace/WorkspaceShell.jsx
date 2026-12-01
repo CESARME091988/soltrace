@@ -41,7 +41,7 @@ export default function WorkspaceShell({ children }) {
       <InvestigationTree open={treeOpen} onClose={toggleTree} />
       {treeOpen && <button type="button" className="ws-scrim" aria-label="Close investigation tree" onClick={() => setTreeOpen(false)} />}
       <section className="ws-main">
-        <ViewportBar title={title} subtitle={subtitle} tools={tools}/>
+        <ViewportBar title={title} subtitle={subtitle} tools={tools} knowledge={pathname.startsWith('/knowledge')}/>
         <div className="ws-viewport" id="ws-viewport" ref={viewport} data-pan={tools.pan} onPointerDownCapture={tools.drag}><div className="cad-sheet" style={{zoom:tools.sheetZoom/100}}>{children}</div></div>
       </section>
     </div>

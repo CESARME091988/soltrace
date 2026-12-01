@@ -19,7 +19,7 @@ export default function TraceWalletFlow({ view, peers }) {
       <div><small>DIRECT SOLANA TRANSFERS</small><h2 id="wallet-flow-title">Wallet flow map</h2></div>
       <button data-command="export" type="button" className="inline-flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm text-primary" onClick={() => downloadTraceFlowCsv({ ...walletFlowScope(view, root, peers), root, wallet: root, partial: Boolean(view.remaining) })}><Download size={16} aria-hidden="true" /> Export CSV</button>
     </div>
-    <p>Incoming transfers are on the left, outgoing on the right. Select a wallet or path to explore it. The CSV includes all loaded activity for this wallet, not just the six top counterparties per direction shown on the map.</p>
+    <p>Arrowheads show the direction of transfers. Select a wallet or path to explore it. The CSV includes all loaded activity for this wallet, not just the six top counterparties per direction shown on the map.</p>
     {!graph.edges.length ? <p>No direct transfers were found to map.</p> : <>
       <TraceFlowCanvas graph={graph} label="Animated wallet transfer map" onNode={(node, element) => inspect({ wallet: node.data.address }, element)} onEdge={(edge, element) => inspect({ transfers: edge.data.transfers }, element)} />
       <TraceFlowInspector selection={selected} view={view} peers={peers} onClose={() => select(null)} onCloseAutoFocus={event => {

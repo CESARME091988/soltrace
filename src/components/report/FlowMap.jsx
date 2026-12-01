@@ -24,8 +24,8 @@ export default function FlowMap({ initialNode = 1 }) {
   const placeholder = <div className="grid h-full place-items-center text-sm text-muted-foreground">Transfer network loads as you scroll.</div>;
   return <>
     <h3>Follow the funds</h3><p>Select a node to inspect the reported flow.</p>
-    <div ref={canvas} className="flowcanvas">
-      {visible ? <Suspense fallback={<div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">Loading transfer network…</div>}><CaseFlowCanvas rows={rows} onSelect={set}/></Suspense> : placeholder}
+    <div ref={canvas} className="flowcanvas relative">
+      {visible ? <Suspense fallback={<div role="status" className="grid h-full place-items-center text-sm text-muted-foreground">Loading transfer network…</div>}><CaseFlowCanvas rows={rows} selected={id} onSelect={set}/></Suspense> : placeholder}
     </div>
     <label className="map-picker">Inspect node <select value={id} onChange={e => set(+e.target.value)}>{rows.map(([label], i) => <option value={i} key={i}>{label}</option>)}</select></label>
     <div className="evidence"><div aria-live="polite"><strong>{rows[id][0]}</strong><p>{rows[id][1]}</p><p>Signature: not supplied. {id !== 0 && id !== 1 ? 'Exact timestamp: not supplied.' : ''}</p><ShareReport key={id} caseNode={id}/></div>{id === 1 && <Link viewTransition to="/trace" search={{ address: wallet }}>Inspect wallet →</Link>}</div>
