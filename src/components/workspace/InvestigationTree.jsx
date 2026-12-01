@@ -8,7 +8,7 @@ const icons = { wallet: Wallet, users: Users, user: UserRound };
 export default function InvestigationTree({ open, onClose }) {
   const pathname = useRouterState({ select: state => state.location.pathname.replace(/\/$/,'') || '/' });
   const hash = useRouterState({ select: state => state.location.hash?.replace(/^#/, '') });
-  const [closed, setClosed] = useState({});
+  const [closed, setClosed] = useState(() => Object.fromEntries(cases.map(({ id }) => [id, true])));
   const toggle = id => setClosed(value => ({ ...value, [id]: !value[id] }));
 
   return <aside className="ws-tree" data-open={open} aria-label="Investigation tree">
