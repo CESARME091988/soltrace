@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-const targets={'3D':'[data-command="orbit"]',Flow:'[data-command="flow"]',Pause:'[data-command="pause"], .cad-graphic video,svg:has(animateMotion)',Evidence:'[data-command="evidence"]',Share:'[data-command="share"]',Export:'[data-command="export"]'};
+const targets={'3D':'[data-command="orbit"]',Flow:'[data-command="flow"]',Pause:'[data-command="pause"],svg:has(animateMotion)',Evidence:'[data-command="evidence"]',Share:'[data-command="share"]',Export:'[data-command="export"]'};
 export default function useDocumentTools(ref,path,tree){
  const [sheetZoom,setSheetZoom]=useState(100),[camera,setCamera]=useState(100),[pan,setPan]=useState(false),[caps,setCaps]=useState({}),[last,setLast]=useState('Select');
  useEffect(()=>{setSheetZoom(100);setPan(false);setLast('Select')},[path]);

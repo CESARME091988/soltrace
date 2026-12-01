@@ -1,6 +1,10 @@
 /* Graphics sheets only. Application chrome and launch form keep their own colors. */
 .ws.cad :is(.cad-graphic,.cad-transfer-graphic,.trace-canvas,.flowcanvas,.solana-network-frame,.solana-scene-graph,.knowledge-viewport,.wlfi-map,.mind-map-sheet,.mind-map-sheet>div,.sheet-flow){background:#e7ebf0!important;color:#1c2430;color-scheme:light;--bg:#e7ebf0;--surface:#fff;--primary:153 41% 31%;--foreground:216 26% 15%;--card:0 0% 100%;--background:213 23% 92%;--border:220 12% 85%;--secondary-text:#5c6778;--text-primary:#1c2430;--muted-foreground:216 13% 42%}
 .ws.cad .mind-map-sheet figcaption{background:#f7f8f9;color:#5c6778;border-color:#d5d8de}
+.ws.cad .network-scene{border-color:#d5d8de}
+.cad .case-network-scene .network-scene{min-height:clamp(15rem,52vh,36rem);border:0}
+.cad .case-network-scene .network-scene>div{aspect-ratio:auto}
+@media(max-width:850px){.cad .case-network-scene .network-scene{min-height:clamp(14rem,40vh,25rem)}}
 .ws.cad .sheet-flow{--xy-background-color:#e7ebf0;--xy-edge-stroke-default:#8b97a6;--xy-edge-stroke-selected:#2f6f4e;--xy-edge-label-background-color:#fff;--xy-edge-label-color:#1c2430}
 .sheet-flow .react-flow__background{display:none}
 .sheet-flow .react-flow__node-default{color:#1c2430!important;border:1px solid #c5ced8!important;background:#fff!important;box-shadow:none!important}

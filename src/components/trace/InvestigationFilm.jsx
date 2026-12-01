@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Film } from 'lucide-react';
-export default function InvestigationFilm({view}) {
- const [progress,setProgress]=useState(null),[clip,setClip]=useState(null),[error,setError]=useState('');const active=useRef(null),url=useRef(null);
- useEffect(()=>()=>{active.current?.abort();if(url.current)URL.revokeObjectURL(url.current);},[]);
- async function create(){if(active.current)return;const controller=new AbortController();active.current=controller;setProgress(0);setError('');try{const {recordInvestigationFilm}=await import('@/lib/record-investigation-film');controller.signal.throwIfAborted();const file=await recordInvestigationFilm(view,controller.signal,setProgress);controller.signal.throwIfAborted();url.current=URL.createObjectURL(file);setClip({file,url:url.current});}catch(e){if(!controller.signal.aborted)setError(e.message);}finally{active.current=null;if(!controller.signal.aborted)setProgress(null);}}
- async function share(){try{await navigator.share({files:[clip.file]});}catch(e){if(e.name!=='AbortError')setError('Sharing did not finish. Download the video to share it instead.');}}
- return <div className="my-4 grid justify-items-start gap-2 rounded-md border border-border bg-card p-4"><strong className="inline-flex items-center gap-2"><Film size={18}/> Investigation video</strong><p className="text-sm">An eight-second portrait view of your trace. Green marks the starting wallet, and moving dots follow the direction of observed transfers.</p>
- {clip?<><div className="cad-graphic w-full"><video controls playsInline preload="metadata" className="w-full max-w-[260px] rounded-md" src={clip.url} aria-label="Animated transfer network for this investigation"/></div><div className="flex flex-wrap gap-3"><a className="action" href={clip.url} download={clip.file.name}>Download video</a>{navigator.canShare?.({files:[clip.file]})&&<button className="action" type="button" onClick={share}>Share video</button>}</div></>:<button className="action" type="button" onClick={create} disabled={progress!==null}>{progress===null?'Create video':`Recording · ${progress}%`}</button>}
- {progress!==null&&<p role="status">Keep this page visible until the clip is ready.</p>}{error&&<p role="alert">{error}</p>}</div>;
+import { useMemo } from 'react';
+import NetworkScene from '@/components/report/NetworkScene';
+import { traceSceneGraph } from '@/lib/trace-scene-graph';
+
+export default function InvestigationFilm({ view }) {
+  const graph = useMemo(() => traceSceneGraph(view), [view]);
+  return <div className="my-4"><h3 className="mb-2 font-semibold">3D transfer summary</h3><NetworkScene graph={graph} caption={graph.edges.length ? `${graph.edges.length} observed paths shown · Green is the starting wallet` : 'No transfer paths in the loaded transactions.'} /></div>;
 }

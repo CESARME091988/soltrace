@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 import { sheetLine } from '@/lib/graphics-line';
-import { nodes, edges } from '@/lib/home-mind-map';
 
-export function mountMindMap(host) {
+export function mountMindMap(host, { nodes, edges, animateAll, emphasize }) {
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setClearColor(0xe7ebf0, 1);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 50);
-  camera.position.set(0, 0.22, 8.6);
-  camera.lookAt(0, 0.22, 0);
+  camera.position.set(0, 0, 8.6);
   const brain = new THREE.Group();
   scene.add(brain);
   const points = nodes.map(({ x, y, z }) => new THREE.Vector3(x, y, z));
@@ -16,13 +14,14 @@ export function mountMindMap(host) {
   const materials = [0x2f9e62, 0x6d5bd0, 0x6d5bd0, 0xffffff].map(color => new THREE.MeshBasicMaterial({ color }));
   const rim = new THREE.MeshBasicMaterial({ color: 0xc5ced8, side: THREE.BackSide });
   const leaves = [];
+  const radii = emphasize ? [.175, .13, .09, .075] : [.13, .08, .047, .029];
   const spark = new THREE.MeshBasicMaterial({ color: 0x2f6f4e });
   const pulses = [];
   const curves = [];
   nodes.forEach(({ hop }, i) => {
     const mesh = new THREE.Mesh(dot, materials[hop]);
     mesh.position.copy(points[i]);
-    mesh.scale.setScalar([0.12, 0.074, 0.045, 0.023][hop]);
+    mesh.scale.setScalar(radii[hop]);
     brain.add(mesh);
     if (hop === 3) {
       const border = new THREE.Mesh(dot, rim);
@@ -37,11 +36,11 @@ export function mountMindMap(host) {
     const line = sheetLine(curve.getPoints(12));
     curves.push(line); brain.add(line);
     const sameHop = hop === nodes[from].hop;
-    if (sameHop) return;
+    if (sameHop && !animateAll) return;
     const mesh = new THREE.Mesh(dot, spark);
     mesh.scale.setScalar(hop === 3 ? 0.025 : 0.044);
     brain.add(mesh);
-    pulses.push({ mesh, curve, start: (hop - 1) * 0.78 + (to % 5) * 0.08 });
+    pulses.push({ mesh, curve, start: animateAll ? ((from * .23 + to * .37) % 2.4) + .2 : (hop - 1) * .78 + (to % 5) * .08 });
   });
 
   function draw(time) {
@@ -59,10 +58,10 @@ export function mountMindMap(host) {
   const resize = new ResizeObserver(([{ contentRect: { width, height } }]) => {
     if (!width || !height) return;
     camera.aspect = width / height;
-    camera.position.z = Math.max(7.05, 8.2 / camera.aspect);
+    camera.position.z = Math.max(6.8, 8.9 / camera.aspect);
     camera.updateProjectionMatrix();
     const pixel = 2 * camera.position.z * Math.tan(camera.fov * Math.PI / 360) / height;
-    leaves.forEach(border => border.scale.setScalar(0.023 + pixel));
+    leaves.forEach(border => border.scale.setScalar(radii[3] + pixel));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
     renderer.setSize(width, height, false);
     draw(lastTime);
