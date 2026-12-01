@@ -9,7 +9,8 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
       for (const direction of ['in', 'out']) {
         for (const f of directions[direction]) {
           list.push({
-            key: `${f.t.sig}:${direction}:${f.a}:${f.b}:${f.token}:${f.units}`,
+            key: `${f.t.sig}:${list.length}`,
+            signature: f.t.sig,
             id: `path:${direction}:${peer}`,
             direction,
             time: f.t.time,

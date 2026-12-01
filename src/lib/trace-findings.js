@@ -14,7 +14,7 @@ export function traceFindings({ root, rows, accounts }) {
   let first = Infinity, last = -Infinity;
   for (const row of rows) {
     let direct = false;
-    for (const f of row.transfers) {
+    for (const f of row.failed ? [] : row.transfers) {
       if (f.a === f.b || (f.a !== root && f.b !== root) || BigInt(f.units) <= 0n) continue;
       direct = true;
       const inbound = f.b === root;

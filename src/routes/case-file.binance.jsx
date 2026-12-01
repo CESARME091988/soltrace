@@ -25,6 +25,7 @@ export const Route = createFileRoute('/case-file/binance')({
 
 const transfers = caseSolanaTransactions.map(tx => ({
   key: tx.id,
+  signature: tx.signature,
   direction: tx.to === wallet ? 'in' : 'out',
   time: Date.parse(tx.time) / 1000,
   from: tx.from,

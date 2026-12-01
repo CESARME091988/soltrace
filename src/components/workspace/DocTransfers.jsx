@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { columns, tableRows } from '@/lib/transfer-table';
 import { formatUnits } from '@/components/Amount';
 import { short, tokenName, utc } from '@/lib/trace-model';
 
@@ -7,14 +8,18 @@ const directions = [['in', 'In'], ['out', 'Out']];
 export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true } }) {
   const [shown, setShown] = useState(defaults);
   const [limit, setLimit] = useState(40);
-  const visible = rows.filter(row => shown[row.direction]);
+  const [query,setQuery] = useState('');
+  const [sort,setSort] = useState({ field:'time', order:-1 });
+  const visible = useMemo(() => tableRows(rows,shown,query,sort), [rows,shown,query,sort]);
+  function reorder(field) { setSort(prev => ({ field, order:prev.field === field ? -prev.order : field === 'units' ? -1 : 1 })); setLimit(40); }
   const list = visible.slice(0, limit);
   return <>
     <div className="doc-table-tools">
       <div className="doc-toggle" role="group" aria-label="Transfer direction">
         {directions.map(([key, label]) => <button key={key} type="button" aria-pressed={shown[key]} onClick={() => setShown(value => ({ ...value, [key]: !value[key] }))}>{label}</button>)}
       </div>
-      <span className="doc-count">{visible.length} {visible.length === 1 ? 'transfer' : 'transfers'}</span>
+      <input type="search" aria-label="Search all transfer columns" placeholder="Search all columns…" className="max-w-full rounded border px-2 py-1" value={query} onChange={e => { setQuery(e.target.value); setLimit(40); }}/>
+      <span className="doc-count" role="status">{visible.length} {visible.length === 1 ? 'transfer' : 'transfers'}</span>
       {tools && <div className="doc-tools">{tools}</div>}
     </div>
     {!rows.length ? <p className="doc-line">{empty}</p>
@@ -22,16 +27,17 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
       : <div className="doc-table-wrap">
         <table className="doc-table">
           <caption className="sr-only">Transfers</caption>
-          <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Token</th><th scope="col">Amount</th></tr></thead>
+          <thead><tr>{columns.map(([field,label]) => <th key={field} scope="col" aria-sort={sort.field === field ? (sort.order === 1 ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => reorder(field)} aria-label={`Sort by ${label}`}>{label} {sort.field === field ? (sort.order === 1 ? '↑' : '↓') : '↕'}</button></th>)}</tr></thead>
           <tbody>
             {list.map(row => <tr key={row.key} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
               onClick={onSelect ? () => onSelect(row) : undefined}
-              onKeyDown={onSelect ? event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(row); } } : undefined}>
+              onKeyDown={onSelect ? event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row); } } : undefined}>
               <td>{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{utc(row.time).replace(' UTC', '')}</time> : 'Time unavailable'}</td>
               <td className="mono" title={row.from}>{short(row.from)}</td>
               <td className="mono" title={row.to}>{short(row.to)}</td>
               <td>{tokenName(row.token)}</td>
               <td className="mono">{formatUnits(row.units, row.decimals)}</td>
+              <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>
             </tr>)}
           </tbody>
         </table>
