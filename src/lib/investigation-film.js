@@ -1,9 +1,50 @@
-import { randomStream, skySprite, worldSprite } from '@/lib/film-worlds';
-const W=720,H=1280,TAU=Math.PI*2;
-export function filmScene(canvas,view){canvas.width=W;canvas.height=H;const g=canvas.getContext('2d',{alpha:false});const seed=[...view.root].reduce((n,c)=>Math.imul(n,31)+c.charCodeAt(0)|0,0),rand=randomStream(seed);const ids=[view.root],lookup=new Map([[view.root,0]]),edges=new Map();
- for(const row of view.rows)for(const {a,b} of row.transfers){if(!a||!b||a===b)continue;for(const v of [a,b])if(!lookup.has(v)&&ids.length<25){lookup.set(v,ids.length);ids.push(v);}if(lookup.has(a)&&lookup.has(b)&&edges.size<110)edges.set(`${a}:${b}`,[lookup.get(a),lookup.get(b)]);}
- const sky=skySprite(rand),worlds=ids.map((id,i)=>{const angle=i*2.39996+rand()*.44, radius=i?1.2+Math.sqrt(i/ids.length)*2.8:0,x=Math.cos(angle)*radius,y=Math.sin(angle)*radius*1.65,z=i?(rand()-.5)*2.8:0,l=Math.hypot(x,y,2)||1;return {x,y,z,r:i?(i<5?.24:.10)+rand()*.14:.52,img:worldSprite(i,rand()*200,[-x/l,-y/l,2/l]),ring:i===1||i===5};});
- return t=>{const turn=-.42+t*.74,zoom=1.14-.19*t;g.drawImage(sky,-30+t*15,-45,780,1370);const ps=worlds.map((p,i)=>{const z=p.z*Math.cos(turn)-p.x*Math.sin(turn),s=zoom*73*11/(11-z);return {...p,i,z,s,x:W/2+(p.x*Math.cos(turn)+p.z*Math.sin(turn))*s,y:H*.49+p.y*s+z*9,r:p.r*s};});
- for(const [a,b] of edges.values()){const A=ps[a],B=ps[b],cx=(A.x+B.x)/2-(B.y-A.y)*.09,cy=(A.y+B.y)/2+(B.x-A.x)*.09;g.beginPath();g.moveTo(A.x,A.y);g.quadraticCurveTo(cx,cy,B.x,B.y);g.strokeStyle='rgba(171,199,222,.42)';g.lineWidth=.9;g.stroke();const f=(t*1.8+a*.23+b*.13)%1,u=1-f;g.fillStyle='#f5d3a4';g.beginPath();g.arc(u*u*A.x+2*u*f*cx+f*f*B.x,u*u*A.y+2*u*f*cy+f*f*B.y,1.9,0,TAU);g.fill();}
- for(const p of [...ps].sort((a,b)=>a.z-b.z)){const {x,y,r}=p;if(!p.i){const glow=g.createRadialGradient(x,y,r*.5,x,y,r*4.8);for(const [s,c] of [[0,'#ffdc87'],[.15,'#ffb253dd'],[.38,'#fb832548'],[1,'#fb832500']])glow.addColorStop(s,c);g.fillStyle=glow;g.fillRect(x-r*5,y-r*5,r*10,r*10);}const rings=(lo,hi)=>{for(let j=0;j<15;j++){g.beginPath();g.ellipse(x,y,r*(1.24+j*.053),r*(.24+j*.0104),.31,lo,hi);g.strokeStyle=`rgba(212,185,144,${.21+.29*Math.sin(j*2)**2})`;g.lineWidth=Math.max(.6,r*.035);g.stroke();}};if(p.ring)rings(Math.PI,TAU);g.drawImage(p.img,x-r,y-r,r*2,r*2);if(p.ring)rings(0,Math.PI);}
- g.fillStyle='#a2f3a0';g.font='500 21px monospace';g.fillText('SOLTRACE  /  SOLANA',42,82);g.fillStyle='#f6f4ee';g.font='600 44px sans-serif';g.fillText('Transfer universe',40,145);const shade=g.createLinearGradient(0,1000,0,H);shade.addColorStop(0,'transparent');shade.addColorStop(1,'#03050e');g.fillStyle=shade;g.fillRect(0,1000,W,280);g.fillStyle='#f6f4ee';g.font='26px monospace';g.fillText(`${view.root.slice(0,8)}…${view.root.slice(-8)}`,42,1118);g.font='22px sans-serif';g.fillText(`${view.rows.length} transactions · ${view.remaining?'Partial trace':'Selected depth complete'}`,42,1162);g.fillStyle='#b7c4d1';g.font='19px sans-serif';g.fillText(edges.size?`${edges.size} observed paths shown · Illustrative layout`:'No transfer paths in the loaded transactions',42,1202);};}
+const W = 720, H = 1280, TAU = Math.PI * 2;
+const ink = '#1c2430', muted = '#5c6778', sheet = '#e7ebf0', line = '#d5d8de';
+const start = '#2f9e62', hub = '#6d5bd0', leaf = '#ffffff', active = '#2f6f4e';
+
+function network(view) {
+  const ids = new Map([[view.root, 0]]), edges = new Map();
+  for (const row of view.rows) for (const { a, b } of row.transfers) {
+    if (!a || !b || a === b) continue;
+    for (const id of [a, b]) if (!ids.has(id) && ids.size < 25) ids.set(id, ids.size);
+    if (ids.has(a) && ids.has(b) && edges.size < 110) edges.set(`${a}:${b}`, [ids.get(a), ids.get(b)]);
+  }
+  const neighbors = Array.from(ids.values(), () => new Set());
+  for (const [a, b] of edges.values()) { neighbors[a].add(b); neighbors[b].add(a); }
+  return { edges, colors: neighbors.map((links, i) => i === 0 ? start : links.size > 1 ? hub : leaf) };
+}
+
+export function filmScene(canvas, view) {
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d', { alpha: false });
+  const { edges, colors } = network(view);
+  const circle = (x, y, r, fill, stroke) => {
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = fill; g.fill();
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); }
+  };
+  const box = (x, y, w, h, fill) => { g.fillStyle = fill; g.fillRect(x, y, w, h); g.strokeStyle = line; g.lineWidth = 1; g.strokeRect(x, y, w, h); };
+  const text = (label, x, y, font, color = ink) => { g.font = font; g.fillStyle = color; g.fillText(label, x, y); };
+  return t => {
+    g.fillStyle = sheet; g.fillRect(0, 0, W, H);
+    box(32, 40, 656, 156, '#f7f8f9');
+    text('SOLTRACE  /  SOLANA', 56, 88, '500 22px monospace', muted);
+    text('Transfer network', 54, 155, '600 48px sans-serif');
+    const points = colors.map((_, i) => {
+      const distance = Math.sqrt(i / Math.max(1, colors.length - 1)), angle = i * 2.39996 + (t - .5) * .42;
+      return [W / 2 + Math.cos(angle) * distance * 290, 607 + Math.sin(angle) * distance * 338];
+    });
+    for (const [a, b] of edges.values()) {
+      const [x, y] = points[a], [u, v] = points[b], progress = (t * 2 + a * .23 + b * .13) % 1;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(u, v); g.strokeStyle = '#8b97a6'; g.lineWidth = 1.5; g.stroke();
+      circle(x + (u - x) * progress, y + (v - y) * progress, 3, active);
+    }
+    points.forEach(([x, y], i) => circle(x, y, i ? 8 : 14, colors[i], colors[i] === leaf ? '#c5ced8' : null));
+    box(32, 1030, 656, 205, leaf);
+    text(`${view.root.slice(0, 8)}…${view.root.slice(-8)}`, 56, 1083, '26px monospace');
+    text(`${view.rows.length} transactions · ${view.remaining ? 'Partial trace' : 'Selected depth complete'}`, 56, 1125, '22px sans-serif');
+    text(edges.size ? `${edges.size} observed paths shown · Illustrative layout` : 'No transfer paths in the loaded transactions', 56, 1164, '20px sans-serif', muted);
+    [[start, 'Starting wallet', 56], [hub, 'Hub', 260], [leaf, 'Leaf', 375]].forEach(([color, label, x]) => {
+      circle(x + 7, 1200, 6, color, color === leaf ? '#c5ced8' : null); text(label, x + 21, 1207, '18px sans-serif', muted);
+    });
+  };
+}
