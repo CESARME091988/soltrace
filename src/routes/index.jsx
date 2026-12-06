@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { createFileRoute, useNavigate, useRouterState } from '@tanstack/react-router';
 import CaseFileIndex from '@/components/report/CaseFileIndex';
 import TraceSceneLink from '@/components/report/TraceSceneLink';
+import TraceChart from '@/components/report/TraceChart';
 
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
 import '@/components/report/report.css';
@@ -31,6 +32,10 @@ function Report() {
   return <div className="report">
     <main className="scenes">
       {hash!=='roadmap'&&<CaseFileIndex />}
+      {hash!=='roadmap'&&<section className="scene final-scene" id="trace-chart" aria-labelledby="trace-chart-title"><div className="rwrap trace-chart-content">
+        <small>LIVE MARKET</small><h2 id="trace-chart-title">Live $TRACE Chart</h2>
+        <TraceChart />
+      </div></section>}
       {hash!=='roadmap'&&<section className="scene final-scene" id="investigate" aria-labelledby="investigate-title"><div className="rwrap final-scene-content closing-content">
         <small>INVESTIGATE</small><h2 id="investigate-title">Inspect a Solana wallet</h2>
         <TraceSceneLink />
