@@ -527,6 +527,18 @@
 .st-app .st-doc .cad-reading { background: var(--st-surface); color: var(--st-text); }
 .st-app .st-doc .cad-reading p { color: var(--st-text-2); }
 .st-app .st-doc .cad-reading section { border-color: var(--st-border); }
+
+/* knowledge lessons fill the viewport instead of a fixed band */
+@media (min-width: 851px) {
+  .st-app .st-doc .cad-lesson {
+    height: calc(100dvh - 101px);
+    min-height: 460px;
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 32%, 460px);
+  }
+  .st-app .st-doc .cad-lesson > .cad-graphic { height: 100%; min-height: 0; }
+  .st-app .st-doc .neuron-knowledge-host { height: 100%; }
+  .st-app .st-doc .cad-lesson > .cad-reading { height: 100%; overflow: auto; }
+}
 .st-app .st-doc .tracer-launch-section { min-width: 0; }
 
 /* report pages (trace, payments, roadmap) inside the new shell */
