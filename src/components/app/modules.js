@@ -1,7 +1,6 @@
 import {
   Radar, FolderSearch, Fingerprint, Network, Globe2, BookOpen,
   MessagesSquare, Coins, UserRound, Milestone, ShieldCheck, Settings2, ShieldEllipsis,
-  CandlestickChart,
 } from 'lucide-react';
 
 export const accents = {
@@ -118,18 +117,6 @@ export const modules = [
     accent: 'magenta',
     match: ['/community'],
     nav: [],
-  },
-  {
-    id: 'trading',
-    name: 'SolTrace Trading View',
-    description: 'Live market charts and exchange data',
-    to: '/trading-view',
-    icon: CandlestickChart,
-    accent: 'gold',
-    match: ['/trading-view'],
-    nav: [
-      { label: 'DEXTools', to: '/trading-view' },
-    ],
   },
   {
     id: 'token',
