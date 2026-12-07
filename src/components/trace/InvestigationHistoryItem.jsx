@@ -13,6 +13,6 @@ export default function InvestigationHistoryItem({ item, label }) {
         {free ? ' · Results not saved' : !isFreeInvestigation(item) && ` · Available until ${utc(Date.parse(item.access_until) / 1000)}`}
       </p>
     </div>
-    {!free && <Link className="action" to="/trace/$investigationId" params={{ investigationId: item.id }}>Open investigation</Link>}
+    {!free && <Link className="inline-flex items-center rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground hover:brightness-110" to="/trace/$investigationId" params={{ investigationId: item.id }}>Open investigation</Link>}
   </li>;
 }
