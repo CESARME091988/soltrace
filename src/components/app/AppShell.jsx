@@ -1,0 +1,36 @@
+import { useEffect, useState } from 'react';
+import { useRouterState } from '@tanstack/react-router';
+import GlobalTopBar from '@/components/app/GlobalTopBar';
+import ModuleNavigation from '@/components/app/ModuleNavigation';
+import CommandPalette from '@/components/app/CommandPalette';
+import DocumentToolbar from '@/components/app/DocumentToolbar';
+import { moduleForPath } from '@/components/app/modules';
+import '@/components/workspace/workspace.css';
+import '@/components/workspace/cad.css';
+import '@/components/workspace/documents.css';
+import '@/components/workspace/evidence.css';
+import '@/components/workspace/graphics.css';
+import '@/components/workspace/document.css';
+import '@/components/app/app.css';
+
+export default function AppShell({ children }) {
+  const pathname = useRouterState({ select: state => state.location.pathname });
+  const hash = useRouterState({ select: state => state.location.hash });
+  const [commandOpen, setCommandOpen] = useState(false);
+  const module = moduleForPath(pathname);
+  const documentView = /^\/(case-file|wlfi|shared)\//.test(pathname) || /^\/trace\/[^/]+$/.test(pathname);
+
+  useEffect(() => {
+    if (!hash) window.scrollTo(0, 0);
+  }, [pathname, hash]);
+
+  return <div className="st-app">
+    <GlobalTopBar module={module} onOpenCommand={() => setCommandOpen(true)} />
+    {module && <ModuleNavigation module={module} />}
+    <main className="st-main">
+      <div className="st-doc ws">{children}</div>
+      {documentView && <DocumentToolbar />}
+    </main>
+    <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+  </div>;
+}

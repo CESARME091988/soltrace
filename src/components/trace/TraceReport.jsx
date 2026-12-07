@@ -59,7 +59,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         {!readOnly && <ShareReport key={view.root} view={view} tier={tier} investigationId={investigationId} busy={busy}/>}
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
+    <nav className="doc-sections" aria-label="Investigation sections">
+      {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
+      <a href="#evidence">Evidence</a>
+    </nav>
     {sections.map((section, index) => <DocBand key={section.id} id={section.id} index={String(index + 1).padStart(2, '0')} title={section.title} note={day && ['counterparties','transfers','history'].includes(section.id) ? `${day} UTC · ${section.note}` : section.note}>{section.body}</DocBand>)}
-    <DocEvidence sources={sources}/>
+    <DocEvidence id="evidence" sources={sources}/>
   </section>;
 }

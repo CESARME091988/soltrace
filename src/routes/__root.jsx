@@ -1,6 +1,6 @@
 import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from "@tanstack/react-router";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
-import WorkspaceShell from "@/components/workspace/WorkspaceShell";
+import AppShell from "@/components/app/AppShell";
 
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
@@ -28,7 +28,7 @@ export const Route = createRootRoute({
     ],
     // No icon link: the platform adds the app's logo when serving.
     links: [
-      { rel: "stylesheet", href: 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap' },
+      { rel: "stylesheet", href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap' },
       { rel: "stylesheet", href: appCss },
     ],
   }),
@@ -43,7 +43,7 @@ function RootComponent() {
   const bare = /^\/(login|register|forgot-password|reset-password|mfa)\/?$/.test(pathname);
   return (
     <AuthProvider>
-      {bare ? <Outlet /> : <WorkspaceShell><Outlet /></WorkspaceShell>}
+      {bare ? <Outlet /> : <AppShell><Outlet /></AppShell>}
 
       <Toaster />
     </AuthProvider>

@@ -5,10 +5,24 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --bg: #0b0b0f;
-    --surface: #111118;
-    --text-primary: #ffffff;
-    --secondary-text: #aaaaaa;
+    --bg: #080b14;
+    --surface: #131d2d;
+    --text-primary: #f1f5f9;
+    --secondary-text: #aab6c8;
+    --st-bg: #080b14;
+    --st-bg-2: #0b1120;
+    --st-nav: #101827;
+    --st-surface: #131d2d;
+    --st-elevated: #182235;
+    --st-border: #263449;
+    --st-text: #f1f5f9;
+    --st-text-2: #aab6c8;
+    --st-text-3: #94a3b8;
+    --st-emerald: #14e8b5;
+    --st-violet: #9945ff;
+    --st-cyan: #38bdf8;
+    --st-gold: #f5b942;
+    --st-danger: #f05268;
     --ethereum: #627eea;
     --bitcoin: #f7931a;
     --solana: #9945ff;
@@ -39,9 +53,9 @@
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
     --radius: 0.5rem;
-    --font-heading: ui-sans-serif, system-ui, sans-serif;
-    --font-body: ui-sans-serif, system-ui, sans-serif;
-    --font-display: ui-sans-serif, system-ui, sans-serif;
+    --font-heading: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
@@ -100,11 +114,11 @@
     @apply bg-background text-foreground font-body;
     background-color:var(--bg); color:var(--text-primary);
   }
-  :root,.dark{--background:240 15.38% 5.1%;--card:240 17.07% 8.04%;--foreground:0 0% 100%;--card-foreground:0 0% 100%;--popover:240 17.07% 8.04%;--popover-foreground:0 0% 100%;--primary:119 77% 79%;--primary-foreground:120 20% 7%;--secondary:240 11% 15%;--secondary-foreground:0 0% 100%;--muted:240 11% 15%;--muted-foreground:0 0% 66.67%;--accent:240 10% 17%;--accent-foreground:0 0% 100%;--border:240 8% 18%;--input:240 8% 18%;--ring:119 77% 79%}
-  body{background-image:linear-gradient(#ffffff03 1px,transparent 1px),linear-gradient(90deg,#ffffff03 1px,transparent 1px);background-size:40px 40px}
+  :root,.dark{--background:225 43% 5.5%;--card:217 41% 13%;--foreground:210 40% 96%;--card-foreground:210 40% 96%;--popover:219 38% 15%;--popover-foreground:210 40% 96%;--primary:166 84% 49%;--primary-foreground:166 60% 5%;--secondary:216 36% 16%;--secondary-foreground:210 40% 96%;--muted:216 36% 16%;--muted-foreground:215 20% 65%;--accent:219 38% 15%;--accent-foreground:210 40% 96%;--border:216 32% 22%;--input:216 32% 22%;--ring:166 84% 49%}
+  body{background-image:none}
   :is(button,a,select,input,[role="button"]){ transition:filter .15s ease,background-color .15s ease}
-  :is(button,a,select,input,[role="button"]):hover{filter:brightness(1.15);background-color:#ffffff08}
-  :is(button,a,select,input,[role="button"]):focus-visible{outline:2px solid #a2f0a0;outline-offset:3px;
+  :is(button,a,select,input,[role="button"]):hover{filter:brightness(1.06)}
+  :is(button,a,select,input,[role="button"]):focus-visible{outline:2px solid #14e8b5;outline-offset:3px;
   }
 }
 
