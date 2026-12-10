@@ -1,0 +1,102 @@
+{
+  "name": "PrivateLabel",
+  "type": "object",
+  "properties": {
+    "address": {
+      "type": "string"
+    },
+    "chain": {
+      "type": "string",
+      "enum": [
+        "solana",
+        "ethereum",
+        "bitcoin",
+        "tron",
+        "xrp",
+        "other"
+      ],
+      "default": "solana"
+    },
+    "entity": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "cex_hot",
+        "cex_deposit",
+        "bridge",
+        "dex_pool",
+        "protocol",
+        "scam",
+        "user_defined"
+      ],
+      "enumColors": [
+        "blue",
+        "yellow",
+        "purple",
+        "green",
+        "gray",
+        "red",
+        "pink"
+      ],
+      "default": "user_defined"
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "investigation_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "address",
+    "chain",
+    "entity",
+    "category",
+    "source"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

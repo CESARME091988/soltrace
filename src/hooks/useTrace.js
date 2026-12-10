@@ -1,17 +1,88 @@
-import {useRef,useState,useEffect} from 'react';
-import {historyPage} from '@/lib/trace-history';
-import {applyTracePage,newTraceJob,traceSnapshot as snapshot} from '@/lib/investigation-progress';
-export default function useTrace(onAccessDenied,onPreviewChange,initialJob){const active=useRef(initialJob ?? null),seq=useRef(0);const [view,show]=useState(()=>initialJob ? snapshot(initialJob) : null),[busy,loading]=useState(false),[wait,delay]=useState(false);const timer=useRef(null);
- useEffect(()=>()=>{seq.current++;clearTimeout(timer.current)},[]);
- function emit(j,msg=''){show(snapshot(j,msg))}
- async function run(j){const id=++seq.current;loading(true);delay(false);let count=0;try{while(j.q.length&&id===seq.current){const v=j.q[0],page=await historyPage({data:{address:v.a,before:v.before,depth:j.depth,investigationId:j.investigationId,pageIndex:j.investigationId ? j.pages : undefined}});if(id!==seq.current)return;
- if(page.preview){j.preview=page.preview;onPreviewChange?.(page.preview)}
- if(page.accessDenied)onAccessDenied?.();
- if(page.error){if(page.wait){delay(true);timer.current=setTimeout(()=>delay(false),page.wait*1000)}emit(j,page.error);return}
- if(!applyTracePage(j,page)){emit(j,'Helius repeated its cursor. Paused to avoid duplicate requests.');return}
- emit(j);if(++count===25&&j.q.length){emit(j,'Paused after 25 page requests to protect your Helius credits.');return}if(j.q.length)await new Promise(r=>setTimeout(r,200));}
- }catch{if(id===seq.current)emit(j,'History could not be loaded. Resume from the last successful page.')}finally{if(id===seq.current)loading(false)}}
- function start(root,depth){clearTimeout(timer.current);const j=newTraceJob(root,depth);active.current=j;emit(j);run(j)}
- function pause(){seq.current++;loading(false);emit(active.current,'Trace paused. Resume without reloading earlier pages.')}
- return {view,busy,wait,start,pause,resume:()=>run(active.current)};
+import { useRef, useState, useEffect } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import { historyPage } from '@/lib/trace-history';
+import { recordTraceProgress } from '@/lib/investigations';
+import { applyTracePage, newTraceJob, traceSnapshot as snapshot } from '@/lib/investigation-progress';
+
+// Runs the trace page by page as a background job: progress is written to the
+// investigation, so a closed tab resumes from the last saved page.
+export default function useTrace(onAccessDenied, onPreviewChange, initialJob) {
+  const active = useRef(initialJob ?? null);
+  const seq = useRef(0);
+  const [view, show] = useState(() => initialJob ? snapshot(initialJob) : null);
+  const [busy, loading] = useState(false);
+  const [wait, delay] = useState(false);
+  const timer = useRef(null);
+  const saveProgress = useServerFn(recordTraceProgress);
+
+  useEffect(() => () => { seq.current++; clearTimeout(timer.current); }, []);
+
+  function emit(j, msg = '') { show(snapshot(j, msg)); }
+
+  function persist(j, status) {
+    if (!j?.investigationId) return;
+    void saveProgress({ data: { id: j.investigationId, pages: j.pages, status } }).catch(() => null);
+  }
+
+  async function run(j) {
+    if (!j) return;
+    const id = ++seq.current;
+    loading(true);
+    delay(false);
+    if (j.stopped) { loading(false); emit(j, 'This trace was stopped. Start a new trace to keep going.'); return; }
+    if (j.q.length) persist(j, 'running');
+    try {
+      while (j.q.length && id === seq.current) {
+        const wallet = j.q[0];
+        const page = await historyPage({ data: { address: wallet.a, before: wallet.before, depth: j.depth, investigationId: j.investigationId, pageIndex: j.investigationId ? j.pages : undefined } });
+        if (id !== seq.current) return;
+        if (page.preview) { j.preview = page.preview; onPreviewChange?.(page.preview); }
+        if (page.accessDenied) onAccessDenied?.();
+        if (page.error) {
+          if (page.wait) { delay(true); timer.current = setTimeout(() => delay(false), page.wait * 1000); }
+          emit(j, page.error);
+          persist(j, 'paused');
+          return;
+        }
+        if (!applyTracePage(j, page)) { emit(j, 'Helius repeated its cursor. Paused to avoid duplicate requests.'); persist(j, 'paused'); return; }
+        emit(j);
+        if (!j.q.length) { emit(j, 'Trace complete. Every queued wallet has been read.'); persist(j, 'complete'); return; }
+        const budget = j.budget > 0 ? j.budget : Infinity;
+        if (j.pages >= budget) { emit(j, `Page budget reached (${budget} pages). Raise the budget to keep tracing.`); persist(j, 'paused'); return; }
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+    } catch {
+      if (id === seq.current) { emit(j, 'History could not be loaded. Resume from the last successful page.'); persist(j, 'paused'); }
+    } finally {
+      if (id === seq.current) loading(false);
+    }
+  }
+
+  function start(root, depth, budget) {
+    clearTimeout(timer.current);
+    const job = newTraceJob(root, depth, undefined, budget);
+    active.current = job;
+    emit(job);
+    run(job);
+  }
+
+  function pause() {
+    seq.current++;
+    loading(false);
+    if (!active.current) return;
+    emit(active.current, 'Trace paused. Resume without reloading earlier pages.');
+    persist(active.current, 'paused');
+  }
+
+  function stop() {
+    seq.current++;
+    loading(false);
+    if (!active.current) return;
+    active.current.stopped = true;
+    active.current.q = [];
+    emit(active.current, 'Trace stopped. The pages collected so far are saved to your account.');
+    persist(active.current, 'stopped');
+  }
+
+  return { view, busy, wait, start, pause, stop, resume: () => run(active.current) };
 }

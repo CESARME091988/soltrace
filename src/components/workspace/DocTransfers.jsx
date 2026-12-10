@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { columns, tableRows } from '@/lib/transfer-table';
 import { formatUnits } from '@/components/Amount';
 import { short, tokenName, utc } from '@/lib/trace-model';
+import LabelBadge from '@/components/trace/LabelBadge';
 
 const directions = [['in', 'In'], ['out', 'Out']];
 
-export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true } }) {
+export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor }) {
   const [shown, setShown] = useState(defaults);
   const [limit, setLimit] = useState(40);
   const [query,setQuery] = useState('');
@@ -32,9 +33,9 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
             {list.map(row => <tr key={row.key} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
               onClick={onSelect ? () => onSelect(row) : undefined}
               onKeyDown={onSelect ? event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row); } } : undefined}>
-              <td>{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{utc(row.time).replace(' UTC', '')}</time> : 'Time unavailable'}</td>
-              <td className="mono" title={row.from}>{short(row.from)}</td>
-              <td className="mono" title={row.to}>{short(row.to)}</td>
+              <td>{row.warning && <span className="row-warn" title={row.warning} aria-label={row.warning}>⚠</span>}{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{utc(row.time).replace(' UTC', '')}</time> : 'Time unavailable'}</td>
+              <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) && <LabelBadge label={labelFor(row.from)}/>}</td>
+              <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) && <LabelBadge label={labelFor(row.to)}/>}</td>
               <td>{tokenName(row.token)}</td>
               <td className="mono">{formatUnits(row.units, row.decimals)}</td>
               <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>

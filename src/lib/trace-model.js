@@ -5,6 +5,13 @@ export const tokenName=t=>t==='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'?'US
 export function numeric(s){const [v,e='0']=String(s).toLowerCase().split('e'),[a,b='']=v.split('.');let digits=(a+b).replace(/^0+(?=\d)/,'');const d=b.length-Number(e);return {units:d<0?digits+'0'.repeat(-d):digits,decimals:Math.max(0,d)}}
 export function totals(list){const m=new Map();for(const t of list){const p=m.get(t.token)||{units:0n,decimals:0};const d=Math.max(p.decimals,t.decimals);m.set(t.token,{units:p.units*10n**BigInt(d-p.decimals)+BigInt(t.units)*10n**BigInt(d-t.decimals),decimals:d})}return [...m].map(([token,q])=>({token,units:String(q.units),decimals:q.decimals}))}
 export const utc=t=>t?new Date(t*1000).toISOString().replace('T',' ').slice(0,19)+' UTC':'Time unavailable';
-export const traceDepths = [1, 3, 5, 'unlimited'];
+export const traceDepths = [1, 2, 3];
+export const pageBudgets = [
+  { value: 25, label: '25 pages' },
+  { value: 100, label: '100 pages' },
+  { value: 500, label: '500 pages' },
+  { value: 0, label: 'Run to completion' },
+];
+export const budgetLabel = value => value ? `${value} pages` : 'Run to completion';
 export const canTraceDepth = (depth, maxDepth) => depth === 'unlimited' ? maxDepth === Infinity : depth <= maxDepth;
 export const traceDepthLabel = depth => depth === 'unlimited' ? 'Unlimited hops' : `${depth} ${depth === 1 ? 'hop' : 'hops'}`;

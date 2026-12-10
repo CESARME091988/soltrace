@@ -1,0 +1,90 @@
+{
+  "name": "CaseEvent",
+  "type": "object",
+  "properties": {
+    "investigation_id": {
+      "type": "string"
+    },
+    "chain": {
+      "type": "string",
+      "enum": [
+        "solana",
+        "ethereum",
+        "base",
+        "arbitrum",
+        "polygon",
+        "bnb",
+        "bitcoin",
+        "tron",
+        "other"
+      ],
+      "default": "ethereum"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "amount_usd": {
+      "type": "number"
+    },
+    "token": {
+      "type": "string",
+      "maxLength": 24
+    },
+    "address": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 600
+    }
+  },
+  "required": [
+    "investigation_id",
+    "chain",
+    "at",
+    "note"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

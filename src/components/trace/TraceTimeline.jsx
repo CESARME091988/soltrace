@@ -1,0 +1,122 @@
+import { useMemo, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import Address from '@/components/Address';
+import LabelBadge from '@/components/trace/LabelBadge';
+import { categoryOptions } from '@/lib/entity-labels';
+import { formatUsd, amountText } from '@/lib/trace-insights';
+import { short, tokenName } from '@/lib/trace-model';
+
+const localDate = seconds => new Date(seconds * 1000).toLocaleDateString('en-CA');
+const localTime = seconds => new Date(seconds * 1000).toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+const emptyEvent = { chain: 'ethereum', at: '', amount_usd: '', token: '', address: '', note: '' };
+
+export default function TraceTimeline({ entries, gaps, largest, events, onAddEvent, onDeleteEvent, labelFor, busy }) {
+  const [minUsd, setMinUsd] = useState('');
+  const [token, setToken] = useState('all');
+  const [category, setCategory] = useState('all');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [draft, setDraft] = useState(emptyEvent);
+  const [formOpen, setFormOpen] = useState(false);
+
+  const tokens = useMemo(() => [...new Set(entries.map(entry => entry.token))], [entries]);
+  const largestKeys = useMemo(() => new Set(largest.map(entry => entry.key)), [largest]);
+
+  const filtered = useMemo(() => entries.filter(entry => {
+    if (minUsd && (entry.usd == null || entry.usd < Number(minUsd))) return false;
+    if (token !== 'all' && entry.token !== token) return false;
+    if (category !== 'all' && labelFor(entry.counterparty)?.category !== category) return false;
+    const day = localDate(entry.time);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  }), [entries, minUsd, token, category, from, to, labelFor]);
+
+  const manual = useMemo(() => events.filter(event => {
+    const day = new Date(event.at).toLocaleDateString('en-CA');
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    if (token !== 'all' && (event.token ?? '') !== token) return false;
+    if (category !== 'all') return false;
+    return true;
+  }), [events, from, to, token, category]);
+
+  const rows = useMemo(() => [
+    ...filtered.map(entry => ({ kind: 'chain', time: entry.time, entry })),
+    ...manual.map(event => ({ kind: 'manual', time: Math.floor(new Date(event.at).getTime() / 1000), event })),
+  ].sort((a, b) => b.time - a.time), [filtered, manual]);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!draft.at || !draft.note.trim()) { toast.error('Add a time and a note.'); return; }
+    try {
+      await onAddEvent({
+        chain: draft.chain,
+        at: new Date(draft.at).toISOString(),
+        amount_usd: draft.amount_usd ? Number(draft.amount_usd) : undefined,
+        token: draft.token.trim() || undefined,
+        address: draft.address.trim() || undefined,
+        note: draft.note.trim(),
+      });
+      setDraft(emptyEvent);
+      setFormOpen(false);
+      toast.success('Event added to the timeline.');
+    } catch {
+      toast.error('The event could not be saved.');
+    }
+  }
+
+  return <>
+    <div className="tl-filters">
+      <label>Min USD <input type="number" min="0" step="1" value={minUsd} onChange={event => setMinUsd(event.target.value)} placeholder="0"/></label>
+      <label>Token <select value={token} onChange={event => setToken(event.target.value)}><option value="all">All tokens</option>{tokens.map(item => <option key={item} value={item}>{tokenName(item)}</option>)}</select></label>
+      <label>Counterparty label <select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Any label</option>{categoryOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+      <label>From <input type="date" value={from} onChange={event => setFrom(event.target.value)}/></label>
+      <label>To <input type="date" value={to} onChange={event => setTo(event.target.value)}/></label>
+      <button type="button" className="st-btn-quiet" onClick={() => { setMinUsd(''); setToken('all'); setCategory('all'); setFrom(''); setTo(''); }}>Clear filters</button>
+    </div>
+
+    {gaps.length > 0 && <ul className="tl-gaps">{gaps.map(gap => <li key={gap.key}>{gap.text}</li>)}</ul>}
+
+    <ol className="tl-list">
+      {rows.map(row => row.kind === 'chain' ? <li key={row.entry.key} className={largestKeys.has(row.entry.key) ? 'tl-row tl-largest' : 'tl-row'}>
+        <div className="tl-when"><time dateTime={new Date(row.entry.time * 1000).toISOString()}>{localTime(row.entry.time)}</time><span>{localDate(row.entry.time)}</span></div>
+        <div className="tl-what">
+          <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
+          <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
+          <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
+          <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
+        </div>
+      </li> : <li key={row.event.id} className="tl-row tl-manual">
+        <div className="tl-when"><time dateTime={row.event.at}>{localTime(row.time)}</time><span>{localDate(row.time)}</span></div>
+        <div className="tl-what">
+          <span className="tl-chain">{row.event.chain}</span>
+          {row.event.amount_usd != null && <span className="tl-amount mono">{formatUsd(row.event.amount_usd)}</span>}
+          {row.event.token && <span className="mono">{row.event.token}</span>}
+          <span className="tl-note">{row.event.note}</span>
+          {row.event.address && <span className="mono tl-peer">{row.event.address}</span>}
+          <button type="button" className="tl-delete" aria-label="Delete event" onClick={() => onDeleteEvent(row.event.id)}><Trash2 size={13} aria-hidden="true"/></button>
+        </div>
+      </li>)}
+    </ol>
+    {!rows.length && <p className="doc-line">No flows match these filters.</p>}
+
+    <div className="tl-add">
+      {!formOpen ? <button type="button" className="st-btn-quiet" onClick={() => setFormOpen(true)}><Plus size={14} aria-hidden="true"/> Add event from another chain</button>
+        : <form className="tl-form" onSubmit={submit}>
+          <label>Chain <select value={draft.chain} onChange={event => setDraft({ ...draft, chain: event.target.value })}>{['ethereum', 'base', 'arbitrum', 'polygon', 'bnb', 'bitcoin', 'tron', 'solana', 'other'].map(chain => <option key={chain} value={chain}>{chain}</option>)}</select></label>
+          <label>Time <input type="datetime-local" value={draft.at} onChange={event => setDraft({ ...draft, at: event.target.value })} required/></label>
+          <label>USD <input type="number" min="0" step="0.01" value={draft.amount_usd} onChange={event => setDraft({ ...draft, amount_usd: event.target.value })}/></label>
+          <label>Token <input value={draft.token} maxLength={16} onChange={event => setDraft({ ...draft, token: event.target.value })} placeholder="ETH"/></label>
+          <label>Address <input value={draft.address} maxLength={120} onChange={event => setDraft({ ...draft, address: event.target.value })} placeholder="Optional"/></label>
+          <label className="tl-form-note">Note <input value={draft.note} maxLength={300} onChange={event => setDraft({ ...draft, note: event.target.value })} placeholder="Swapped to ETH on Base" required/></label>
+          <div className="tl-form-actions">
+            <button type="submit" className="action" disabled={busy}>Add event</button>
+            <button type="button" className="st-btn-quiet" onClick={() => setFormOpen(false)}>Cancel</button>
+          </div>
+        </form>}
+    </div>
+  </>;
+}

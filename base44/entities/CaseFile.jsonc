@@ -1,0 +1,123 @@
+{
+  "name": "CaseFile",
+  "type": "object",
+  "properties": {
+    "investigation_id": {
+      "type": "string"
+    },
+    "wallet": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "pins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "funder",
+              "subject",
+              "intermediary",
+              "bridge",
+              "exit",
+              "deposit",
+              "unknown"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 600
+          }
+        },
+        "required": [
+          "address",
+          "role"
+        ]
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "node",
+              "transaction"
+            ]
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 1200
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "target",
+          "target_type",
+          "body"
+        ]
+      }
+    }
+  },
+  "required": [
+    "investigation_id",
+    "wallet"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

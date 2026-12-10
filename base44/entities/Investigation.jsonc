@@ -20,6 +20,7 @@
       "type": "string",
       "enum": [
         "1",
+        "2",
         "3",
         "5",
         "unlimited"
@@ -28,6 +29,34 @@
     "access_until": {
       "type": "string",
       "format": "date-time"
+    },
+    "page_budget": {
+      "type": "integer",
+      "default": 100
+    },
+    "pages_done": {
+      "type": "integer",
+      "default": 0
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "running",
+        "paused",
+        "stopped",
+        "complete"
+      ],
+      "enumColors": [
+        "yellow",
+        "gray",
+        "red",
+        "green"
+      ],
+      "default": "running"
+    },
+    "notify_email": {
+      "type": "boolean",
+      "default": false
     }
   },
   "required": [

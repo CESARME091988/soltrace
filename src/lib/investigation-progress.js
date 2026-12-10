@@ -1,10 +1,10 @@
 import { validWallet } from '@/lib/trace-model';
 
-export function newTraceJob(root, depth, investigationId) {
-  return { root, depth, investigationId, q: [{ a: root, hop: 0 }], seen: new Set([root]), hops: new Map([[root, 0]]), accounts: new Map(), tx: new Map(), pages: 0 };
+export function newTraceJob(root, depth, investigationId, budget = 0) {
+  return { root, depth, investigationId, budget, stopped: false, q: [{ a: root, hop: 0 }], seen: new Set([root]), hops: new Map([[root, 0]]), accounts: new Map(), tx: new Map(), pages: 0 };
 }
 
-export const traceSnapshot = (job, msg = '') => ({ root: job.root, rows: [...job.tx.values()], accounts: new Map(job.accounts), hops: new Map(job.hops), pages: job.pages, remaining: job.q.length, depth: job.depth, msg, preview: job.preview });
+export const traceSnapshot = (job, msg = '') => ({ root: job.root, rows: [...job.tx.values()], accounts: new Map(job.accounts), hops: new Map(job.hops), pages: job.pages, budget: job.budget ?? 0, stopped: !!job.stopped, remaining: job.q.length, depth: job.depth, msg, preview: job.preview });
 
 export function applyTracePage(job, page) {
   const wallet = job.q[0];
@@ -30,7 +30,7 @@ export function applyTracePage(job, page) {
 
 export function replayInvestigation(investigation, pages) {
   const depth = investigation.depth === 'unlimited' ? 'unlimited' : Number(investigation.depth);
-  const job = newTraceJob(investigation.wallet, depth, investigation.id);
+  const job = newTraceJob(investigation.wallet, depth, investigation.id, investigation.page_budget ?? 0);
   for (const page of pages) {
     const current = job.q[0];
     if (!current || page.index !== job.pages || current.a !== page.address || (current.before ?? '') !== page.before) break;

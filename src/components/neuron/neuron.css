@@ -8,4 +8,12 @@
 .trace-canvas:has(.neuron-view){position:relative}.instrument-inspector{position:absolute;z-index:3;right:0;inset-block:0;width:min(360px,100%);overflow:auto;background:var(--ws-panel,#fff);color:var(--ws-ink,#1c2430);padding:12px}.instrument-inspector>.trace-panel{width:100%;position:static;max-height:none}.instrument-inspector>button{float:right}
 .cad figure.neuron-view>[hidden]{display:none!important}.cad .cad-wallet-preview .neuron-controls{flex:none}.cad .start-panel-map:has(.neuron-view)>div:last-child{padding:0}.neuron-sheet .neuron-label{stroke-width:3px}
 @media(pointer:coarse){.neuron-sheet{touch-action:pan-y}[data-pan-graph=true]>.neuron-sheet,[data-pan=true] .neuron-sheet{touch-action:none}}
+/* Entity label tones: coloured graph labels by label category. */
+.neuron-sheet .neuron-label[data-tone="gold"]{fill:#f5b942}
+.neuron-sheet .neuron-label[data-tone="amber"]{fill:#f7c67e}
+.neuron-sheet .neuron-label[data-tone="violet"]{fill:#c7a8ff}
+.neuron-sheet .neuron-label[data-tone="cyan"]{fill:#7ee7ff}
+.neuron-sheet .neuron-label[data-tone="slate"]{fill:#c3d1e2}
+.neuron-sheet .neuron-label[data-tone="red"]{fill:#ff8a95}
+.neuron-sheet .neuron-label[data-tone="emerald"]{fill:#7dffa8}
 @media(max-width:850px){.neuron-knowledge-host{height:55dvh;min-height:300px}.cad .cad-wallet-preview .neuron-summary{min-height:46vh}}

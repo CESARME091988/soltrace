@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useServerFn } from '@tanstack/react-start';
+import { toast } from 'sonner';
 import { traceFindings } from '@/lib/trace-findings';
 import ShareReport from '@/components/share/ShareReport';
 import TracePdfDownload from '@/components/trace/TracePdfDownload';
 import { useWalletBalances } from '@/hooks/useWalletBalances';
+import useLabelBook from '@/hooks/useLabelBook';
 import TraceFindings from '@/components/trace/TraceFindings';
 import WalletChronology from '@/components/trace/WalletChronology';
 import { dailyTransfers, utcDay } from '@/lib/trace-daily';
@@ -14,9 +18,20 @@ import TraceHoldings from '@/components/trace/TraceHoldings';
 import TraceHistory from '@/components/trace/TraceHistory';
 import TraceCounterparties from '@/components/trace/TraceCounterparties';
 import TraceTransfers from '@/components/trace/TraceTransfers';
+import TraceSignals from '@/components/trace/TraceSignals';
+import TraceBridges from '@/components/trace/TraceBridges';
+import TraceTimeline from '@/components/trace/TraceTimeline';
+import CasePanel from '@/components/trace/CasePanel';
+import TraceCaseExport from '@/components/trace/TraceCaseExport';
+import { bridgedOut, bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps } from '@/lib/trace-insights';
+import { buildCaseReport } from '@/lib/case-report';
+import { getCaseData, saveCaseFile, addCaseEvent, deleteCaseEvent } from '@/lib/case-data';
+import { addPrivateLabel, deletePrivateLabel } from '@/lib/labels';
+import { getSolPrice } from '@/lib/prices';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
+  'Entity labels combine a curated public table with labels you add privately. A label is an attribution from its listed source, not a finding of this trace.',
   'Current balances are read from Solana mainnet at the time shown in Holdings and are separate from historical transfers.',
   'An association in a transaction does not establish ownership of a wallet.',
 ];
@@ -27,33 +42,152 @@ export default function TraceReport(props) {
 
 function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, tier, investigationId, readOnly }) {
   const balances = useWalletBalances({ wallet: view.root });
-  const [day, setDay] = useState(null);
-  const full = useMemo(() => traceFindings(view), [view]);
+  const { labels, labelFor } = useLabelBook();
+  const queryClient = useQueryClient();
+  const solPrice = useQuery({ queryKey: ['sol-price'], queryFn: () => getSolPrice(), staleTime: 600000, retry: false });
+  const caseQuery = useQuery({ queryKey: ['case-data', investigationId], queryFn: () => getCaseData({ data: { investigationId } }), enabled: !!investigationId, staleTime: 30000, retry: false });
+  const saveCase = useServerFn(saveCaseFile);
+  const addEvent = useServerFn(addCaseEvent);
+  const removeEvent = useServerFn(deleteCaseEvent);
+  const addLabel = useServerFn(addPrivateLabel);
+  const removeLabel = useServerFn(deletePrivateLabel);
+  const [saving, setSaving] = useState(false);
+  const [destinations, setDestinations] = useState({});
+
+  const poisoned = useMemo(() => poisoning(view), [view]);
+  const clean = useMemo(() => withoutRows(view, poisoned.hidden), [view, poisoned]);
+  const full = useMemo(() => traceFindings(clean), [clean]);
   const days = useMemo(() => dailyTransfers(full.peers), [full]);
-  const scoped = useMemo(() => day ? { ...view, rows: view.rows.filter(row => utcDay(row.time) === day) } : view, [view, day]);
+  const [day, setDay] = useState(null);
+  const scoped = useMemo(() => day ? { ...clean, rows: clean.rows.filter(row => utcDay(row.time) === day) } : clean, [clean, day]);
   const findings = useMemo(() => day ? traceFindings(scoped) : full, [full, scoped, day]);
+  const bridged = useMemo(() => bridgedOut(clean), [clean]);
+  const bridgeSum = useMemo(() => bridgeTotals(bridged), [bridged]);
+  const deposits = useMemo(() => likelyDeposits(clean, labelFor), [clean, labelFor]);
+  const entries = useMemo(() => buildTimeline(clean, labelFor, solPrice.data ?? null), [clean, labelFor, solPrice.data]);
+  const largest = useMemo(() => largestFlows(entries), [entries]);
+  const gaps = useMemo(() => timelineGaps(entries, labelFor), [entries, labelFor]);
+  const caseFile = caseQuery.data?.file ?? null;
+  const events = caseQuery.data?.events ?? [];
   const [peer, setPeer] = useState(null);
   const [filament, setFilament] = useState(null);
   const partial = view.remaining > 0;
   const pickAddress = address => { setPeer(current => current === address ? null : address); setFilament(null); };
   const pickFilament = id => setFilament(current => current === id ? null : id);
   const clear = () => { setPeer(null); setFilament(null); };
+
+  const report = useMemo(() => buildCaseReport({
+    view: clean,
+    findings: full,
+    caseFile,
+    labels,
+    insights: { bridged, deposits, timeline: entries, largest, events },
+    destinations,
+    balances: balances.data,
+  }), [clean, full, caseFile, labels, bridged, deposits, entries, largest, events, destinations, balances.data]);
+
+  async function handleSave(patch) {
+    setSaving(true);
+    try {
+      await saveCase({ data: { id: caseFile?.id, investigationId, wallet: view.root, ...patch } });
+      await queryClient.invalidateQueries({ queryKey: ['case-data', investigationId] });
+      toast.success('Case file saved.');
+    } catch {
+      toast.error('The case file could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAddEvent(payload) {
+    await addEvent({ data: { investigationId, ...payload } });
+    await queryClient.invalidateQueries({ queryKey: ['case-data', investigationId] });
+  }
+
+  async function handleDeleteEvent(id) {
+    await removeEvent({ data: { id } });
+    await queryClient.invalidateQueries({ queryKey: ['case-data', investigationId] });
+  }
+
+  async function handleAddLabel(payload) {
+    await addLabel({ data: { ...payload, investigation_id: investigationId } });
+    await queryClient.invalidateQueries({ queryKey: ['label-book'] });
+    toast.success('Private label added.');
+  }
+
+  async function handleDeleteLabel(id) {
+    await removeLabel({ data: { id } });
+    await queryClient.invalidateQueries({ queryKey: ['label-book'] });
+  }
+
+  const rootLabel = labelFor(view.root);
   const sections = [
-    { id: 'summary', title: 'Investigation summary', note: day ? `Showing ${day} UTC. Holdings are current; sharing and export cover the full trace.` : 'What the retrieved transactions show about this wallet.', body: <div className="doc-body space-y-4"><TraceFindings findings={findings} partial={partial}/><WalletChronology peers={findings.peers} root={view.root}/></div> },
+    {
+      id: 'summary',
+      title: 'Investigation summary',
+      note: day ? `Showing ${day} UTC. Holdings are current; sharing and export cover the full trace.` : 'What the retrieved transactions show about this wallet.',
+      body: <div className="doc-body space-y-4"><TraceFindings findings={findings} partial={partial}/><WalletChronology peers={findings.peers} root={view.root}/></div>,
+    },
+    {
+      id: 'signals',
+      title: 'Signals',
+      note: 'Deposit-address and poisoning checks run on the retrieved pages only.',
+      body: <div className="doc-body"><TraceSignals deposits={deposits} poisoning={poisoned} labelFor={labelFor}/></div>,
+    },
     { id: 'holdings', title: 'Holdings', note: 'Current Solana balances for the searched wallet.', body: <div className="doc-body"><TraceHoldings query={balances}/></div> },
-    ...(days.length ? [{ id: 'history', title: 'History', note: 'Finalized direct transfers to or from the searched wallet, grouped by UTC day.', body: <div className="doc-body"><TraceHistory days={days} selected={day} onSelect={next => { setDay(next); clear(); }}/></div> }] : []),
-    ...(view.rows.length ? [{ id: 'counterparties', title: 'Counterparties', note: 'Searched wallet at the center, direct counterparties in the first ring. Green filaments are inflows, red are outflows.', body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament}/> }] : []),
-    { id: 'transfers', title: 'Transfers', note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.', body: <div className="doc-body">
-      <TraceTransfers key={day ?? 'all'} peers={findings.peers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear}/>
-      {partial && !busy && !readOnly && <div className="trace-meter">
-        <p>Review these results before deciding whether to fetch more pages.</p>
-        <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>
-      </div>}
-    </div> },
+    ...(days.length ? [{
+      id: 'history',
+      title: 'History',
+      note: 'Finalized direct transfers to or from the searched wallet, grouped by UTC day.',
+      body: <div className="doc-body"><TraceHistory days={days} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
+    }] : []),
+    ...(clean.rows.length ? [{
+      id: 'counterparties',
+      title: 'Counterparties',
+      note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
+      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={bridged} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament}/>,
+    }] : []),
+    {
+      id: 'timeline',
+      title: 'Timeline',
+      note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
+      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy}/></div>,
+    },
+    {
+      id: 'transfers',
+      title: 'Transfers',
+      note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
+      body: <div className="doc-body">
+        <TraceTransfers key={day ?? 'all'} peers={findings.peers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned}/>
+        {partial && !busy && !readOnly && <div className="trace-meter">
+          <p>Review these results before deciding whether to fetch more pages.</p>
+          <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>
+        </div>}
+      </div>,
+    },
+    {
+      id: 'bridges',
+      title: 'Bridged out',
+      note: 'Transfers into a known bridge program. Destination chains come from the bridge table; the address is confirmed on the bridge explorer.',
+      body: <div className="doc-body"><TraceBridges bridged={bridged} totals={bridgeSum} destinations={destinations} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))}/></div>,
+    },
+    ...(investigationId && !readOnly ? [{
+      id: 'case',
+      title: 'Case notes and pinned wallets',
+      note: 'Pins, roles and notes are private to your account and flow into the case report.',
+      body: <div className="doc-body"><CasePanel view={clean} file={caseFile} labelFor={labelFor} labels={labels} onSave={handleSave} onAddLabel={handleAddLabel} onDeleteLabel={handleDeleteLabel} busy={saving}/></div>,
+    }] : []),
+    {
+      id: 'report',
+      title: 'Case report',
+      note: 'A clean, shareable record of this trace. PDF, PNG summary card and Markdown.',
+      body: <div className="doc-body"><TraceCaseExport report={report} snapshot={{ root: clean.root, peers: full.peers, labels }}/></div>,
+    },
   ];
+
   return <section ref={reportRef} id="trace-report" tabIndex={-1} className="investigation-document" aria-label="Trace document">
-    <DocIdentity title={partial ? 'Wallet trace · partial' : 'Wallet trace'} address={view.root} chain="Solana" label="No label"
-      figures={[`${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`, `${view.rows.length} transactions`, traceDepthLabel(view.depth)]}
+    <DocIdentity title={partial ? 'Wallet trace · partial' : 'Wallet trace'} address={view.root} chain="Solana" label={rootLabel?.entity ?? 'No label'}
+      figures={[`${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`, `${view.rows.length} transactions`, traceDepthLabel(view.depth), `${bridged.length} bridged out`]}
       note={partial ? 'Partial results: every band below reflects the pages retrieved so far.' : null}
       actions={<>
         {!readOnly && <ShareReport key={view.root} view={view} tier={tier} investigationId={investigationId} busy={busy}/>}

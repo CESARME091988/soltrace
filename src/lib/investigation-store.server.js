@@ -2,11 +2,24 @@ import { decodeInvestigationPages } from '@/lib/investigation-journal';
 
 const store = context => context.getBase44().asServiceRole.entities;
 const ownerScope = context => ({ owner_id: context.user.id, access_until: { $gt: new Date().toISOString() } });
-const details = ({ id, wallet, tier, depth, access_until, created_date }) => ({ id, wallet, tier, depth, access_until, created_date });
+const details = ({ id, wallet, tier, depth, access_until, created_date, page_budget, pages_done, status, notify_email }) => ({ id, wallet, tier, depth, access_until, created_date, page_budget: page_budget ?? 100, pages_done: pages_done ?? 0, status: status ?? 'running', notify_email: !!notify_email });
 
-export async function createInvestigation(context, { wallet, depth }, pass, accessUntil) {
-  const record = await store(context).Investigation.create({ owner_id: context.user.id, wallet, depth: String(depth), tier: pass.tier, access_until: accessUntil });
+export async function createInvestigation(context, { wallet, depth, budget, notify }, pass, accessUntil) {
+  const record = await store(context).Investigation.create({
+    owner_id: context.user.id, wallet, depth: String(depth), tier: pass.tier, access_until: accessUntil,
+    page_budget: budget ?? 100, pages_done: 0, status: 'running', notify_email: !!notify,
+  });
   return details(record);
+}
+
+// Background-job progress: the page count and status survive a closed tab, so a
+// reopened investigation resumes from the last saved page.
+export async function updateInvestigationProgress(context, id, pages, status) {
+  const { items: [record] } = await store(context).Investigation.filter({ id, owner_id: context.user.id }, { limit: 1 });
+  if (!record) return null;
+  const patch = { ...(pages == null ? {} : { pages_done: pages }), ...(status ? { status } : {}) };
+  if (Object.keys(patch).length) await store(context).Investigation.update(id, patch);
+  return { ...details(record), ...patch };
 }
 
 export async function listInvestigations(context, cursor, tier) {

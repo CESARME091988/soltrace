@@ -1,0 +1,76 @@
+{
+  "name": "EntityLabel",
+  "type": "object",
+  "properties": {
+    "address": {
+      "type": "string"
+    },
+    "chain": {
+      "type": "string",
+      "enum": [
+        "solana",
+        "ethereum",
+        "bitcoin",
+        "tron",
+        "xrp",
+        "other"
+      ],
+      "default": "solana"
+    },
+    "entity": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "cex_hot",
+        "cex_deposit",
+        "bridge",
+        "dex_pool",
+        "protocol",
+        "scam",
+        "user_defined"
+      ],
+      "enumColors": [
+        "blue",
+        "yellow",
+        "purple",
+        "green",
+        "gray",
+        "red",
+        "pink"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "source_url": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "address",
+    "chain",
+    "entity",
+    "category",
+    "source"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
