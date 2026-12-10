@@ -5,6 +5,7 @@ import { requireUser } from '@/lib/auth-middleware';
 import { activeTracePass } from '@/lib/trace-pass.server';
 import { tiers } from '@/lib/solana-tiers';
 import { includesCircleProgram } from '@/lib/trace-cctp.server';
+import { rowOrders } from '@/lib/bridges';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
 
@@ -60,7 +61,8 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       failed: !!t.transactionError,
       bridgeCandidate: full && !t.transactionError && includesCircleProgram(t.instructions),
       ...(full ? { memecoinTrades: memecoinTrades(t) } : {}),
-      programs: [...new Set((t.instructions || []).map(i => i.programId).filter(Boolean))],
+      programs: [...new Set([...(t.instructions || []), ...(t.innerInstructions || []).flatMap(group => group.instructions || [])].map(i => i.programId).filter(Boolean))],
+      orders: rowOrders(t.instructions),
       transfers,
     };
   });

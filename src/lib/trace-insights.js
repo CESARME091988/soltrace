@@ -1,6 +1,6 @@
 import { formatUnits } from '@/components/Amount';
 import { tokenName } from '@/lib/trace-model';
-import { matchBridge } from '@/lib/bridges';
+import { matchBridge, orderDestination } from '@/lib/bridges';
 import { isCexCategory } from '@/lib/entity-labels';
 
 const stables = new Set([
@@ -36,6 +36,7 @@ export function bridgedOut(view) {
     if (row.failed) continue;
     const bridge = matchBridge(row);
     if (!bridge) continue;
+    const order = row.orders?.[0] ?? null;
     for (const f of row.transfers) {
       if (f.a !== view.root || f.b === view.root || BigInt(f.units) <= 0n) continue;
       out.push({
@@ -47,6 +48,8 @@ export function bridgedOut(view) {
         units: f.units,
         decimals: f.decimals,
         program: f.b,
+        order,
+        parsedDestination: orderDestination(order),
       });
     }
   }
@@ -66,14 +69,25 @@ export function bridgeTotals(list) {
 }
 
 // ── address poisoning ──────────────────────────────────────
-const nearMatch = (a, b) => a !== b && a.length > 8 && b.length > 8 && a.slice(0, 4) === b.slice(0, 4) && a.slice(-4) === b.slice(-4);
+// Address poisoning copies the leading four characters and the tail of a real
+// counterparty. Wallets truncate addresses, so the tail only has to match on
+// three of its last four characters (…xTY1r against …dY1r is the same trick).
+const tailMatch = (a, b) => {
+  let same = 0;
+  for (let i = 1; i <= 4; i += 1) if (a[a.length - i] === b[b.length - i]) same += 1;
+  return same >= 3;
+};
+const nearMatch = (a, b) => a !== b && a.length > 8 && b.length > 8 && a.slice(0, 4) === b.slice(0, 4) && (a.slice(-4) === b.slice(-4) || tailMatch(a, b));
 
 const isDust = f => {
   const units = BigInt(f.units);
-  if (units === 0n) return true;
-  if (isStable(f.token) && f.decimals === STABLE_DECIMALS) return units < 1_000_000n;
+  if (units <= 0n) return true;
+  const decimals = Number(f.decimals ?? 0);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 12) return false;
+  const oneToken = 10n ** BigInt(decimals);
   if (f.token === 'SOL') return units < 1_000_000n;
-  return false;
+  if (isStable(f.token)) return units < (decimals === STABLE_DECIMALS ? 1_000_000n : oneToken);
+  return units < oneToken;
 };
 
 export function poisoning(view) {
@@ -109,7 +123,9 @@ export function withoutRows(view, hidden) {
 // ── likely exchange deposit address ────────────────────────
 const percent = ratio => `${Math.round(ratio * 100)}%`;
 
-export function likelyDeposits(view, labelFor, limit = 4) {
+const FORWARD_WINDOW = 6 * 3600;
+
+export function likelyDeposits(view, labelFor, forwarding = null, limit = 4) {
   const flows = new Map();
   const add = (address, entry) => {
     if (!flows.has(address)) flows.set(address, { in: [], out: [] });
@@ -123,13 +139,24 @@ export function likelyDeposits(view, labelFor, limit = 4) {
       add(f.a, { ...f, t: row, dir: 'out' });
     }
   }
+  // Counterparty pages read on demand: what a large recipient did next.
+  for (const [address, rows] of forwarding ?? []) {
+    for (const row of rows) {
+      if (row.failed) continue;
+      for (const f of row.transfers) {
+        if (f.a !== address || f.a === f.b || BigInt(f.units) <= 0n) continue;
+        add(address, { ...f, t: row, dir: 'out' });
+      }
+    }
+  }
   const found = [];
   for (const [address, flow] of flows) {
     if (!flow.in.length || !flow.out.length) continue;
-    const counterparties = new Set([...flow.in.map(f => f.a), ...flow.out.map(f => f.b)]);
+    const counterparties = new Set([...flow.in.map(f => f.a), ...flow.out.map(f => f.b)]
+      .filter(peer => !isCexCategory(labelFor(peer)?.category)));
     if (counterparties.size > 5) continue;
     for (const inflow of flow.in) {
-      const forwarded = flow.out.filter(out => out.token === inflow.token && out.t.time >= inflow.t.time && out.t.time - inflow.t.time <= 3600 && isCexCategory(labelFor(out.b)?.category));
+      const forwarded = flow.out.filter(out => out.token === inflow.token && out.t.time >= inflow.t.time && out.t.time - inflow.t.time <= FORWARD_WINDOW && isCexCategory(labelFor(out.b)?.category));
       if (!forwarded.length) continue;
       const total = forwarded.reduce((sum, out) => sum + BigInt(out.units), 0n);
       const ratio = Number(total) / Number(BigInt(inflow.units));

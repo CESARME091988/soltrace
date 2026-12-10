@@ -4,6 +4,7 @@ import { modules } from '@/components/app/modules';
 import { useAuth } from '@/lib/AuthContext';
 import { cyberAvatars } from '@/lib/cyber-avatars';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
+import { clearSessionToken } from '@/lib/session-keep';
 
 const module = modules.find(item => item.id === 'settings');
 
@@ -48,7 +49,7 @@ function SettingsPage() {
       <div className="st-panel">
         <h2>Session</h2>
         <p>Signing out ends this session on this device. Saved investigations stay attached to your account.</p>
-        <button type="button" className="st-btn-quiet" onClick={() => logout()}>Sign out</button>
+        <button type="button" className="st-btn-quiet" onClick={() => { clearSessionToken(); logout(); }}>Sign out</button>
       </div>
     </div>
   </>;

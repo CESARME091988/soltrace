@@ -8,6 +8,7 @@ import { MfaFlow } from "@/components/auth/MfaFlow";
 import { MfaScreen } from "@/components/auth/MfaParts";
 import { loginWithMfa } from "@/lib/authMfa";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { keepSignedIn } from "@/lib/session-keep";
 
 // The /login page. ?returnTo= (or the platform's ?from_url=) is where the visitor
 // goes after signing in — the login gate and the MCP consent page send people here with it.
@@ -18,15 +19,11 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [mfaChallenge, setMfaChallenge] = useState(null);
-  const [remember, setRemember] = useState(false);
+  const [keep, setKeep] = useState(true);
 
-  // Only the email is remembered, so the next visit prefills the form.
+  // The device remembers the session choice, not the password.
   useEffect(() => {
-    const saved = window.localStorage.getItem("soltrace-remember-email");
-    if (saved) {
-      setEmail(saved);
-      setRemember(true);
-    }
+    setKeep(window.localStorage.getItem("soltrace-keep-signed-in") !== "session");
   }, []);
 
   async function submit(e) {
@@ -35,8 +32,7 @@ export function LoginPage() {
     setBusy(true);
     try {
       const result = await loginWithMfa(email, password);
-      if (remember) window.localStorage.setItem("soltrace-remember-email", email);
-      else window.localStorage.removeItem("soltrace-remember-email");
+      keepSignedIn(result.access_token, keep);
       if (result.mfa_required) {
         setMfaChallenge(result);
         return;
@@ -77,16 +73,21 @@ export function LoginPage() {
             <Input id="login-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" required />
           </div>
         </div>
-        <label htmlFor="login-remember" className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-          <input
-            id="login-remember"
-            type="checkbox"
-            checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="h-4 w-4 rounded border-input accent-primary"
-          />
-          Remember my email on this device
-        </label>
+        <div className="space-y-1">
+          <label htmlFor="login-keep" className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+            <input
+              id="login-keep"
+              type="checkbox"
+              checked={keep}
+              onChange={(e) => setKeep(e.target.checked)}
+              className="h-4 w-4 rounded border-input accent-primary"
+            />
+            Keep me signed in for 30 days
+          </label>
+          <p className="pl-6 text-xs text-muted-foreground">
+            {keep ? "This device stays signed in, even after the browser closes." : "You are signed out when this browser closes."}
+          </p>
+        </div>
         <SubmitButton busy={busy} busyLabel="Logging in...">
           Log in
         </SubmitButton>

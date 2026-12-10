@@ -32,10 +32,11 @@ export default function TraceBridges({ bridged, totals, destinations, onDestinat
           </div>
           <p className="bridge-amount mono">{amountText(item.units, item.decimals, item.token)}</p>
           <p className="bridge-meta">Destination chains: {item.bridge.destinations}</p>
+          {item.parsedDestination && <p className="bridge-meta">Order destination: <span className="mono">{item.parsedDestination}</span>{item.order?.nonce ? ` · order nonce ${item.order.nonce}` : ''}</p>}
           <div className="bridge-destination">
             <label>
               <span>Destination address</span>
-              <input value={destination} placeholder="Decode on the bridge explorer, then paste it here" spellCheck={false}
+              <input value={destination} placeholder={item.parsedDestination ? 'Parsed from the order. Edit to note a different address.' : 'Not parsed in this saved trace. Re-run the trace, or paste it from the bridge explorer.'} spellCheck={false}
                 onChange={event => onDestination(item.key, event.target.value.trim())}/>
             </label>
             <button type="button" className="st-btn-quiet" disabled={!destination} onClick={() => copy(destination, 'Destination address copied.')}>

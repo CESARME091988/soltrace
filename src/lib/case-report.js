@@ -32,6 +32,8 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     stats: {
       pages: view.pages,
       transactions: view.rows.length,
+      inbound: findings.incoming,
+      outbound: findings.outgoing,
       depth: view.depth,
       partial: view.remaining > 0,
     },
@@ -49,7 +51,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       bridge: item.bridge.name,
       amount: amount(item.units, item.decimals, item.token),
       destinations: item.bridge.destinations,
-      destination: destinations[item.key] || 'Not recorded',
+      destination: destinations[item.key] || item.parsedDestination || 'Not recorded',
       signature: item.signature,
       time: item.time,
     })),
@@ -88,7 +90,7 @@ export function reportMarkdown(report) {
   lines.push(`**Case number:** ${report.caseNumber}  `);
   lines.push(`**Wallet:** \`${report.wallet}\`  `);
   lines.push(`**Generated:** ${new Date(report.generatedAt).toISOString()}  `);
-  lines.push(`**Scope:** ${report.stats.pages} pages · ${report.stats.transactions} transactions · depth ${report.stats.depth}${report.stats.partial ? ' · partial' : ''}`, '');
+  lines.push(`**Scope:** ${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial' : ''}`, '');
   lines.push('## Summary', '', report.summary, '');
   lines.push('## Key wallets', '');
   for (const wallet of report.keyWallets) {
@@ -154,7 +156,7 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   doc.setTextColor(20, 20, 20);
 
   line(report.wallet, 9, 'normal', 12);
-  line(`${report.stats.pages} pages · ${report.stats.transactions} transactions · depth ${report.stats.depth}${report.stats.partial ? ' · partial trace' : ''}`, 9, 'normal', 18);
+  line(`${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial trace' : ''}`, 9, 'normal', 18);
 
   const heading = text => { y += 6; line(text, 13, 'bold', 18); };
 
@@ -228,7 +230,7 @@ export function summaryCardDataUrl(report) {
 
   const stats = [
     [String(report.stats.transactions), 'transactions'],
-    [String(report.stats.pages), 'pages read'],
+    [`${report.stats.inbound}/${report.stats.outbound}`, 'transfers in/out'],
     [String(report.bridges.length), 'bridge transfers'],
     [String(report.deposits.length), 'deposit signals'],
   ];
@@ -246,6 +248,20 @@ export function summaryCardDataUrl(report) {
   ctx.font = '20px Inter, Arial, sans-serif';
   const summary = report.summary.length > 190 ? `${report.summary.slice(0, 187)}…` : report.summary;
   wrap(ctx, summary, 64, 392, 1072, 30);
+
+  if (report.keyWallets.length) {
+    ctx.fillStyle = '#14e8b5';
+    ctx.font = 'bold 17px Inter, Arial, sans-serif';
+    ctx.fillText('Key wallets', 64, 500);
+    ctx.font = '15px Inter, Arial, sans-serif';
+    report.keyWallets.slice(0, 3).forEach((wallet, index) => {
+      ctx.fillStyle = '#aab6c8';
+      const name = wallet.label?.entity ?? `${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}`;
+      const note = wallet.note ? ` · ${wallet.note}` : '';
+      const line = `${name} · ${wallet.role}${note}`;
+      ctx.fillText(line.length > 96 ? `${line.slice(0, 94)}…` : line, 64, 526 + index * 22);
+    });
+  }
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '16px Inter, Arial, sans-serif';

@@ -7,6 +7,7 @@ import {
 import { Image } from '@/components/ui/image';
 import { useAuth } from '@/lib/AuthContext';
 import { cyberAvatars } from '@/lib/cyber-avatars';
+import { clearSessionToken } from '@/lib/session-keep';
 
 export default function ProfileMenu({ user }) {
   const { logout } = useAuth();
@@ -33,7 +34,7 @@ export default function ProfileMenu({ user }) {
       <DropdownMenuItem asChild><Link to="/payments"><ShieldCheck size={15} aria-hidden="true" />Access</Link></DropdownMenuItem>
       <DropdownMenuItem asChild><Link to="/settings"><Settings2 size={15} aria-hidden="true" />Settings</Link></DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={() => logout()}><LogOut size={15} aria-hidden="true" />Sign out</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => { clearSessionToken(); logout(); }}><LogOut size={15} aria-hidden="true" />Sign out</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>;
 }

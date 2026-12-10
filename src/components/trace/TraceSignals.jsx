@@ -4,7 +4,7 @@ import LabelBadge from '@/components/trace/LabelBadge';
 
 const confidenceNote = {
   high: 'Almost the whole inflow left for one labeled exchange hot wallet, with at most two counterparties.',
-  medium: 'Most of the inflow left for a labeled exchange hot wallet within the hour.',
+  medium: 'Most of the inflow left for a labeled exchange hot wallet within six hours.',
   low: 'The pattern is consistent with a deposit address but the ratio or timing is looser.',
 };
 
@@ -22,7 +22,7 @@ export default function TraceSignals({ deposits, poisoning, labelFor }) {
     </article>)}
     {!deposits.length && <article className="signal-card signal-card--quiet">
       <header><span>Likely exchange deposit address</span><span className="signal-confidence">none found</span></header>
-      <p>No wallet here receives funds and forwards about 95% of them to a labeled exchange hot wallet within 60 minutes.</p>
+      <p>No wallet here receives funds and forwards about 90% of them to a labeled exchange hot wallet within six hours.</p>
     </article>}
     <article className="signal-card signal-card--warn">
       <header>

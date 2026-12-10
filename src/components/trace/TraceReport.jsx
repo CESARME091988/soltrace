@@ -23,7 +23,8 @@ import TraceBridges from '@/components/trace/TraceBridges';
 import TraceTimeline from '@/components/trace/TraceTimeline';
 import CasePanel from '@/components/trace/CasePanel';
 import TraceCaseExport from '@/components/trace/TraceCaseExport';
-import { bridgedOut, bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps } from '@/lib/trace-insights';
+import { bridgedOut, bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps, usdValue } from '@/lib/trace-insights';
+import { counterpartyForwarding } from '@/lib/trace-forwarding';
 import { buildCaseReport } from '@/lib/case-report';
 import { getCaseData, saveCaseFile, addCaseEvent, deleteCaseEvent } from '@/lib/case-data';
 import { addPrivateLabel, deletePrivateLabel } from '@/lib/labels';
@@ -62,9 +63,37 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [day, setDay] = useState(null);
   const scoped = useMemo(() => day ? { ...clean, rows: clean.rows.filter(row => utcDay(row.time) === day) } : clean, [clean, day]);
   const findings = useMemo(() => day ? traceFindings(scoped) : full, [full, scoped, day]);
+  // The transfers table keeps the poisoning rows so the toggle can reveal them.
+  const allPeers = useMemo(() => traceFindings(view).peers, [view]);
+  const tablePeers = useMemo(() => day
+    ? traceFindings({ ...view, rows: view.rows.filter(row => utcDay(row.time) === day) }).peers
+    : allPeers, [view, day, allPeers]);
   const bridged = useMemo(() => bridgedOut(clean), [clean]);
   const bridgeSum = useMemo(() => bridgeTotals(bridged), [bridged]);
-  const deposits = useMemo(() => likelyDeposits(clean, labelFor), [clean, labelFor]);
+  const readForwarding = useServerFn(counterpartyForwarding);
+  const forwardingTargets = useMemo(() => {
+    const price = solPrice.data ?? null;
+    return [...full.peers]
+      .filter(([address, flows]) => flows.in.length && !['cex_hot', 'cex_deposit', 'bridge'].includes(labelFor(address)?.category))
+      .map(([address, flows]) => ({
+        address,
+        since: Math.min(...flows.in.map(f => f.t.time)),
+        usd: flows.in.reduce((sum, f) => sum + (usdValue(f.token, f.units, f.decimals, price) ?? 0), 0),
+      }))
+      .filter(target => target.usd >= 1000)
+      .sort((a, b) => b.usd - a.usd)
+      .slice(0, 6)
+      .map(({ address, since }) => ({ address, since }));
+  }, [full, labelFor, solPrice.data]);
+  const forwardingQuery = useQuery({
+    queryKey: ['counterparty-forwarding', view.root, forwardingTargets.map(target => target.address).join(',')],
+    queryFn: () => readForwarding({ data: { targets: forwardingTargets } }),
+    enabled: forwardingTargets.length > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const forwarding = useMemo(() => new Map(Object.entries(forwardingQuery.data?.rows ?? {})), [forwardingQuery.data]);
+  const deposits = useMemo(() => likelyDeposits(clean, labelFor, forwarding), [clean, labelFor, forwarding]);
   const entries = useMemo(() => buildTimeline(clean, labelFor, solPrice.data ?? null), [clean, labelFor, solPrice.data]);
   const largest = useMemo(() => largestFlows(entries), [entries]);
   const gaps = useMemo(() => timelineGaps(entries, labelFor), [entries, labelFor]);
@@ -159,7 +188,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Transfers',
       note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
       body: <div className="doc-body">
-        <TraceTransfers key={day ?? 'all'} peers={findings.peers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned}/>
+        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned}/>
         {partial && !busy && !readOnly && <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>
