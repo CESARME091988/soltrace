@@ -28,6 +28,7 @@ import { buildCaseReport } from '@/lib/case-report';
 import { getCaseData, saveCaseFile, addCaseEvent, deleteCaseEvent } from '@/lib/case-data';
 import { addPrivateLabel, deletePrivateLabel } from '@/lib/labels';
 import { getSolPrice } from '@/lib/prices';
+import '@/components/trace/insights.css';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -40,7 +41,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, tier, investigationId, readOnly }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, readOnly }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
@@ -141,7 +142,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       note: 'Finalized direct transfers to or from the searched wallet, grouped by UTC day.',
       body: <div className="doc-body"><TraceHistory days={days} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
     }] : []),
-    ...(clean.rows.length ? [{
+    ...(clean.rows.length && graphAllowed !== false ? [{
       id: 'counterparties',
       title: 'Counterparties',
       note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
@@ -175,7 +176,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'case',
       title: 'Case notes and pinned wallets',
       note: 'Pins, roles and notes are private to your account and flow into the case report.',
-      body: <div className="doc-body"><CasePanel view={clean} file={caseFile} labelFor={labelFor} labels={labels} onSave={handleSave} onAddLabel={handleAddLabel} onDeleteLabel={handleDeleteLabel} busy={saving}/></div>,
+      body: <div className="doc-body"><CasePanel key={caseFile?.id ?? 'new'} view={clean} file={caseFile} labelFor={labelFor} labels={labels} onSave={handleSave} onAddLabel={handleAddLabel} onDeleteLabel={handleDeleteLabel} busy={saving}/></div>,
     }] : []),
     {
       id: 'report',

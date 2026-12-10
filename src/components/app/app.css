@@ -686,6 +686,42 @@
 .st-app [cmdk-item] .st-tile { width: 22px; height: 22px; border-radius: 6px; box-shadow: none; }
 .st-app [cmdk-item] .st-tile svg { width: 12px; height: 12px; }
 
+/* ── what's new banner ───────────────────────────────────── */
+.st-whatsnew {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: min(1120px, calc(100% - 40px));
+  margin: 14px auto 0;
+  padding: 11px 14px;
+  border: 1px solid rgba(20, 232, 181, 0.32);
+  border-radius: 11px;
+  background: rgba(20, 232, 181, 0.08);
+  color: var(--st-text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.st-whatsnew > svg { flex: none; color: var(--st-emerald); }
+.st-whatsnew p { flex: 1 1 260px; margin: 0; }
+.st-whatsnew strong { color: var(--st-text); font-weight: 600; }
+.st-whatsnew a { flex: none; color: var(--st-emerald); font-weight: 600; }
+.st-whatsnew button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border-radius: 6px;
+  color: var(--st-text-3);
+}
+.st-whatsnew button:hover { background: rgba(255, 255, 255, 0.08); color: var(--st-text); }
+
+@media (max-width: 760px) {
+  .st-whatsnew { width: calc(100% - 32px); margin-top: 10px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .st-module,
   .st-card,

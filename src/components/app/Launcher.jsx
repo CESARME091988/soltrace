@@ -5,6 +5,7 @@ import AppModuleIcon from '@/components/app/AppModuleIcon';
 import RecentInvestigations from '@/components/app/RecentInvestigations';
 import { visibleModules } from '@/components/app/modules';
 import { cases } from '@/components/workspace/tree-data';
+import WhatsNew from '@/components/app/WhatsNew';
 import { useAuth } from '@/lib/AuthContext';
 
 const caseDescriptions = {
@@ -24,6 +25,7 @@ export default function Launcher() {
   }
 
   return <>
+    <WhatsNew />
     <section className="st-hero">
       <p className="st-eyebrow">SolTrace workspace</p>
       <h1>Solana intelligence, <span>organized</span>.</h1>

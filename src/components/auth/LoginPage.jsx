@@ -1,5 +1,5 @@
 import { Lock, LogIn, Mail } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,16 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [mfaChallenge, setMfaChallenge] = useState(null);
+  const [remember, setRemember] = useState(false);
+
+  // Only the email is remembered, so the next visit prefills the form.
+  useEffect(() => {
+    const saved = window.localStorage.getItem("soltrace-remember-email");
+    if (saved) {
+      setEmail(saved);
+      setRemember(true);
+    }
+  }, []);
 
   async function submit(e) {
     e.preventDefault();
@@ -25,6 +35,8 @@ export function LoginPage() {
     setBusy(true);
     try {
       const result = await loginWithMfa(email, password);
+      if (remember) window.localStorage.setItem("soltrace-remember-email", email);
+      else window.localStorage.removeItem("soltrace-remember-email");
       if (result.mfa_required) {
         setMfaChallenge(result);
         return;
@@ -65,6 +77,16 @@ export function LoginPage() {
             <Input id="login-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" required />
           </div>
         </div>
+        <label htmlFor="login-remember" className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+          <input
+            id="login-remember"
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+            className="h-4 w-4 rounded border-input accent-primary"
+          />
+          Remember my email on this device
+        </label>
         <SubmitButton busy={busy} busyLabel="Logging in...">
           Log in
         </SubmitButton>
