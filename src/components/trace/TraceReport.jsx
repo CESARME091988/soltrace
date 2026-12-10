@@ -74,11 +74,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const forwardingTargets = useMemo(() => {
     const price = solPrice.data ?? null;
     return [...full.peers]
-      .filter(([address, flows]) => flows.in.length && !['cex_hot', 'cex_deposit', 'bridge'].includes(labelFor(address)?.category))
+      .filter(([address, flows]) => flows.out.length && !['cex_hot', 'cex_deposit', 'bridge'].includes(labelFor(address)?.category))
       .map(([address, flows]) => ({
         address,
-        since: Math.min(...flows.in.map(f => f.t.time)),
-        usd: flows.in.reduce((sum, f) => sum + (usdValue(f.token, f.units, f.decimals, price) ?? 0), 0),
+        since: Math.min(...flows.out.map(f => f.t.time)),
+        usd: flows.out.reduce((sum, f) => sum + (usdValue(f.token, f.units, f.decimals, price) ?? 0), 0),
       }))
       .filter(target => target.usd >= 1000)
       .sort((a, b) => b.usd - a.usd)
