@@ -55,6 +55,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const removeLabel = useServerFn(deletePrivateLabel);
   const [saving, setSaving] = useState(false);
   const [destinations, setDestinations] = useState({});
+  const [caseDraft, setCaseDraft] = useState(null);
 
   const poisoned = useMemo(() => poisoning(view), [view]);
   const clean = useMemo(() => withoutRows(view, poisoned.hidden), [view, poisoned]);
@@ -93,7 +94,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     retry: false,
   });
   const forwarding = useMemo(() => new Map(Object.entries(forwardingQuery.data?.rows ?? {})), [forwardingQuery.data]);
-  const deposits = useMemo(() => likelyDeposits(clean, labelFor, forwarding), [clean, labelFor, forwarding]);
+  const deposits = useMemo(() => likelyDeposits(clean, labelFor, forwarding, solPrice.data ?? null), [clean, labelFor, forwarding, solPrice.data]);
   const entries = useMemo(() => buildTimeline(clean, labelFor, solPrice.data ?? null), [clean, labelFor, solPrice.data]);
   const largest = useMemo(() => largestFlows(entries), [entries]);
   const gaps = useMemo(() => timelineGaps(entries, labelFor), [entries, labelFor]);
@@ -106,15 +107,17 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const pickFilament = id => setFilament(current => current === id ? null : id);
   const clear = () => { setPeer(null); setFilament(null); };
 
+  // The panel's unsaved pins, notes and summary are what the exports carry.
+  const activeCase = useMemo(() => caseDraft ? { ...caseFile, ...caseDraft } : caseFile, [caseFile, caseDraft]);
   const report = useMemo(() => buildCaseReport({
     view: clean,
     findings: full,
-    caseFile,
+    caseFile: activeCase,
     labels,
-    insights: { bridged, deposits, timeline: entries, largest, events },
+    insights: { bridged, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length },
     destinations,
     balances: balances.data,
-  }), [clean, full, caseFile, labels, bridged, deposits, entries, largest, events, destinations, balances.data]);
+  }), [clean, full, activeCase, labels, bridged, deposits, entries, largest, events, destinations, balances.data, poisoned]);
 
   async function handleSave(patch) {
     setSaving(true);
@@ -205,7 +208,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'case',
       title: 'Case notes and pinned wallets',
       note: 'Pins, roles and notes are private to your account and flow into the case report.',
-      body: <div className="doc-body"><CasePanel key={caseFile?.id ?? 'new'} view={clean} file={caseFile} labelFor={labelFor} labels={labels} onSave={handleSave} onAddLabel={handleAddLabel} onDeleteLabel={handleDeleteLabel} busy={saving}/></div>,
+      body: <div className="doc-body"><CasePanel key={caseFile?.id ?? 'new'} view={clean} file={caseFile} labelFor={labelFor} labels={labels} onSave={handleSave} onAddLabel={handleAddLabel} onDeleteLabel={handleDeleteLabel} onDraft={setCaseDraft} busy={saving}/></div>,
     }] : []),
     {
       id: 'report',

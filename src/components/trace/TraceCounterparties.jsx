@@ -20,17 +20,20 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
     const edges = [...base.edges];
     const seen = new Set();
     for (const item of bridged) {
-      const id = `bridge:${item.bridge.id}`;
+      // One bridge node per destination chain, so each exit has its own hop.
+      const chain = item.order?.chainName ?? '';
+      const id = chain ? `bridge:${item.bridge.id}:${chain}` : `bridge:${item.bridge.id}`;
       if (seen.has(id)) continue;
       seen.add(id);
+      const name = chain ? `${item.bridge.name} · ${chain}` : item.bridge.name;
       nodes.push({
         id,
-        data: { address: id, type: 'program', label: item.bridge.name, calloutLabel: `Bridge · ${item.bridge.name}`, labelTone: 'violet' },
+        data: { address: id, type: 'program', label: name, calloutLabel: `Bridge · ${name}`, labelTone: 'violet' },
         position: { x: 0, y: 0 },
-        ariaLabel: item.bridge.name,
+        ariaLabel: name,
       });
       edges.push({
-        id: `bridge-path:${item.bridge.id}`,
+        id: `bridge-path:${id}`,
         source: view.root,
         target: id,
         color: '#9945ff',
@@ -40,7 +43,7 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
         focusable: false,
         data: { transfers: [] },
         markerEnd: { type: MarkerType.ArrowClosed, color: '#9945ff' },
-        ariaLabel: `Bridged out through ${item.bridge.name}`,
+        ariaLabel: `Bridged out through ${name}`,
       });
     }
     return { nodes, edges };

@@ -125,7 +125,15 @@ const percent = ratio => `${Math.round(ratio * 100)}%`;
 
 const FORWARD_WINDOW = 6 * 3600;
 
-export function likelyDeposits(view, labelFor, forwarding = null, limit = 4) {
+// A deposit reason reads best in whole tokens: 287,133 USDC, not 287,133.446053.
+const compactAmount = (units, decimals, token) => {
+  const value = Number(formatUnits(units, decimals).replaceAll(',', ''));
+  if (!Number.isFinite(value)) return amountText(units, decimals, token);
+  if (value >= 1000) return `${Math.round(value).toLocaleString('en-US')} ${tokenName(token)}`;
+  return amountText(units, decimals, token);
+};
+
+export function likelyDeposits(view, labelFor, forwarding = null, solPrice = null, limit = 4) {
   const flows = new Map();
   const add = (address, entry) => {
     if (!flows.has(address)) flows.set(address, { in: [], out: [] });
@@ -155,28 +163,43 @@ export function likelyDeposits(view, labelFor, forwarding = null, limit = 4) {
     const counterparties = new Set([...flow.in.map(f => f.a), ...flow.out.map(f => f.b)]
       .filter(peer => !isCexCategory(labelFor(peer)?.category)));
     if (counterparties.size > 5) continue;
-    for (const inflow of flow.in) {
-      const forwarded = flow.out.filter(out => out.token === inflow.token && out.t.time >= inflow.t.time && out.t.time - inflow.t.time <= FORWARD_WINDOW && isCexCategory(labelFor(out.b)?.category));
-      if (!forwarded.length) continue;
-      const total = forwarded.reduce((sum, out) => sum + BigInt(out.units), 0n);
-      const ratio = Number(total) / Number(BigInt(inflow.units));
+    const inflows = flow.in
+      .map(inflow => ({ inflow, usd: usdValue(inflow.token, inflow.units, inflow.decimals, solPrice) }))
+      .sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1) || Number(BigInt(b.inflow.units) - BigInt(a.inflow.units)));
+    for (const { inflow, usd: inflowUsd } of inflows) {
+      // The largest forward by USD value decides the reason, whichever token it is.
+      const forwards = flow.out
+        .filter(out => out.t.time >= inflow.t.time && out.t.time - inflow.t.time <= FORWARD_WINDOW && isCexCategory(labelFor(out.b)?.category))
+        .map(out => ({ out, usd: usdValue(out.token, out.units, out.decimals, solPrice) }))
+        .sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1) || Number(BigInt(b.out.units) - BigInt(a.out.units)));
+      if (!forwards.length) continue;
+      const largest = forwards[0];
+      const ratio = inflowUsd && largest.usd != null
+        ? largest.usd / inflowUsd
+        : largest.out.token === inflow.token
+          ? Number(BigInt(largest.out.units)) / Number(BigInt(inflow.units))
+          : null;
       if (!Number.isFinite(ratio) || ratio < 0.9) continue;
-      const exit = forwarded.sort((a, b) => a.t.time - b.t.time)[0];
-      const minutes = Math.max(1, Math.round((exit.t.time - inflow.t.time) / 60));
+      const minutes = Math.max(1, Math.floor((largest.out.t.time - inflow.t.time) / 60));
       const confidence = ratio >= 0.98 && counterparties.size <= 2 ? 'high' : ratio >= 0.95 && counterparties.size <= 4 ? 'medium' : 'low';
+      const exchange = labelFor(largest.out.b)?.entity ?? 'a labeled exchange';
       found.push({
         address,
         confidence,
         token: inflow.token,
         received: inflow.units,
         decimals: inflow.decimals,
-        forwarded: total.toString(),
+        forwardedUnits: largest.out.units,
+        forwardedToken: largest.out.token,
+        forwardedDecimals: largest.out.decimals,
+        usd: largest.usd ?? null,
         ratio,
         minutes,
-        exchange: labelFor(exit.b)?.entity ?? 'labeled exchange',
-        exitAddress: exit.b,
-        exitSignature: exit.t.sig,
-        reason: `Received ${amountText(inflow.units, inflow.decimals, inflow.token)}, forwarded ${percent(ratio)} to ${labelFor(exit.b)?.entity ?? 'a labeled exchange'} ${minutes} min later.`,
+        counterparties: counterparties.size,
+        exchange,
+        exitAddress: largest.out.b,
+        exitSignature: largest.out.t.sig,
+        reason: `Received ${compactAmount(inflow.units, inflow.decimals, inflow.token)}, forwarded ${percent(Math.min(ratio, 1))} to ${exchange} ${minutes} min later.`,
       });
       break;
     }

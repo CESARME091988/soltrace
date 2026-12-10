@@ -85,6 +85,24 @@ export const evmChains = {
   534352: 'Scroll',
 };
 
+// Destination tokens an order can name, so the take amount reads in whole
+// tokens rather than base units.
+const evmTokens = {
+  '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': { symbol: 'USDC', decimals: 6 },
+  '0xaf88d065e77c8cc2239327c5edb3a432268e5831': { symbol: 'USDC', decimals: 6 },
+  '0xff970a61a04b1ca14834a43f5de4533ebddb5cc8': { symbol: 'USDC.e', decimals: 6 },
+  '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': { symbol: 'USDC', decimals: 6 },
+  '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359': { symbol: 'USDC', decimals: 6 },
+  '0x2791bca1f2de4661ed88a30c99a7a9449aa84174': { symbol: 'USDC.e', decimals: 6 },
+  '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': { symbol: 'USDC', decimals: 6 },
+  '0xdac17f958d2ee523a2206206994597c13d831ec7': { symbol: 'USDT', decimals: 6 },
+  '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9': { symbol: 'USDT', decimals: 6 },
+  '0x55d398326f99059ff775485246999027b3197955': { symbol: 'USDT', decimals: 18 },
+  '0xc2132d05d31c914a87c6611c10748aeb04b58e8f': { symbol: 'USDT', decimals: 6 },
+};
+
+export const evmToken = address => evmTokens[String(address ?? '').toLowerCase()] ?? null;
+
 function base58ToHex(value) {
   const text = String(value ?? '');
   let n = 0n;
@@ -109,12 +127,13 @@ const u64le = hex => {
 export function debridgeOrder(data) {
   const hex = base58ToHex(data);
   if (!hex.startsWith(CREATE_ORDER)) return null;
-  let chain = null, cursor = -1;
+  let chain = null, cursor = -1, tokenAt = -1;
   for (let i = 16; i + 96 <= hex.length; i += 2) {
     if (hex.slice(i + 8, i + 16) !== '14000000') continue;
     const id = Number(BigInt(`0x${hex.slice(i, i + 8)}`));
     if (!evmChains[id]) continue;
     chain = id;
+    tokenAt = i + 16;
     cursor = i + 16 + 40;
     break;
   }
@@ -128,12 +147,19 @@ export function debridgeOrder(data) {
     receiver = `0x${candidate}`;
     break;
   }
+  // giveAmount is what leaves Solana; takeAmount is what the receiver gets on
+  // the destination chain, already net of the protocol fee.
+  const takeToken = `0x${hex.slice(tokenAt, tokenAt + 40)}`;
+  const takeAmount = hex.length >= tokenAt + 104 ? BigInt(`0x${hex.slice(tokenAt + 88, tokenAt + 104)}`).toString() : '';
   return {
     bridge: 'debridge',
     chain,
     chainName: evmChains[chain],
     receiver,
-    nonce: u64le(hex.slice(16, 32)),
+    giveAmount: u64le(hex.slice(16, 32)),
+    takeToken,
+    takeAmount,
+    takeMeta: evmToken(takeToken),
   };
 }
 

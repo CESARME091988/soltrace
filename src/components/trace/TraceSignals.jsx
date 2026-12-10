@@ -18,7 +18,7 @@ export default function TraceSignals({ deposits, poisoning, labelFor }) {
       <Address address={deposit.address}/>
       {labelFor(deposit.address) && <LabelBadge label={labelFor(deposit.address)} withCategory/>}
       <p>{deposit.reason}</p>
-      <p className="signal-meta">{confidenceNote[deposit.confidence]} Forwarded {amountText(deposit.forwarded, deposit.decimals, deposit.token)} in {deposit.minutes} min.</p>
+      <p className="signal-meta">{confidenceNote[deposit.confidence]}</p>
     </article>)}
     {!deposits.length && <article className="signal-card signal-card--quiet">
       <header><span>Likely exchange deposit address</span><span className="signal-confidence">none found</span></header>

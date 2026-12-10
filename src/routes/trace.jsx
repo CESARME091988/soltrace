@@ -11,6 +11,7 @@ import InvestigationHistory from '@/components/trace/InvestigationHistory';
 import SharedInvestigations from '@/components/share/SharedInvestigations';
 import HomeMindMap from '@/components/report/HomeMindMap';
 import TraceWorkspace from '@/components/trace/TraceWorkspace';
+import WhatsNew from '@/components/app/WhatsNew';
 import '@/components/report/report.css';
 import '@/components/trace/tracer.css';
 
@@ -47,6 +48,7 @@ function TraceLookup({ address, testTier }) {
         </div>
       </div>
     </section></div>
+    {user && <WhatsNew/>}
     {user && <>
       <InvestigationHistory userId={user.id}/>
       <SharedInvestigations userId={user.id}/>

@@ -1,6 +1,7 @@
 import { Copy, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 import { short, utc } from '@/lib/trace-model';
+import { formatUnits } from '@/components/Amount';
 import { amountText } from '@/lib/trace-insights';
 
 async function copy(value, message) {
@@ -30,9 +31,12 @@ export default function TraceBridges({ bridged, totals, destinations, onDestinat
             <span className="bridge-name">{item.bridge.name}</span>
             <time dateTime={new Date(item.time * 1000).toISOString()}>{utc(item.time).replace(' UTC', '')}</time>
           </div>
-          <p className="bridge-amount mono">{amountText(item.units, item.decimals, item.token)}</p>
+          <p className="bridge-amount mono">Sent {amountText(item.units, item.decimals, item.token)}</p>
+          {item.order && (item.order.takeAmount
+            ? <p className="bridge-amount mono">Received {item.order.takeMeta ? `${formatUnits(item.order.takeAmount, item.order.takeMeta.decimals)} ${item.order.takeMeta.symbol}` : `${item.order.takeAmount} base units`} <span className="bridge-meta">after fees</span></p>
+            : <p className="bridge-meta">The received amount is not stored in this saved trace. Re-run the trace to read it from the order.</p>)}
           <p className="bridge-meta">Destination chains: {item.bridge.destinations}</p>
-          {item.parsedDestination && <p className="bridge-meta">Order destination: <span className="mono">{item.parsedDestination}</span>{item.order?.nonce ? ` · order nonce ${item.order.nonce}` : ''}</p>}
+          {item.parsedDestination && <p className="bridge-meta">Order destination: <span className="mono">{item.parsedDestination}</span></p>}
           <div className="bridge-destination">
             <label>
               <span>Destination address</span>

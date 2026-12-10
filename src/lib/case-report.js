@@ -1,4 +1,4 @@
-import { short, tokenName, utc } from '@/lib/trace-model';
+import { short, tokenName, totals, utc } from '@/lib/trace-model';
 import { formatUnits } from '@/components/Amount';
 import { formatUsd, amountText } from '@/lib/trace-insights';
 import { categoryLabel } from '@/lib/entity-labels';
@@ -8,21 +8,55 @@ export const FOOTER = 'Traced with SolTrace — sol-trace.app';
 
 const amount = (units, decimals, token) => `${formatUnits(units, decimals)} ${tokenName(token)}`;
 
+function flowIndex(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    if (row.failed) continue;
+    for (const f of row.transfers) {
+      if (f.a === f.b) continue;
+      if (!map.has(f.b)) map.set(f.b, { in: [], out: [] });
+      if (!map.has(f.a)) map.set(f.a, { in: [], out: [] });
+      map.get(f.b).in.push(f);
+      map.get(f.a).out.push(f);
+    }
+  }
+  return map;
+}
+
+const totalsText = list => totals(list).slice(0, 2)
+  .map(item => `${formatUnits(item.units, item.decimals)} ${tokenName(item.token)}`).join(' · ') || '—';
+
+const receivedText = item => {
+  const order = item.order;
+  if (!order?.takeAmount) return '';
+  return order.takeMeta ? `${formatUnits(order.takeAmount, order.takeMeta.decimals)} ${order.takeMeta.symbol}` : `${order.takeAmount} base units`;
+};
+
 export function buildCaseReport({ view, findings, caseFile, labels, insights, destinations, balances }) {
-  const pins = (caseFile?.pins ?? []).map(pin => ({
-    ...pin,
-    label: labels.get(pin.address) ?? null,
-  }));
-  const keyWallets = pins.length ? pins : [...findings.peers.entries()]
-    .sort((a, b) => (b[1].in.length + b[1].out.length) - (a[1].in.length + a[1].out.length))
-    .slice(0, 5)
-    .map(([address, flows]) => ({
+  const flows = flowIndex(view.rows);
+  const volume = new Map();
+  for (const entry of insights.timeline) volume.set(entry.counterparty, (volume.get(entry.counterparty) ?? 0) + (entry.usd ?? 0));
+  const wallet = (address, role, note) => {
+    const flow = flows.get(address);
+    const label = labels.get(address) ?? null;
+    return {
       address,
-      role: 'unknown',
-      label: labels.get(address) ?? null,
-      in: flows.in.length,
-      out: flows.out.length,
-    }));
+      role,
+      note: note ?? '',
+      label,
+      name: label?.entity ?? short(address),
+      labelNote: label ? [categoryLabel(label.category), label.private ? 'private label' : 'built-in label'].join(' · ') : '',
+      inText: flow ? totalsText(flow.in) : '—',
+      outText: flow ? totalsText(flow.out) : '—',
+    };
+  };
+  const pinned = (caseFile?.pins ?? []).map(pin => wallet(pin.address, pin.role, pin.note));
+  const pinnedAddresses = new Set(pinned.map(item => item.address));
+  const counterparts = [...volume.entries()]
+    .filter(([address]) => !pinnedAddresses.has(address))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([address]) => wallet(address, 'counterparty'));
   return {
     title: `Case report · ${short(view.root)}`,
     caseNumber: caseFile?.case_number ?? `ST-${view.root.slice(0, 4)}-${view.root.slice(-4)}`.toUpperCase(),
@@ -36,8 +70,10 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       outbound: findings.outgoing,
       depth: view.depth,
       partial: view.remaining > 0,
+      poisoning: insights.poisoning ?? 0,
+      notes: (caseFile?.notes ?? []).length,
     },
-    keyWallets,
+    keyWallets: [...pinned, ...counterparts],
     topFlows: insights.largest.map(entry => ({
       time: entry.time,
       direction: entry.inbound ? 'In' : 'Out',
@@ -49,7 +85,8 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     })),
     bridges: insights.bridged.map(item => ({
       bridge: item.bridge.name,
-      amount: amount(item.units, item.decimals, item.token),
+      sent: amount(item.units, item.decimals, item.token),
+      received: receivedText(item),
       destinations: item.bridge.destinations,
       destination: destinations[item.key] || item.parsedDestination || 'Not recorded',
       signature: item.signature,
@@ -90,17 +127,18 @@ export function reportMarkdown(report) {
   lines.push(`**Case number:** ${report.caseNumber}  `);
   lines.push(`**Wallet:** \`${report.wallet}\`  `);
   lines.push(`**Generated:** ${new Date(report.generatedAt).toISOString()}  `);
-  lines.push(`**Scope:** ${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial' : ''}`, '');
+  lines.push(`**Scope:** ${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial' : ''}  `);
+  lines.push(`**Address poisoning:** ${report.stats.poisoning} lookalike dust attempt${report.stats.poisoning === 1 ? '' : 's'} hidden from the transfers table.`, '');
   lines.push('## Summary', '', report.summary, '');
   lines.push('## Key wallets', '');
   for (const wallet of report.keyWallets) {
-    lines.push(`- \`${wallet.address}\` · ${wallet.role}${wallet.label ? ` · ${wallet.label.entity} (${categoryLabel(wallet.label.category)})` : ''}${wallet.in != null ? ` · in ${wallet.in} / out ${wallet.out}` : ''}${wallet.note ? ` · ${wallet.note}` : ''}`);
+    lines.push(`- **${wallet.name}**${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} · out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · \`${wallet.address}\``);
   }
   lines.push('', '## Top flows', '');
   for (const flow of report.topFlows) lines.push(`- ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · \`${flow.counterparty}\`${flow.label ? ` · ${flow.label}` : ''} · \`${flow.signature}\``);
   lines.push('', '## Bridges out', '');
   if (!report.bridges.length) lines.push('- No bridge transfers found.');
-  for (const bridge of report.bridges) lines.push(`- ${bridge.bridge} · ${bridge.amount} · destination ${bridge.destination} (${bridge.destinations}) · \`${bridge.signature}\``);
+  for (const bridge of report.bridges) lines.push(`- ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} (${bridge.destinations}) · \`${bridge.signature}\``);
   lines.push('', '## Likely deposit addresses', '');
   if (!report.deposits.length) lines.push('- None found.');
   for (const deposit of report.deposits) lines.push(`- \`${deposit.address}\` · ${deposit.confidence} confidence · ${deposit.reason}`);
@@ -156,7 +194,8 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   doc.setTextColor(20, 20, 20);
 
   line(report.wallet, 9, 'normal', 12);
-  line(`${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial trace' : ''}`, 9, 'normal', 18);
+  line(`${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial trace' : ''}`, 9, 'normal', 12);
+  line(`Address poisoning: ${report.stats.poisoning} lookalike dust attempt${report.stats.poisoning === 1 ? '' : 's'} hidden from the transfers table.`, 9, 'normal', 18);
 
   const heading = text => { y += 6; line(text, 13, 'bold', 18); };
 
@@ -164,14 +203,14 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   line(report.summary, 10, 'normal', 14);
 
   heading('Key wallets');
-  for (const wallet of report.keyWallets) line(`• ${wallet.address} · ${wallet.role}${wallet.label ? ` · ${wallet.label.entity}` : ''}${wallet.note ? ` · ${wallet.note}` : ''}`, 9, 'normal', 12);
+  for (const wallet of report.keyWallets) line(`• ${wallet.name}${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} / out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · ${wallet.address}`, 9, 'normal', 12);
 
   heading('Top flows');
   for (const flow of report.topFlows) line(`• ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · ${flow.counterparty}${flow.label ? ` · ${flow.label}` : ''}`, 9, 'normal', 12);
 
   heading('Bridges out');
   if (!report.bridges.length) line('No bridge transfers found.', 9);
-  for (const bridge of report.bridges) line(`• ${bridge.bridge} · ${bridge.amount} · destination ${bridge.destination} · ${bridge.destinations}`, 9, 'normal', 12);
+  for (const bridge of report.bridges) line(`• ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} · ${bridge.destinations}`, 9, 'normal', 12);
 
   heading('Likely deposit addresses');
   if (!report.deposits.length) line('None found.', 9);
@@ -233,9 +272,10 @@ export function summaryCardDataUrl(report) {
     [`${report.stats.inbound}/${report.stats.outbound}`, 'transfers in/out'],
     [String(report.bridges.length), 'bridge transfers'],
     [String(report.deposits.length), 'deposit signals'],
+    [String(report.stats.poisoning), 'poisoning attempts'],
   ];
   stats.forEach(([value, label], index) => {
-    const x = 64 + index * 268;
+    const x = 64 + index * 214;
     ctx.fillStyle = '#14e8b5';
     ctx.font = 'bold 44px Inter, Arial, sans-serif';
     ctx.fillText(value, x, 300);
@@ -252,22 +292,38 @@ export function summaryCardDataUrl(report) {
   if (report.keyWallets.length) {
     ctx.fillStyle = '#14e8b5';
     ctx.font = 'bold 17px Inter, Arial, sans-serif';
-    ctx.fillText('Key wallets', 64, 500);
+    ctx.fillText('Key wallets', 64, 486);
     ctx.font = '15px Inter, Arial, sans-serif';
-    report.keyWallets.slice(0, 3).forEach((wallet, index) => {
+    report.keyWallets.slice(0, 2).forEach((wallet, index) => {
       ctx.fillStyle = '#aab6c8';
-      const name = wallet.label?.entity ?? `${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}`;
-      const note = wallet.note ? ` · ${wallet.note}` : '';
-      const line = `${name} · ${wallet.role}${note}`;
-      ctx.fillText(line.length > 96 ? `${line.slice(0, 94)}…` : line, 64, 526 + index * 22);
+      const line = `${wallet.name} · ${wallet.role} · in ${wallet.inText} / out ${wallet.outText}`;
+      ctx.fillText(line.length > 118 ? `${line.slice(0, 116)}…` : line, 64, 508 + index * 20);
     });
   }
 
+  if (report.notes.length) {
+    ctx.fillStyle = '#14e8b5';
+    ctx.font = 'bold 17px Inter, Arial, sans-serif';
+    ctx.fillText('Notes', 64, 548);
+    ctx.font = '14px Inter, Arial, sans-serif';
+    ctx.fillStyle = '#aab6c8';
+    report.notes.slice(0, 2).forEach((note, index) => {
+      const line = `${note.target_type === 'transaction' ? 'tx' : 'wallet'} ${note.target} · ${note.body}`;
+      ctx.fillText(line.length > 118 ? `${line.slice(0, 116)}…` : line, 64, 566 + index * 18);
+    });
+  }
+
+  ctx.fillStyle = '#7f8ea3';
+  ctx.font = '13px Inter, Arial, sans-serif';
+  ctx.fillText(`${report.keyWallets.length} key wallets · ${report.stats.notes} notes · ${report.stats.poisoning} poisoning attempts`, 64, 606);
+
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '16px Inter, Arial, sans-serif';
-  ctx.fillText(report.disclaimer, 64, 590);
+  ctx.font = '15px Inter, Arial, sans-serif';
+  ctx.fillText(report.disclaimer, 64, 626);
+  ctx.textAlign = 'right';
   ctx.fillStyle = '#14e8b5';
-  ctx.fillText('sol-trace.app', 64, 620);
+  ctx.fillText('sol-trace.app', 1136, 626);
+  ctx.textAlign = 'left';
   return canvas.toDataURL('image/png');
 }
 

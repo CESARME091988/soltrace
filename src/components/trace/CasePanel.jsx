@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pin, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import Address from '@/components/Address';
@@ -12,7 +12,7 @@ export const pinRoles = [
   ['bridge', 'Bridge'], ['exit', 'Exit'], ['deposit', 'Deposit'], ['unknown', 'Unknown'],
 ];
 
-export default function CasePanel({ view, file, labelFor, labels, onSave, onAddLabel, onDeleteLabel, busy }) {
+export default function CasePanel({ view, file, labelFor, labels, onSave, onAddLabel, onDeleteLabel, onDraft, busy }) {
   const [summary, setSummary] = useState(file?.summary ?? '');
   const [pins, setPins] = useState(file?.pins ?? []);
   const [notes, setNotes] = useState(file?.notes ?? []);
@@ -38,6 +38,9 @@ export default function CasePanel({ view, file, labelFor, labels, onSave, onAddL
     .map(item => `${formatUnits(item.units, item.decimals)} ${tokenName(item.token)}`).join(' · ') || '—';
 
   const mine = useMemo(() => [...labels.values()].filter(label => label.private), [labels]);
+
+  // The case report exports the panel as it stands, saved or not.
+  useEffect(() => { onDraft?.({ summary, pins, notes }); }, [summary, pins, notes, onDraft]);
 
   function addPin(event) {
     event.preventDefault();
