@@ -103,7 +103,8 @@
 .tl-link { font-family: var(--font-mono); font-size: 11px; color: var(--st-emerald, #14e8b5); }
 .tl-largest { background: rgba(245, 185, 66, 0.06); }
 .tl-largest .tl-amount { color: #f5b942; }
-.tl-manual .tl-chain {
+.tl-manual .tl-chain,
+.tl-bridge .tl-chain {
   padding: 1px 6px;
   border: 1px solid var(--st-border, #263449);
   border-radius: 5px;
@@ -113,6 +114,7 @@
   color: var(--st-violet, #c7a8ff);
 }
 .tl-note { color: var(--st-text-2, #aab6c8); }
+.tl-bridge-label { color: #c7a8ff; }
 .tl-delete { margin-left: auto; color: var(--st-text-3, #94a3b8); }
 .tl-delete:hover { color: #f05268; }
 .tl-add { margin-top: 12px; }
@@ -155,6 +157,8 @@
 }
 .bridge-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
 .bridge-name { font-size: 13px; font-weight: 600; color: var(--st-violet, #c7a8ff); }
+.bridge-group { margin: 14px 0 8px; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--st-text-3, #94a3b8); }
+.bridge-direction { margin-left: 6px; padding: 1px 5px; border-radius: 4px; font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; background: rgba(153, 69, 255, 0.18); color: #c7a8ff; }
 .bridge-head time { font-family: var(--font-mono); font-size: 11px; color: var(--st-text-3, #94a3b8); }
 .bridge-amount { font-size: 13px; color: var(--st-text, #f1f5f9); }
 .bridge-meta { font-size: 11.5px; color: var(--st-text-3, #94a3b8); }

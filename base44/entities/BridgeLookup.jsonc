@@ -1,0 +1,55 @@
+{
+  "name": "BridgeLookup",
+  "type": "object",
+  "properties": {
+    "bridge": {
+      "type": "string",
+      "enum": [
+        "wormhole",
+        "mayan",
+        "relay",
+        "cctp"
+      ]
+    },
+    "signature": {
+      "type": "string",
+      "maxLength": 90
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "resolved",
+        "pending",
+        "unavailable"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "gray"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "bridge",
+    "signature",
+    "status",
+    "expires_at"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

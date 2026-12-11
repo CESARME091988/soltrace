@@ -6,13 +6,14 @@ import LabelBadge from '@/components/trace/LabelBadge';
 import { categoryOptions } from '@/lib/entity-labels';
 import { formatUsd, amountText } from '@/lib/trace-insights';
 import { short, tokenName } from '@/lib/trace-model';
+import { hopChain, hopAddress } from '@/lib/bridge-hops';
 
 const localDate = seconds => new Date(seconds * 1000).toLocaleDateString('en-CA');
 const localTime = seconds => new Date(seconds * 1000).toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 const emptyEvent = { chain: 'ethereum', at: '', amount_usd: '', token: '', address: '', note: '' };
 
-export default function TraceTimeline({ entries, gaps, largest, events, onAddEvent, onDeleteEvent, labelFor, busy }) {
+export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], onAddEvent, onDeleteEvent, labelFor, busy }) {
   const [minUsd, setMinUsd] = useState('');
   const [token, setToken] = useState('all');
   const [category, setCategory] = useState('all');
@@ -21,7 +22,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, onAddEve
   const [draft, setDraft] = useState(emptyEvent);
   const [formOpen, setFormOpen] = useState(false);
 
-  const tokens = useMemo(() => [...new Set(entries.map(entry => entry.token))], [entries]);
+  const tokens = useMemo(() => [...new Set([...entries.map(entry => entry.token), ...bridges.map(hop => hop.token)])], [entries, bridges]);
   const largestKeys = useMemo(() => new Set(largest.map(entry => entry.key)), [largest]);
 
   const filtered = useMemo(() => entries.filter(entry => {
@@ -43,10 +44,22 @@ export default function TraceTimeline({ entries, gaps, largest, events, onAddEve
     return true;
   }), [events, from, to, token, category]);
 
+  // Cross-chain hops sit in the same list as on-chain flows and manual events.
+  const bridgeRows = useMemo(() => bridges.filter(hop => {
+    if (minUsd) return false;
+    if (token !== 'all' && hop.token !== token) return false;
+    if (category !== 'all') return false;
+    const day = localDate(hop.time);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
+    return true;
+  }), [bridges, minUsd, token, category, from, to]);
+
   const rows = useMemo(() => [
     ...filtered.map(entry => ({ kind: 'chain', time: entry.time, entry })),
+    ...bridgeRows.map(hop => ({ kind: 'bridge', time: hop.time, hop })),
     ...manual.map(event => ({ kind: 'manual', time: Math.floor(new Date(event.at).getTime() / 1000), event })),
-  ].sort((a, b) => b.time - a.time), [filtered, manual]);
+  ].sort((a, b) => b.time - a.time), [filtered, bridgeRows, manual]);
 
   async function submit(event) {
     event.preventDefault();
@@ -88,6 +101,16 @@ export default function TraceTimeline({ entries, gaps, largest, events, onAddEve
           <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
           <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
           <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
+        </div>
+      </li> : row.kind === 'bridge' ? <li key={row.hop.key} className="tl-row tl-bridge">
+        <div className="tl-when"><time dateTime={new Date(row.hop.time * 1000).toISOString()}>{localTime(row.hop.time)}</time><span>{localDate(row.hop.time)}</span></div>
+        <div className="tl-what">
+          <span className={`tl-dir tl-dir--${row.hop.direction === 'in' ? 'in' : 'out'}`}>{row.hop.direction === 'in' ? 'In' : 'Out'}</span>
+          <span className="tl-bridge-label">Bridge transfer {row.hop.direction === 'in' ? 'received' : 'detected'} · {row.hop.bridgeName}</span>
+          <span className="tl-amount mono">{row.hop.direction === 'in' ? 'received' : 'sent'} {amountText(row.hop.units, row.hop.decimals, row.hop.token)}</span>
+          {hopChain(row.hop) && <span className="tl-chain">{row.hop.direction === 'in' ? `from ${hopChain(row.hop)}` : `destination ${hopChain(row.hop)}`}</span>}
+          {hopAddress(row.hop) && <span className="mono tl-peer">{short(hopAddress(row.hop))}</span>}
+          <a className="tl-link" href={row.hop.explorerUrl} target="_blank" rel="noreferrer">{short(row.hop.signature)} ↗</a>
         </div>
       </li> : <li key={row.event.id} className="tl-row tl-manual">
         <div className="tl-when"><time dateTime={row.event.at}>{localTime(row.time)}</time><span>{localDate(row.time)}</span></div>

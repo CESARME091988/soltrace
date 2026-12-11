@@ -20,30 +20,37 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
     const edges = [...base.edges];
     const seen = new Set();
     for (const item of bridged) {
-      // One bridge node per destination chain, so each exit has its own hop.
-      const chain = item.order?.chainName ?? '';
+      // One bridge node per chain, so each hop has its own exit or entry.
+      const inbound = item.direction === 'in';
+      const chain = inbound ? (item.sourceChain || '') : (item.destChain || item.order?.chainName || '');
       const id = chain ? `bridge:${item.bridge.id}:${chain}` : `bridge:${item.bridge.id}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const name = chain ? `${item.bridge.name} · ${chain}` : item.bridge.name;
-      nodes.push({
-        id,
-        data: { address: id, type: 'program', label: name, calloutLabel: `Bridge · ${name}`, labelTone: 'violet' },
-        position: { x: 0, y: 0 },
-        ariaLabel: name,
-      });
+      const edgeId = `bridge-path:${id}:${inbound ? 'in' : 'out'}`;
+      if (seen.has(edgeId)) continue;
+      seen.add(edgeId);
+      const name = chain
+        ? inbound ? `${chain} → ${item.bridge.name}` : `${item.bridge.name} → ${chain}`
+        : item.bridge.name;
+      if (!nodes.some(node => node.id === id)) {
+        nodes.push({
+          id,
+          data: { address: id, type: 'program', label: name, calloutLabel: `Bridge · ${name}`, labelTone: 'violet' },
+          position: { x: 0, y: 0 },
+          ariaLabel: name,
+        });
+      }
+      const color = inbound ? '#1f8a52' : '#9945ff';
       edges.push({
-        id: `bridge-path:${id}`,
-        source: view.root,
-        target: id,
-        color: '#9945ff',
+        id: edgeId,
+        source: inbound ? id : view.root,
+        target: inbound ? view.root : id,
+        color,
         type: 'funds',
         interactionWidth: 0,
         selectable: false,
         focusable: false,
         data: { transfers: [] },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#9945ff' },
-        ariaLabel: `Bridged out through ${name}`,
+        markerEnd: { type: MarkerType.ArrowClosed, color },
+        ariaLabel: inbound ? `Bridge transfer received from ${name}` : `Bridged out through ${name}`,
       });
     }
     return { nodes, edges };

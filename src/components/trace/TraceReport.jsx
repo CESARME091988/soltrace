@@ -23,7 +23,9 @@ import TraceBridges from '@/components/trace/TraceBridges';
 import TraceTimeline from '@/components/trace/TraceTimeline';
 import CasePanel from '@/components/trace/CasePanel';
 import TraceCaseExport from '@/components/trace/TraceCaseExport';
-import { bridgedOut, bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps, usdValue } from '@/lib/trace-insights';
+import { bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps, usdValue } from '@/lib/trace-insights';
+import { bridgeHops, applyEnrichment, outboundHops, inboundHops } from '@/lib/bridge-hops';
+import useBridgeEnrichment from '@/hooks/useBridgeEnrichment';
 import { counterpartyForwarding } from '@/lib/trace-forwarding';
 import { buildCaseReport } from '@/lib/case-report';
 import { getCaseData, saveCaseFile, addCaseEvent, deleteCaseEvent } from '@/lib/case-data';
@@ -69,7 +71,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const tablePeers = useMemo(() => day
     ? traceFindings({ ...view, rows: view.rows.filter(row => utcDay(row.time) === day) }).peers
     : allPeers, [view, day, allPeers]);
-  const bridged = useMemo(() => bridgedOut(clean), [clean]);
+  // Detection runs on the dust-filtered rows; destination details resolve in
+  // the background and never block the document.
+  const hops = useMemo(() => bridgeHops(clean, { hidden: poisoned.hidden }), [clean, poisoned]);
+  const bridgeLookup = useBridgeEnrichment(hops);
+  const allHops = useMemo(() => applyEnrichment(hops, bridgeLookup.data?.rows), [hops, bridgeLookup.data]);
+  const bridged = useMemo(() => outboundHops(allHops), [allHops]);
+  const bridgedIn = useMemo(() => inboundHops(allHops), [allHops]);
   const bridgeSum = useMemo(() => bridgeTotals(bridged), [bridged]);
   const readForwarding = useServerFn(counterpartyForwarding);
   const forwardingTargets = useMemo(() => {
@@ -114,10 +122,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     findings: full,
     caseFile: activeCase,
     labels,
-    insights: { bridged, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length },
+    insights: { bridged, bridgedIn, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length },
     destinations,
     balances: balances.data,
-  }), [clean, full, activeCase, labels, bridged, deposits, entries, largest, events, destinations, balances.data, poisoned]);
+  }), [clean, full, activeCase, labels, bridged, bridgedIn, deposits, entries, largest, events, destinations, balances.data, poisoned]);
 
   async function handleSave(patch) {
     setSaving(true);
@@ -178,13 +186,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'counterparties',
       title: 'Counterparties',
       note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
-      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={bridged} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament}/>,
+      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={allHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament}/>,
     }] : []),
     {
       id: 'timeline',
       title: 'Timeline',
       note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
-      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy}/></div>,
+      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={allHops} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy}/></div>,
     },
     {
       id: 'transfers',
@@ -201,8 +209,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     {
       id: 'bridges',
       title: 'Bridged out',
-      note: 'Transfers into a known bridge program. Destination chains come from the bridge table; the address is confirmed on the bridge explorer.',
-      body: <div className="doc-body"><TraceBridges bridged={bridged} totals={bridgeSum} destinations={destinations} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))}/></div>,
+      note: 'Bridge transfers detected from the programs a transaction invoked. Destination details come from the bridge lookup where one is public; the address is confirmed on the bridge explorer.',
+      body: <div className="doc-body"><TraceBridges hops={allHops} totals={bridgeSum} destinations={destinations} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))}/></div>,
     },
     ...(investigationId && !readOnly ? [{
       id: 'case',

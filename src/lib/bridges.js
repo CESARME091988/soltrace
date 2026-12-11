@@ -2,6 +2,60 @@
 // transaction (including inner instructions) and the parsed `source` label
 // Helius returns, so a bridge is recognised even when the transfer goes to an
 // order account rather than a labeled address.
+//
+// One registry drives every detector, the graph, the timeline and the case
+// report. deBridge is the first entry: its detection and order decoding are
+// unchanged.
+
+export const WORMHOLE_CHAINS = {
+  1: 'Solana',
+  2: 'Ethereum',
+  4: 'BNB Smart Chain',
+  5: 'Polygon',
+  6: 'Avalanche',
+  21: 'Sui',
+  22: 'Aptos',
+  23: 'Arbitrum',
+  24: 'Optimism',
+  30: 'Base',
+  32: 'Sei',
+  38: 'Linea',
+  44: 'Unichain',
+  47: 'HyperEVM',
+  48: 'Monad',
+};
+
+export const CCTP_DOMAINS = {
+  0: 'Ethereum',
+  1: 'Avalanche',
+  2: 'OP Mainnet',
+  3: 'Arbitrum',
+  5: 'Solana',
+  6: 'Base',
+  7: 'Polygon PoS',
+  10: 'Unichain',
+  11: 'Linea',
+  16: 'Sei',
+  17: 'BNB Smart Chain',
+  19: 'HyperEVM',
+  21: 'Ink',
+};
+
+// Chain ids arrive as numbers, numeric strings or already-human names.
+export function chainName(kind, id) {
+  if (id === null || id === undefined || id === '') return '';
+  if (typeof id === 'string' && !/^\d+$/.test(id)) return id;
+  const numeric = Number(id);
+  const table = kind === 'cctp' ? CCTP_DOMAINS : WORMHOLE_CHAINS;
+  return table[numeric] ?? `chain id ${id}`;
+}
+
+export const WORMHOLE_TOKEN_BRIDGE = 'wormDTUJ6AWPNvk59vGQbDvGJmqbDTdgWgAqcLBCgUb';
+export const WORMHOLE_CORE = 'worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth';
+export const RELAY_DEPOSITORY = '99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2';
+export const RELAY_VAULT = '7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ';
+export const MAYAN_DEPOSIT_ADDRESSES = 'GFRP4yXUjvcQemf2zRJN8w9sPNaDk5PyBUQdPHD1AzLp';
+
 export const bridges = [
   {
     id: 'debridge',
@@ -11,27 +65,84 @@ export const bridges = [
     programs: ['src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4'],
     explorer: signature => `https://app.debridge.finance/?tx=${signature}`,
     explorerName: 'deBridge',
+    lookup: null,
+    rank: 0,
   },
   {
     id: 'wormhole',
-    name: 'Wormhole (Portal)',
-    destinations: 'Ethereum, Base, Arbitrum, Polygon, BNB',
+    name: 'Wormhole',
+    destinations: 'Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain, Avalanche, Optimism, Sui, Aptos',
     sources: ['WORMHOLE', 'PORTAL'],
-    programs: [
-      'wormDTUJ6AWPNvk59vGQbDvGJmqbDTdgWgAqcLBCgUb',
-      'worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth',
-    ],
+    programs: [WORMHOLE_TOKEN_BRIDGE, WORMHOLE_CORE],
+    // Only the Token Bridge moves an asset; the Core Bridge alone is a message.
+    transferPrograms: [WORMHOLE_TOKEN_BRIDGE],
+    infrastructure: [WORMHOLE_TOKEN_BRIDGE, WORMHOLE_CORE],
+    lookup: 'https://api.wormholescan.io/api/v1/operations?txHash={sig}',
     explorer: signature => `https://wormholescan.io/#/tx/${signature}?network=Mainnet`,
     explorerName: 'Wormholescan',
+    rank: 4,
+    rail: true,
   },
   {
     id: 'mayan',
-    name: 'Mayan Finance',
-    destinations: 'Ethereum, Base, Arbitrum, Polygon, BNB',
+    name: 'Mayan',
+    destinations: 'Ethereum, Base, Arbitrum, Polygon, BNB Smart Chain, Avalanche, Optimism',
     sources: ['MAYAN'],
-    programs: [],
+    programs: [
+      'mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny',
+      'BLZRi6frs4X4DNLw56V4EXai1b6QVESN1BhHBTYM9VcY',
+      'dkpZqrxHFrhziEMQ931GLtfy11nFkCsfMftH9u6QwBU',
+      'Gx9rivpS3YR8pBFwMuP6omYqVxunpLvLkNn7ubNyuZZ5',
+      'FC4eXxkyrMPTjiYUpp4EAnkmwMbQyZ6NDCh1kfLn6vsf',
+      MAYAN_DEPOSIT_ADDRESSES,
+    ],
+    // Auction, fee manager and payload writer never move a user's funds alone.
+    rolePrograms: [
+      '8QJmxZcEzwuYmCPy6XqgN2sHcYCcFq6AEfBMJZZuLo5a',
+      '5VtQHnhs2pfVEr68qQsbTRwKh4JV5GTu9mBHgHFxpHeQ',
+      'DwMLtdtJqJQkHzNcrdTBuWHJByJfgpKBnvFvzyKdy3cU',
+    ],
+    infrastructure: [MAYAN_DEPOSIT_ADDRESSES],
+    lookup: 'https://explorer-api.mayan.finance/v3/swap/trx/{sig}',
     explorer: signature => `https://explorer.mayan.finance/tx/${signature}`,
     explorerName: 'Mayan explorer',
+    rank: 2,
+  },
+  {
+    id: 'relay',
+    name: 'Relay',
+    destinations: 'Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Smart Chain',
+    sources: ['RELAY'],
+    programs: [RELAY_DEPOSITORY],
+    infrastructure: [RELAY_DEPOSITORY, RELAY_VAULT],
+    // Relay's requests API now needs a key, so enrichment is on-chain only.
+    lookup: null,
+    explorer: signature => `https://relay.link/transaction/${signature}`,
+    explorerName: 'Relay',
+    rank: 3,
+  },
+  {
+    id: 'cctp',
+    name: 'Circle CCTP',
+    destinations: 'Ethereum, Base, Arbitrum, Avalanche, OP Mainnet, Polygon, Unichain, Linea, Sei, BNB Smart Chain',
+    sources: ['CIRCLE_CCTP', 'CCTP'],
+    programs: [
+      'CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe',
+      'CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC',
+      'CCTPiPYPc6AsJuwueEnWgSgucamXDZwBd53dQ11YiKX3',
+      'CCTPmbSD7gX1bxKPAmg77w8oFzNFpaQiQUWD43TKaecd',
+    ],
+    infrastructure: [
+      'CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe',
+      'CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC',
+      'CCTPiPYPc6AsJuwueEnWgSgucamXDZwBd53dQ11YiKX3',
+      'CCTPmbSD7gX1bxKPAmg77w8oFzNFpaQiQUWD43TKaecd',
+    ],
+    lookup: 'https://iris-api.circle.com/v2/messages/5?transactionHash={sig}',
+    explorer: signature => `https://solscan.io/tx/${signature}`,
+    explorerName: 'Solscan',
+    rank: 5,
+    rail: true,
   },
   {
     id: 'allbridge',
@@ -41,24 +152,23 @@ export const bridges = [
     programs: [],
     explorer: () => 'https://core.allbridge.io/',
     explorerName: 'Allbridge',
-  },
-  {
-    id: 'cctp',
-    name: 'Circle CCTP (USDC)',
-    destinations: 'Ethereum, Base, Arbitrum, Avalanche, OP Mainnet, Polygon',
-    sources: ['CIRCLE_CCTP', 'CCTP'],
-    programs: [
-      'CCTPmbSD7gX1bxKPAmg77w8oFzNFpaQiQUWD43TKaecd',
-      'CCTPiPYPc6AsJuwueEnWgSgucamXDZwBd53dQ11YiKX3',
-      'CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC',
-      'CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe',
-    ],
-    explorer: signature => `https://solscan.io/tx/${signature}`,
-    explorerName: 'Solscan',
+    lookup: null,
+    rank: 9,
   },
 ];
 
+export const BRIDGE_REGISTRY = bridges;
+
 export const bridgeById = id => bridges.find(bridge => bridge.id === id) ?? null;
+
+// Program id -> bridge, first registry entry winning, so deBridge keeps its
+// precedence.
+const byProgram = new Map();
+for (const bridge of bridges) for (const program of bridge.programs ?? []) if (!byProgram.has(program)) byProgram.set(program, bridge);
+export const bridgeForProgram = program => byProgram.get(program) ?? null;
+
+const infrastructure = new Set(bridges.flatMap(bridge => bridge.infrastructure ?? []));
+export const isBridgeInfrastructure = address => infrastructure.has(address);
 
 export function matchBridge(row) {
   const source = String(row?.source ?? '').toUpperCase();
@@ -67,6 +177,19 @@ export function matchBridge(row) {
     bridge.programs.some(program => programs.includes(program)) ||
     bridge.sources.some(alias => source.includes(alias))) ?? null;
 }
+
+// Routers wrap a bridge call; the hop belongs to the bridge that moved the funds.
+export const ROUTER_PROGRAMS = {
+  JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4: 'Jupiter aggregator',
+  JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB: 'Jupiter v4',
+  JUP3c2Uh3WA4Ng34tw6kPd2G4C5BB21Xo36Je1s32Ph: 'Jupiter v3',
+  TSLvdd1pWpHVjahSpsvCXUbgwsL3JAcvokwaKt1eokM: 'Titan router',
+};
+
+export const routerFor = programs => {
+  const hit = (programs ?? []).find(program => ROUTER_PROGRAMS[program]);
+  return hit ? ROUTER_PROGRAMS[hit] : '';
+};
 
 // ── deBridge DLN order decoding ────────────────────────────
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -103,7 +226,7 @@ const evmTokens = {
 
 export const evmToken = address => evmTokens[String(address ?? '').toLowerCase()] ?? null;
 
-function base58ToHex(value) {
+export function base58ToHex(value) {
   const text = String(value ?? '');
   let n = 0n;
   for (const character of text) {
@@ -173,3 +296,13 @@ export function rowOrders(instructions = []) {
 export const orderDestination = order => order?.receiver
   ? `${order.chainName ?? 'Destination chain'} · ${order.receiver}`
   : order?.chainName ?? '';
+
+// Relay deposits carry a 32-byte order id at bytes 16..48 of the instruction
+// data. The row keeps bridge instruction data only, so this stays cheap.
+export function relayOrderId(row) {
+  const instruction = (row?.ix ?? []).find(entry => entry?.p === RELAY_DEPOSITORY && entry?.d);
+  if (!instruction) return '';
+  const hex = base58ToHex(instruction.d);
+  if (hex.length < 96) return '';
+  return hex.slice(32, 96);
+}

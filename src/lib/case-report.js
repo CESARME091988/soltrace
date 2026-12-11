@@ -2,6 +2,7 @@ import { short, tokenName, totals, utc } from '@/lib/trace-model';
 import { formatUnits } from '@/components/Amount';
 import { formatUsd, amountText } from '@/lib/trace-insights';
 import { categoryLabel } from '@/lib/entity-labels';
+import { bridgeCounts } from '@/lib/bridge-hops';
 
 export const DISCLAIMER = 'Observation, not attribution. On-chain data only; no wallet or person is accused.';
 export const FOOTER = 'Traced with SolTrace — sol-trace.app';
@@ -31,6 +32,23 @@ const receivedText = item => {
   if (!order?.takeAmount) return '';
   return order.takeMeta ? `${formatUnits(order.takeAmount, order.takeMeta.decimals)} ${order.takeMeta.symbol}` : `${order.takeAmount} base units`;
 };
+
+// One shape for every bridge hop, inbound or outbound.
+const hopRow = (item, destinations) => ({
+  bridge: item.bridge.name,
+  direction: item.direction === 'in' ? 'in' : 'out',
+  sent: amount(item.units, item.decimals, item.token),
+  received: receivedText(item) || item.receivedFormatted || '',
+  destinations: item.bridge.destinations,
+  destination: destinations[item.key] || item.destAddress || item.parsedDestination || 'Not recorded',
+  chain: (item.direction === 'in' ? item.sourceChain : item.destChain) || item.order?.chainName || '',
+  address: (item.direction === 'in' ? item.sourceAddress : item.destAddress) || '',
+  status: item.status || '',
+  unavailable: item.enrichment === 'unavailable',
+  signature: item.signature,
+  explorer: item.explorerUrl,
+  time: item.time,
+});
 
 export function buildCaseReport({ view, findings, caseFile, labels, insights, destinations, balances }) {
   const flows = flowIndex(view.rows);
@@ -83,15 +101,8 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
     })),
-    bridges: insights.bridged.map(item => ({
-      bridge: item.bridge.name,
-      sent: amount(item.units, item.decimals, item.token),
-      received: receivedText(item),
-      destinations: item.bridge.destinations,
-      destination: destinations[item.key] || item.parsedDestination || 'Not recorded',
-      signature: item.signature,
-      time: item.time,
-    })),
+    bridges: insights.bridged.map(item => hopRow(item, destinations)),
+    bridgesIn: (insights.bridgedIn ?? []).map(item => hopRow(item, destinations)),
     deposits: insights.deposits.map(deposit => ({ address: deposit.address, confidence: deposit.confidence, reason: deposit.reason })),
     timeline: insights.timeline.slice(0, 40).map(entry => ({
       time: entry.time,
@@ -114,7 +125,8 @@ function autoSummary(view, findings, insights) {
   const parts = [`${view.rows.length} finalized transactions across ${view.pages} pages for ${view.root}.`];
   if (findings.first !== Infinity) parts.push(`Observed activity runs ${utc(findings.first)} to ${utc(findings.last)}.`);
   parts.push(`${findings.incoming} inbound and ${findings.outgoing} outbound direct transfers with ${findings.peers.size} counterparties.`);
-  if (insights.bridged.length) parts.push(`${insights.bridged.length} bridge transfer(s) leave Solana through ${[...new Set(insights.bridged.map(item => item.bridge.name))].join(', ')}.`);
+  if (insights.bridged.length) parts.push(`${insights.bridged.length} bridge transfer(s) leave Solana: ${bridgeCounts(insights.bridged).map(([name, count]) => `${count} via ${name}`).join(', ')}.`);
+  if (insights.bridgedIn?.length) parts.push(`${insights.bridgedIn.length} bridge transfer(s) arrive on Solana: ${bridgeCounts(insights.bridgedIn).map(([name, count]) => `${count} via ${name}`).join(', ')}.`);
   if (insights.deposits.length) parts.push(`${insights.deposits.length} wallet(s) look like exchange deposit addresses.`);
   return parts.join(' ');
 }
@@ -138,7 +150,10 @@ export function reportMarkdown(report) {
   for (const flow of report.topFlows) lines.push(`- ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · \`${flow.counterparty}\`${flow.label ? ` · ${flow.label}` : ''} · \`${flow.signature}\``);
   lines.push('', '## Bridges out', '');
   if (!report.bridges.length) lines.push('- No bridge transfers found.');
-  for (const bridge of report.bridges) lines.push(`- ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} (${bridge.destinations}) · \`${bridge.signature}\``);
+  for (const bridge of report.bridges) lines.push(`- ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} (${bridge.destinations})${bridge.status ? ` · ${bridge.status}` : ''}${bridge.unavailable ? ' · destination details unavailable' : ''} · \`${bridge.signature}\``);
+  lines.push('', '## Bridges in', '');
+  if (!(report.bridgesIn ?? []).length) lines.push('- No bridge transfers received.');
+  for (const bridge of report.bridgesIn ?? []) lines.push(`- ${bridge.bridge} · received ${bridge.sent} on Solana${bridge.chain ? ` · source ${bridge.chain}` : ''}${bridge.address ? ` · \`${bridge.address}\`` : ''}${bridge.status ? ` · ${bridge.status}` : ''} · \`${bridge.signature}\``);
   lines.push('', '## Likely deposit addresses', '');
   if (!report.deposits.length) lines.push('- None found.');
   for (const deposit of report.deposits) lines.push(`- \`${deposit.address}\` · ${deposit.confidence} confidence · ${deposit.reason}`);
@@ -210,7 +225,11 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
 
   heading('Bridges out');
   if (!report.bridges.length) line('No bridge transfers found.', 9);
-  for (const bridge of report.bridges) line(`• ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} · ${bridge.destinations}`, 9, 'normal', 12);
+  for (const bridge of report.bridges) line(`• ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} · ${bridge.destinations}${bridge.status ? ` · ${bridge.status}` : ''}${bridge.unavailable ? ' · destination details unavailable' : ''}`, 9, 'normal', 12);
+
+  heading('Bridges in');
+  if (!(report.bridgesIn ?? []).length) line('No bridge transfers received.', 9);
+  for (const bridge of report.bridgesIn ?? []) line(`• ${bridge.bridge} · received ${bridge.sent} on Solana${bridge.chain ? ` · source ${bridge.chain}` : ''}${bridge.address ? ` · ${bridge.address}` : ''}`, 9, 'normal', 12);
 
   heading('Likely deposit addresses');
   if (!report.deposits.length) line('None found.', 9);

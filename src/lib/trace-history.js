@@ -5,13 +5,21 @@ import { requireUser } from '@/lib/auth-middleware';
 import { activeTracePass } from '@/lib/trace-pass.server';
 import { tiers } from '@/lib/solana-tiers';
 import { includesCircleProgram } from '@/lib/trace-cctp.server';
-import { rowOrders } from '@/lib/bridges';
+import { bridges, rowOrders } from '@/lib/bridges';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
 
 export const getTracePass = createServerFn().middleware([requireUser]).handler(({ context }) => activeTracePass(context));
 
 const testTierInput = z.enum(['snapshot', 'deep', 'full']).optional();
+
+// Bridge instruction data is kept only for known bridge programs, so Relay's
+// order id and bridge detection both work from the saved row.
+const bridgePrograms = new Set(bridges.flatMap(bridge => bridge.programs ?? []));
+const bridgeInstructions = t => [...(t.instructions || []), ...(t.innerInstructions || []).flatMap(group => group.instructions || [])]
+  .filter(instruction => instruction?.programId && bridgePrograms.has(instruction.programId) && instruction.data)
+  .slice(0, 12)
+  .map(instruction => ({ p: instruction.programId, d: instruction.data }));
 
 export const getTraceAccess = createServerFn().middleware([requireUser])
   .validator(z.object({ testTier: testTierInput })).handler(({ context, data }) => ({ pass: activeTracePass(context, data.testTier) }));
@@ -63,6 +71,7 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       ...(full ? { memecoinTrades: memecoinTrades(t) } : {}),
       programs: [...new Set([...(t.instructions || []), ...(t.innerInstructions || []).flatMap(group => group.instructions || [])].map(i => i.programId).filter(Boolean))],
       orders: rowOrders(t.instructions),
+      ix: bridgeInstructions(t),
       transfers,
     };
   });

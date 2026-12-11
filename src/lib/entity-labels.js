@@ -39,6 +39,9 @@ export const seedLabels = [
   { address: 'src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4', chain: 'solana', entity: 'deBridge DLN', category: 'bridge', source: 'deBridge', source_url: solscan('src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4') },
   { address: 'CCTPmbSD7gX1bxKPAmg77w8oFzNFpaQiQUWD43TKaecd', chain: 'solana', entity: 'Circle CCTP', category: 'bridge', source: 'Circle', source_url: solscan('CCTPmbSD7gX1bxKPAmg77w8oFzNFpaQiQUWD43TKaecd') },
   { address: 'CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC', chain: 'solana', entity: 'Circle CCTP v2', category: 'bridge', source: 'Circle', source_url: solscan('CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC') },
+  { address: 'mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny', chain: 'solana', entity: 'Mayan bridge program', category: 'bridge', source: 'Mayan', source_url: solscan('mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny') },
+  { address: '99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2', chain: 'solana', entity: 'Relay depository', category: 'bridge', source: 'Relay', source_url: solscan('99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2') },
+  { address: '7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ', chain: 'solana', entity: 'Bridge program account', category: 'bridge', source: 'Relay', source_url: solscan('7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ') },
   // Programs and pools
   { address: 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', chain: 'solana', entity: 'Jupiter aggregator', category: 'protocol', source: 'Jupiter', source_url: 'https://jup.ag/' },
   { address: '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8', chain: 'solana', entity: 'Raydium AMM v4', category: 'dex_pool', source: 'Raydium', source_url: 'https://raydium.io/' },

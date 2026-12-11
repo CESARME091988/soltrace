@@ -79,7 +79,7 @@ const tailMatch = (a, b) => {
 };
 const nearMatch = (a, b) => a !== b && a.length > 8 && b.length > 8 && a.slice(0, 4) === b.slice(0, 4) && (a.slice(-4) === b.slice(-4) || tailMatch(a, b));
 
-const isDust = f => {
+export const isDust = f => {
   const units = BigInt(f.units);
   if (units <= 0n) return true;
   const decimals = Number(f.decimals ?? 0);
