@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import Address from '@/components/Address';
 import LabelBadge from '@/components/trace/LabelBadge';
@@ -13,6 +13,9 @@ const localTime = seconds => new Date(seconds * 1000).toLocaleString('en-US', { 
 
 const emptyEvent = { chain: 'ethereum', at: '', amount_usd: '', token: '', address: '', note: '' };
 
+// A trace can hold thousands of flows; the document stays readable by paging the list.
+const PAGE_SIZE = 50;
+
 export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], onAddEvent, onDeleteEvent, labelFor, busy }) {
   const [minUsd, setMinUsd] = useState('');
   const [token, setToken] = useState('all');
@@ -21,6 +24,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
   const [to, setTo] = useState('');
   const [draft, setDraft] = useState(emptyEvent);
   const [formOpen, setFormOpen] = useState(false);
+  const [page, setPage] = useState(0);
 
   const tokens = useMemo(() => [...new Set([...entries.map(entry => entry.token), ...bridges.map(hop => hop.token)])], [entries, bridges]);
   const largestKeys = useMemo(() => new Set(largest.map(entry => entry.key)), [largest]);
@@ -61,6 +65,13 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     ...manual.map(event => ({ kind: 'manual', time: Math.floor(new Date(event.at).getTime() / 1000), event })),
   ].sort((a, b) => b.time - a.time), [filtered, bridgeRows, manual]);
 
+  useEffect(() => { setPage(0); }, [minUsd, token, category, from, to]);
+
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const start = current * PAGE_SIZE;
+  const visible = useMemo(() => rows.slice(start, start + PAGE_SIZE), [rows, start]);
+
   async function submit(event) {
     event.preventDefault();
     if (!draft.at || !draft.note.trim()) { toast.error('Add a time and a note.'); return; }
@@ -94,7 +105,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     {gaps.length > 0 && <ul className="tl-gaps">{gaps.map(gap => <li key={gap.key}>{gap.text}</li>)}</ul>}
 
     <ol className="tl-list">
-      {rows.map(row => row.kind === 'chain' ? <li key={row.entry.key} className={largestKeys.has(row.entry.key) ? 'tl-row tl-largest' : 'tl-row'}>
+      {visible.map(row => row.kind === 'chain' ? <li key={row.entry.key} className={largestKeys.has(row.entry.key) ? 'tl-row tl-largest' : 'tl-row'}>
         <div className="tl-when"><time dateTime={new Date(row.entry.time * 1000).toISOString()}>{localTime(row.entry.time)}</time><span>{localDate(row.entry.time)}</span></div>
         <div className="tl-what">
           <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
@@ -124,6 +135,13 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
         </div>
       </li>)}
     </ol>
+    {rows.length > PAGE_SIZE && <div className="tl-pager">
+      <span className="tl-pager-info">Showing {start + 1}–{Math.min(start + PAGE_SIZE, rows.length)} of {rows.length} · page {current + 1} of {pages}</span>
+      <div className="tl-pager-actions">
+        <button type="button" className="st-btn-quiet" disabled={current === 0} onClick={() => setPage(current - 1)}><ChevronLeft size={14} aria-hidden="true"/> Prev</button>
+        <button type="button" className="st-btn-quiet" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Next <ChevronRight size={14} aria-hidden="true"/></button>
+      </div>
+    </div>}
     {!rows.length && <p className="doc-line">No flows match these filters.</p>}
 
     <div className="tl-add">
