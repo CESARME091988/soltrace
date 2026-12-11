@@ -74,8 +74,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // Detection runs on the dust-filtered rows; destination details resolve in
   // the background and never block the document.
   const hops = useMemo(() => bridgeHops(clean, { hidden: poisoned.hidden }), [clean, poisoned]);
-  const bridgeLookup = useBridgeEnrichment(hops);
-  const allHops = useMemo(() => applyEnrichment(hops, bridgeLookup.data?.rows), [hops, bridgeLookup.data]);
+  // Only the newest hops resolve automatically; older ones wait for a request.
+  const [enrichCap, setEnrichCap] = useState(50);
+  const bridgeLookup = useBridgeEnrichment(hops, enrichCap);
+  const allHops = useMemo(() => applyEnrichment(hops, bridgeLookup.rows), [hops, bridgeLookup.rows]);
   const bridged = useMemo(() => outboundHops(allHops), [allHops]);
   const bridgedIn = useMemo(() => inboundHops(allHops), [allHops]);
   const bridgeSum = useMemo(() => bridgeTotals(bridged), [bridged]);
@@ -210,7 +212,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'bridges',
       title: 'Bridged out',
       note: 'Bridge transfers detected from the programs a transaction invoked. Destination details come from the bridge lookup where one is public; the address is confirmed on the bridge explorer.',
-      body: <div className="doc-body"><TraceBridges hops={allHops} totals={bridgeSum} destinations={destinations} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))}/></div>,
+      body: <div className="doc-body"><TraceBridges hops={allHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))}/></div>,
     },
     ...(investigationId && !readOnly ? [{
       id: 'case',

@@ -56,12 +56,19 @@ export function bridgedOut(view) {
   return out.sort((a, b) => b.time - a.time);
 }
 
+// Totals sum decimal-adjusted token amounts: a 6-decimal token is always read
+// in whole units, never in raw base units.
 export function bridgeTotals(list) {
   const map = new Map();
   for (const item of list) {
     const key = `${item.bridge.id}:${item.token}`;
-    const entry = map.get(key) ?? { bridge: item.bridge, token: item.token, decimals: item.decimals, units: 0n, count: 0 };
-    entry.units += BigInt(item.units);
+    const decimals = Number.isInteger(item.decimals) ? item.decimals : 0;
+    const entry = map.get(key) ?? { bridge: item.bridge, token: item.token, decimals, units: 0n, count: 0 };
+    if (decimals > entry.decimals) {
+      entry.units *= 10n ** BigInt(decimals - entry.decimals);
+      entry.decimals = decimals;
+    }
+    entry.units += BigInt(item.units) * 10n ** BigInt(entry.decimals - decimals);
     entry.count += 1;
     map.set(key, entry);
   }

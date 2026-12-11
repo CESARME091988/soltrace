@@ -6,6 +6,7 @@ import { activeTracePass } from '@/lib/trace-pass.server';
 import { tiers } from '@/lib/solana-tiers';
 import { includesCircleProgram } from '@/lib/trace-cctp.server';
 import { bridges, rowOrders } from '@/lib/bridges';
+import { walletDeltas } from '@/lib/trace-balances';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
 
@@ -72,6 +73,9 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       programs: [...new Set([...(t.instructions || []), ...(t.innerInstructions || []).flatMap(group => group.instructions || [])].map(i => i.programId).filter(Boolean))],
       orders: rowOrders(t.instructions),
       ix: bridgeInstructions(t),
+      // Balance deltas catch bridges that burn or escrow inside their own
+      // instruction, where no transfer row exists.
+      deltas: walletDeltas(t, data.address),
       transfers,
     };
   });
