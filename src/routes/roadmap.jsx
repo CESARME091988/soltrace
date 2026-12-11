@@ -1,6 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
-import RoadmapScene from '@/components/report/RoadmapScene';
+import ProductRoadmap from '@/components/roadmap/ProductRoadmap';
 import { soltracePageMeta } from '@/lib/soltrace-page-meta';
-import '@/components/report/report.css';
-export const Route = createFileRoute('/roadmap')({ head: () => soltracePageMeta('SolTrace Coin roadmap', 'Explore plans for optional TRACE payments, holder discounts and new investigation features.', { path: '/roadmap' }), component: CoinRoadmap });
-function CoinRoadmap(){return <div className="report"><main className="scenes"><RoadmapScene /></main></div>;}
+
+export const Route = createFileRoute('/roadmap')({
+  head: () => soltracePageMeta(
+    'SolTrace roadmap | Shipped and upcoming features',
+    'Every SolTrace milestone that is live today, from the Solana wallet tracer to multi-bridge detection, plus what is in build next: token funding clusters, auto-trace summaries and wallet alerts.',
+    { path: '/roadmap' },
+  ),
+  component: ProductRoadmap,
+});

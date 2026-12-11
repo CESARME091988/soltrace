@@ -98,7 +98,7 @@ export default function Launcher() {
         <Link to="/roadmap" className="st-card">
           <span className="st-card-tag">Roadmap</span>
           <strong>What is live and what is next</strong>
-          <p>Free investigations are live. Coin payments and holder features are planned, not launched.</p>
+          <p>Every shipped milestone and what is in build next, from bridge coverage to token funding clusters.</p>
           <span className="st-card-cta"><Milestone size={12} aria-hidden="true" /> Read roadmap</span>
         </Link>
       </div>

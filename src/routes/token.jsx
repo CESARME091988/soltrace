@@ -51,14 +51,14 @@ function TokenPage() {
           <li><a href="/trace-token.json" className="st-btn-quiet">Token metadata JSON</a></li>
           <li><a href="/trace-token.png" className="st-btn-quiet">Token logo (PNG)</a></li>
           <li><a href={PAIR_URL} target="_blank" rel="noreferrer" className="st-btn-quiet">DEXTools pair</a></li>
-          <li><Link to="/roadmap" className="st-btn-quiet">Token roadmap</Link></li>
+          <li><Link to="/token-roadmap" className="st-btn-quiet">Token roadmap</Link></li>
         </ul>
       </section>
 
       <section className="st-panel">
         <h2>Roadmap</h2>
         <p>Free investigations are live. Coin payments, holder discounts and holder features are planned and not launched. No launch date has been announced.</p>
-        <Link to="/roadmap" className="st-btn-quiet">Read the full roadmap</Link>
+        <Link to="/token-roadmap" className="st-btn-quiet">Read the full token roadmap</Link>
       </section>
 
       <p className="st-footnote">Nothing on this page is investment advice. Token figures come from the token's published metadata, not from live market data.</p>

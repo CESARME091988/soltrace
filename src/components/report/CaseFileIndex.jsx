@@ -20,7 +20,7 @@ export default function CaseFileIndex() {
         <div className="start-actions">
           <Link to="/trace" className="action"><Radar size={15} aria-hidden="true" /> Trace a wallet</Link>
           <Link to="/knowledge" className="start-quiet">Knowledge base</Link>
-          <Link to="/roadmap" className="start-quiet">SolTrace Coin roadmap</Link>
+          <Link to="/roadmap" className="start-quiet">Roadmap</Link>
         </div>
       </header>
 

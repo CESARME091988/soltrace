@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { BookOpen, MessagesSquare, Search } from 'lucide-react';
+import { BookOpen, MessagesSquare, Milestone, Search } from 'lucide-react';
 import AppSwitcher from '@/components/app/AppSwitcher';
 import BrandMark from '@/components/app/BrandMark';
 import ProfileMenu from '@/components/app/ProfileMenu';
@@ -32,6 +32,9 @@ export default function GlobalTopBar({ module, onOpenCommand }) {
       </Link>
       <Link to="/knowledge" className="st-icon-btn" aria-label="Knowledge base" title="Knowledge base">
         <BookOpen size={17} aria-hidden="true" />
+      </Link>
+      <Link to="/roadmap" className="st-icon-btn" aria-label="Roadmap" title="Roadmap">
+        <Milestone size={17} aria-hidden="true" />
       </Link>
       {isLoadingAuth
         ? <span className="st-avatar" aria-hidden="true" />

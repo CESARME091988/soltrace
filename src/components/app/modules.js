@@ -130,7 +130,7 @@ export const modules = [
       { label: 'Overview', to: '/token' },
       { label: 'Live chart', to: '/token', hash: 'chart' },
       { label: 'Contract', to: '/token', hash: 'contract' },
-      { label: 'Roadmap', to: '/roadmap' },
+      { label: 'Token roadmap', to: '/token-roadmap' },
     ],
   },
   {
