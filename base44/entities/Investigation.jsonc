@@ -57,6 +57,18 @@
     "notify_email": {
       "type": "boolean",
       "default": false
+    },
+    "window_from": {
+      "type": "string",
+      "maxLength": 10
+    },
+    "window_to": {
+      "type": "string",
+      "maxLength": 10
+    },
+    "start_before": {
+      "type": "string",
+      "maxLength": 90
     }
   },
   "required": [

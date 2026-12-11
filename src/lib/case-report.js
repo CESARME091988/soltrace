@@ -3,6 +3,7 @@ import { formatUnits } from '@/components/Amount';
 import { formatUsd, amountText } from '@/lib/trace-insights';
 import { categoryLabel } from '@/lib/entity-labels';
 import { bridgeCounts } from '@/lib/bridge-hops';
+import { windowLabel } from '@/lib/trace-window';
 
 export const DISCLAIMER = 'Observation, not attribution. On-chain data only; no wallet or person is accused.';
 export const FOOTER = 'Traced with SolTrace — sol-trace.app';
@@ -79,6 +80,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     title: `Case report · ${short(view.root)}`,
     caseNumber: caseFile?.case_number ?? `ST-${view.root.slice(0, 4)}-${view.root.slice(-4)}`.toUpperCase(),
     wallet: view.root,
+    window: windowLabel(view.window),
     generatedAt: new Date().toISOString(),
     summary: caseFile?.summary?.trim() || autoSummary(view, findings, insights),
     stats: {
@@ -140,7 +142,9 @@ export function reportMarkdown(report) {
   lines.push(`**Wallet:** \`${report.wallet}\`  `);
   lines.push(`**Generated:** ${new Date(report.generatedAt).toISOString()}  `);
   lines.push(`**Scope:** ${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial' : ''}  `);
-  lines.push(`**Address poisoning:** ${report.stats.poisoning} lookalike dust attempt${report.stats.poisoning === 1 ? '' : 's'} hidden from the transfers table.`, '');
+  lines.push(`**Address poisoning:** ${report.stats.poisoning} lookalike dust attempt${report.stats.poisoning === 1 ? '' : 's'} hidden from the transfers table.  `);
+  if (report.window) lines.push(`**${report.window}**  `);
+  lines.push('');
   lines.push('## Summary', '', report.summary, '');
   lines.push('## Key wallets', '');
   for (const wallet of report.keyWallets) {

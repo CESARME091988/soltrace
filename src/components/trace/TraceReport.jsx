@@ -8,6 +8,7 @@ import TracePdfDownload from '@/components/trace/TracePdfDownload';
 import { useWalletBalances } from '@/hooks/useWalletBalances';
 import useLabelBook from '@/hooks/useLabelBook';
 import TraceFindings from '@/components/trace/TraceFindings';
+import TraceWindowNote from '@/components/trace/TraceWindowNote';
 import WalletChronology from '@/components/trace/WalletChronology';
 import { dailyTransfers, utcDay } from '@/lib/trace-daily';
 import { traceDepthLabel } from '@/lib/trace-model';
@@ -169,7 +170,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'summary',
       title: 'Investigation summary',
       note: day ? `Showing ${day} UTC. Holdings are current; sharing and export cover the full trace.` : 'What the retrieved transactions show about this wallet.',
-      body: <div className="doc-body space-y-4"><TraceFindings findings={findings} partial={partial}/><WalletChronology peers={findings.peers} root={view.root}/></div>,
+      body: <div className="doc-body space-y-4"><TraceWindowNote value={view.window}/><TraceFindings findings={findings} partial={partial}/><WalletChronology peers={findings.peers} root={view.root}/></div>,
     },
     {
       id: 'signals',

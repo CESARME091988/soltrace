@@ -9,6 +9,7 @@ import { bridges, rowOrders } from '@/lib/bridges';
 import { walletDeltas } from '@/lib/trace-balances';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
+import { windowTimestamps } from '@/lib/trace-window';
 
 export const getTracePass = createServerFn().middleware([requireUser]).handler(({ context }) => activeTracePass(context));
 
@@ -39,6 +40,30 @@ const bridgeInstructions = instructions => instructions
   .slice(0, 12)
   .map(instruction => ({ p: instruction.programId, d: instruction.data }));
 
+// A "To date" window must not spend fully parsed transaction pages on newer
+// history. getSignaturesForAddress returns 1000 signatures with their blockTime
+// per call, so the walk jumps straight to the newest signature at or before the
+// window's end. Capped so a very busy wallet stays responsive.
+const SIGNATURE_PAGES = 50;
+
+async function walkToWindow(key, address, toTs) {
+  let cursor;
+  for (let page = 0; page < SIGNATURE_PAGES; page++) {
+    const body = { jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [address, { limit: 1000, commitment: 'finalized', ...(cursor ? { before: cursor } : {}) }] };
+    let r;
+    try { r = await fetch(`https://api-mainnet.helius-rpc.com/?api-key=${key}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }); }
+    catch { return { error: 'Helius did not respond while locating the time window. Resume to retry this page.' }; }
+    if (!r.ok) return { error: r.status === 429 ? 'Helius rate limit reached while locating the time window. Your progress is saved for this search.' : 'Helius could not locate the time window. Resume to retry.', wait: r.status === 429 ? Math.min(3600, Math.max(5, Number(r.headers.get('retry-after')) || 10)) : 0 };
+    const json = await r.json().catch(() => null);
+    const list = Array.isArray(json?.result) ? json.result : [];
+    if (!list.length) return { signature: cursor };
+    const hit = list.find(item => typeof item.blockTime === 'number' && item.blockTime <= toTs);
+    if (hit) return { signature: hit.signature };
+    cursor = list.at(-1).signature;
+  }
+  return { signature: cursor };
+}
+
 export const getTraceAccess = createServerFn().middleware([requireUser])
   .validator(z.object({ testTier: testTierInput })).handler(({ context, data }) => ({ pass: activeTracePass(context, data.testTier) }));
 
@@ -54,18 +79,27 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
   if (saved) {
     if (Date.parse(investigation.access_until) <= Date.now()) return { accessDenied: true, error: 'This saved investigation is no longer available.' };
     if (saved.address !== data.address || saved.before !== (data.before ?? '')) return { error: 'This investigation changed in another tab. Reopen it to resume.' };
-    return { rows: saved.rows, next: saved.next };
+    return { rows: saved.rows, next: saved.next, ...(saved.windowDone ? { windowDone: true } : {}) };
   }
   if (!canTraceDepth(data.depth, tiers[investigation.tier].maxDepth)) return { accessDenied: true, error: 'This trace depth is not available for the saved investigation.' };
   const { secrets } = await import('base44:runtime');
   const key = secrets.get('HELIUS_API_KEY');
   if (!key) return { error: 'Live tracing needs a Helius API key. Add it in the secure setup form, then retry.' };
+  // A starting signature is the first cursor; otherwise a "To date" window
+  // fast-walks to the newest signature at or before that day.
+  const { fromTs, toTs } = windowTimestamps(investigation.window);
+  let before = data.before ?? (data.pageIndex === 0 ? investigation.window?.startBefore || undefined : undefined);
+  if (!before && data.pageIndex === 0 && toTs !== null) {
+    const walked = await walkToWindow(key, data.address, toTs);
+    if (walked.error) return walked;
+    before = walked.signature;
+  }
   const u = new URL('https://api-mainnet.helius-rpc.com/v0/addresses/' + data.address + '/transactions');
   u.searchParams.set('api-key', key);
   u.searchParams.set('limit', '100');
   u.searchParams.set('token-accounts', 'balanceChanged');
   u.searchParams.set('commitment', 'finalized');
-  if (data.before) u.searchParams.set('before-signature', data.before);
+  if (before) u.searchParams.set('before-signature', before);
   let r;
   try { r = await fetch(u, { signal: AbortSignal.timeout(25000) }); }
   catch { return { error: 'Helius did not respond. Resume to retry this page.' }; }
@@ -97,7 +131,12 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       transfers,
     };
   });
-  const page = { rows, next: raw.length ? raw.at(-1).signature : null };
+  // A "From date" window drops older rows and ends pagination at once, so the page
+  // budget is never spent walking past the window.
+  const kept = fromTs === null ? rows : rows.filter(row => typeof row.time !== 'number' || row.time >= fromTs);
+  const oldest = rows.reduce((min, row) => (typeof row.time === 'number' && row.time < min ? row.time : min), Infinity);
+  const windowDone = fromTs !== null && oldest < fromTs;
+  const page = { rows: kept, next: !windowDone && raw.length ? raw.at(-1).signature : null, ...(windowDone ? { windowDone: true } : {}) };
   if (!(page.next && page.next === data.before) && !await saveInvestigationPage(context, investigation, data, page)) {
     return { accessDenied: true, error: 'This saved investigation is no longer available.' };
   }

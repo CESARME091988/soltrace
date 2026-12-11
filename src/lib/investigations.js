@@ -17,8 +17,12 @@ export const startInvestigation = createServerFn({ method: 'POST' }).middleware(
     budget: z.union([z.literal(25), z.literal(100), z.literal(500), z.literal(0)]).optional(),
     notify: z.boolean().optional(),
     testTier: z.enum(['snapshot', 'deep', 'full']).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startBefore: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional(),
   }))
   .handler(async ({ context, data }) => {
+    if (data.from && data.to && data.from > data.to) return null;
     const pass = await activeTracePass(context, data.testTier);
     if (!pass || !canTraceDepth(data.depth, tiers[pass.tier].maxDepth)) return null;
     const accessUntil = pass.ownerTest ? new Date(Date.now() + tiers[pass.tier].hours * 3600000).toISOString() : pass.until;
