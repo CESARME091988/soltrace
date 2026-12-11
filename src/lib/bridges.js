@@ -41,12 +41,32 @@ export const CCTP_DOMAINS = {
   21: 'Ink',
 };
 
+// Mayan's explorer reports the same chain ids, so HyperEVM (47) and the Swift
+// v2 destinations resolve here instead of falling through to "chain id 47".
+export const MAYAN_CHAINS = {
+  1: 'Solana',
+  2: 'Ethereum',
+  4: 'BNB Smart Chain',
+  5: 'Polygon',
+  6: 'Avalanche',
+  21: 'Sui',
+  22: 'Aptos',
+  23: 'Arbitrum',
+  24: 'Optimism',
+  30: 'Base',
+  32: 'Sei',
+  38: 'Linea',
+  44: 'Unichain',
+  47: 'HyperEVM',
+  48: 'Monad',
+};
+
 // Chain ids arrive as numbers, numeric strings or already-human names.
 export function chainName(kind, id) {
   if (id === null || id === undefined || id === '') return '';
   if (typeof id === 'string' && !/^\d+$/.test(id)) return id;
   const numeric = Number(id);
-  const table = kind === 'cctp' ? CCTP_DOMAINS : WORMHOLE_CHAINS;
+  const table = kind === 'cctp' ? CCTP_DOMAINS : kind === 'mayan' ? MAYAN_CHAINS : WORMHOLE_CHAINS;
   return table[numeric] ?? `chain id ${id}`;
 }
 
@@ -184,6 +204,7 @@ export const ROUTER_PROGRAMS = {
   JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB: 'Jupiter v4',
   JUP3c2Uh3WA4Ng34tw6kPd2G4C5BB21Xo36Je1s32Ph: 'Jupiter v3',
   TSLvdd1pWpHVjahSpsvCXUbgwsL3JAcvokwaKt1eokM: 'Titan router',
+  D8C8iW6zmoKg5TRr8nQ7h14TMWqQX8FiBdj2ju5MF3wa: 'CPI proxy router',
 };
 
 export const routerFor = programs => {

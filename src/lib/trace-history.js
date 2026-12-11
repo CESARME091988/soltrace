@@ -14,11 +14,28 @@ export const getTracePass = createServerFn().middleware([requireUser]).handler((
 
 const testTierInput = z.enum(['snapshot', 'deep', 'full']).optional();
 
+// Routers and aggregators (Phantom, Jupiter, LI.FI, cpi_proxy) reach a bridge
+// through CPI, so instructions are collected at any nesting depth, from both the
+// enhanced-API shape (instructions[].innerInstructions[].instructions[]) and the
+// raw RPC shape (innerInstructions[].instructions[]).
+const collectInstructions = (node, out = []) => {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) {
+    for (const item of node) collectInstructions(item, out);
+    return out;
+  }
+  if (typeof node.programId === 'string') out.push(node);
+  if (node.innerInstructions) collectInstructions(node.innerInstructions, out);
+  if (node.instructions) collectInstructions(node.instructions, out);
+  return out;
+};
+const instructionsOf = t => collectInstructions([t.instructions, t.innerInstructions, t.meta?.innerInstructions]);
+
 // Bridge instruction data is kept only for known bridge programs, so Relay's
 // order id and bridge detection both work from the saved row.
 const bridgePrograms = new Set(bridges.flatMap(bridge => bridge.programs ?? []));
-const bridgeInstructions = t => [...(t.instructions || []), ...(t.innerInstructions || []).flatMap(group => group.instructions || [])]
-  .filter(instruction => instruction?.programId && bridgePrograms.has(instruction.programId) && instruction.data)
+const bridgeInstructions = instructions => instructions
+  .filter(instruction => bridgePrograms.has(instruction.programId) && instruction.data)
   .slice(0, 12)
   .map(instruction => ({ p: instruction.programId, d: instruction.data }));
 
@@ -62,17 +79,18 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       for (const v of t.nativeTransfers || []) if (v.fromUserAccount && v.toUserAccount && Number.isSafeInteger(v.amount)) transfers.push({ a: v.fromUserAccount, b: v.toUserAccount, token: 'SOL', units: String(v.amount), decimals: 9 });
       for (const v of t.tokenTransfers || []) if (v.fromUserAccount && v.toUserAccount && v.mint && Number.isFinite(v.tokenAmount) && v.tokenAmount >= 0) transfers.push({ a: v.fromUserAccount, b: v.toUserAccount, token: v.mint, ...numeric(v.tokenAmount) });
     }
+    const instructions = instructionsOf(t);
     return {
       sig: t.signature,
       time: t.timestamp,
       source: t.source,
       type: t.type,
       failed: !!t.transactionError,
-      bridgeCandidate: full && !t.transactionError && includesCircleProgram(t.instructions),
+      bridgeCandidate: full && !t.transactionError && includesCircleProgram(instructions),
       ...(full ? { memecoinTrades: memecoinTrades(t) } : {}),
-      programs: [...new Set([...(t.instructions || []), ...(t.innerInstructions || []).flatMap(group => group.instructions || [])].map(i => i.programId).filter(Boolean))],
+      programs: [...new Set(instructions.map(instruction => instruction.programId))],
       orders: rowOrders(t.instructions),
-      ix: bridgeInstructions(t),
+      ix: bridgeInstructions(instructions),
       // Balance deltas catch bridges that burn or escrow inside their own
       // instruction, where no transfer row exists.
       deltas: walletDeltas(t, data.address),

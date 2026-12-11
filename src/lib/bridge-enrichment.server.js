@@ -61,8 +61,8 @@ async function mayan(signature) {
     status: 'resolved',
     payload: {
       enrichment: 'resolved',
-      sourceChain: chainName('wormhole', json.sourceChain),
-      destChain: chainName('wormhole', json.destChain),
+      sourceChain: chainName('mayan', json.sourceChain),
+      destChain: chainName('mayan', json.destChain),
       sourceAddress: json.sourceAddress ?? '',
       destAddress: json.destAddress ?? '',
       receivedFormatted: json.toAmount != null && json.toTokenSymbol ? `${json.toAmount} ${json.toTokenSymbol}` : '',
