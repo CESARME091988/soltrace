@@ -14,7 +14,7 @@ export const startInvestigation = createServerFn({ method: 'POST' }).middleware(
   .validator(z.object({
     wallet: z.string().max(44).refine(validWallet),
     depth: z.literal([1, 2, 3, 5, 'unlimited']),
-    budget: z.union([z.literal(25), z.literal(100), z.literal(500), z.literal(0)]).optional(),
+    budget: z.union([z.literal(25), z.literal(100), z.literal(200), z.literal(500), z.literal(0)]).optional(),
     notify: z.boolean().optional(),
     testTier: z.enum(['snapshot', 'deep', 'full']).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),

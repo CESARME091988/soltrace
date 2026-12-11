@@ -7,7 +7,7 @@ import TraceForm from '@/components/trace/TraceForm';
 
 export default function TraceWorkspace({ address, pass, userId }) {
   const [depth, setDepth] = useState(0);
-  const [budget, setBudget] = useState(100);
+  const [budget, setBudget] = useState(200);
   const [notify, setNotify] = useState(false);
   const [timeWindow, setTimeWindow] = useState({ from: '', to: '', startBefore: '' });
   const [error, setError] = useState('');

@@ -32,7 +32,7 @@
     },
     "page_budget": {
       "type": "integer",
-      "default": 100
+      "default": 200
     },
     "pages_done": {
       "type": "integer",

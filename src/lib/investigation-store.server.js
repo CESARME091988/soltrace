@@ -3,14 +3,14 @@ import { decodeInvestigationPages } from '@/lib/investigation-journal';
 const store = context => context.getBase44().asServiceRole.entities;
 const ownerScope = context => ({ owner_id: context.user.id, access_until: { $gt: new Date().toISOString() } });
 const details = ({ id, wallet, tier, depth, access_until, created_date, page_budget, pages_done, status, notify_email, window_from, window_to, start_before }) => ({
-  id, wallet, tier, depth, access_until, created_date, page_budget: page_budget ?? 100, pages_done: pages_done ?? 0, status: status ?? 'running', notify_email: !!notify_email,
+  id, wallet, tier, depth, access_until, created_date, page_budget: page_budget ?? 200, pages_done: pages_done ?? 0, status: status ?? 'running', notify_email: !!notify_email,
   window: window_from || window_to || start_before ? { from: window_from ?? '', to: window_to ?? '', startBefore: start_before ?? '' } : null,
 });
 
 export async function createInvestigation(context, { wallet, depth, budget, notify, from, to, startBefore }, pass, accessUntil) {
   const record = await store(context).Investigation.create({
     owner_id: context.user.id, wallet, depth: String(depth), tier: pass.tier, access_until: accessUntil,
-    page_budget: budget ?? 100, pages_done: 0, status: 'running', notify_email: !!notify,
+    page_budget: budget ?? 200, pages_done: 0, status: 'running', notify_email: !!notify,
     ...(from ? { window_from: from } : {}), ...(to ? { window_to: to } : {}), ...(startBefore ? { start_before: startBefore } : {}),
   });
   return details(record);

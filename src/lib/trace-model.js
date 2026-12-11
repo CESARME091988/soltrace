@@ -10,6 +10,7 @@ export const traceDepths = [1, 2, 3];
 export const pageBudgets = [
   { value: 25, label: '25 pages' },
   { value: 100, label: '100 pages' },
+  { value: 200, label: '200 pages' },
   { value: 500, label: '500 pages' },
   { value: 0, label: 'Run to completion' },
 ];
