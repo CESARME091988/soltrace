@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { traceDepthLabel, budgetLabel } from '@/lib/trace-model';
 import TraceReport from '@/components/trace/TraceReport';
 
-export default function TraceRun({ trace, tier, allowance, canResume, saved = false, investigationId, onTrace }) {
+export default function TraceRun({ trace, tier, allowance, canResume, saved = false, investigationId, name, onTrace }) {
   const { view, busy, wait, pause, resume, stop } = trace;
   const [open, setOpen] = useState(saved);
   const ref = useRef(null);
@@ -32,6 +32,6 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
       {view.msg && <p className="trace-job-msg">{view.msg}</p>}
       {busy && <p className="trace-job-msg">You can leave this page. The job keeps its place and resumes when you reopen the investigation.</p>}
     </div>
-    {view.pages > 0 && (busy || !view.remaining || open) && <TraceReport reportRef={ref} view={view} investigationId={investigationId} busy={busy} wait={wait} canResume={canResume} pdfAllowed={tier === 'full'} tier={tier} onResume={resume} onTrace={onTrace}/>}
+    {view.pages > 0 && (busy || !view.remaining || open) && <TraceReport reportRef={ref} view={view} name={name} investigationId={investigationId} busy={busy} wait={wait} canResume={canResume} pdfAllowed={tier === 'full'} tier={tier} onResume={resume} onTrace={onTrace}/>}
   </>;
 }

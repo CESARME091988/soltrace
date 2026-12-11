@@ -4,6 +4,7 @@ import { canTraceDepth, validWallet } from '@/lib/trace-model';
 import { SIGNATURE, validDate } from '@/lib/trace-window';
 import { tiers } from '@/lib/solana-tiers';
 import TraceForm from '@/components/trace/TraceForm';
+import StartInvestigationDialog from '@/components/trace/StartInvestigationDialog';
 
 export default function TraceWorkspace({ address, pass, userId }) {
   const [depth, setDepth] = useState(0);
@@ -11,6 +12,7 @@ export default function TraceWorkspace({ address, pass, userId }) {
   const [notify, setNotify] = useState(false);
   const [timeWindow, setTimeWindow] = useState({ from: '', to: '', startBefore: '' });
   const [error, setError] = useState('');
+  const [pending, setPending] = useState(null);
   const save = useStartInvestigation(userId, pass.ownerTest ? pass.tier : undefined);
   const maxDepth = tiers[pass.tier].maxDepth;
   const wallet = (address ?? '').slice(0, 100);
@@ -24,10 +26,18 @@ export default function TraceWorkspace({ address, pass, userId }) {
     const startBefore = timeWindow.startBefore.trim();
     if (startBefore && !SIGNATURE.test(startBefore)) { setError('Enter a valid Solana transaction signature, or leave that field blank.'); return; }
     setError('');
-    save.mutate({ wallet: value, depth: hops, budget, notify, from: timeWindow.from || undefined, to: timeWindow.to || undefined, startBefore: startBefore || undefined });
+    setPending({ wallet: value, depth: hops });
+  }
+  function begin(name) {
+    if (!pending || save.isPending) return;
+    save.mutate({
+      wallet: pending.wallet, depth: pending.depth, budget, notify, name: name || undefined,
+      from: timeWindow.from || undefined, to: timeWindow.to || undefined, startBefore: timeWindow.startBefore.trim() || undefined,
+    }, { onError: () => setPending(null) });
   }
   return <>
     <TraceForm wallet={wallet} depth={depth} onDepth={setDepth} maxDepth={maxDepth} budget={budget} onBudget={setBudget} notify={notify} onNotify={setNotify} window={timeWindow} onWindow={setTimeWindow} onTrace={launch} busy={save.isPending}/>
+    {pending && <StartInvestigationDialog wallet={pending.wallet} busy={save.isPending} onCancel={() => setPending(null)} onStart={begin}/>}
     {error && <p role="alert">{error}</p>}
     {save.isError && <p role="alert">Could not start the investigation. Try again.</p>}
   </>;

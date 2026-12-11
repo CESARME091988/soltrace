@@ -18,9 +18,10 @@ export default function RecentInvestigations({ userId }) {
     </div>
     <div className="st-recent">
       {items.map(item => <Link key={item.id} to="/trace/$investigationId" params={{ investigationId: item.id }} className="st-recent-item">
-        <span className="st-recent-wallet">{short(item.wallet)}</span>
+        <span className="st-recent-wallet">{item.name || short(item.wallet)}</span>
         <span className="st-recent-meta">
           <span>{traceDepthLabel(item.depth)}</span>
+          {item.name && <span className="font-mono">{short(item.wallet)}</span>}
           <span>Started {utc(Date.parse(item.created_date) / 1000)}</span>
         </span>
         <span className="st-recent-open">Open</span>

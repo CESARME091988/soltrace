@@ -45,7 +45,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, readOnly }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
@@ -230,7 +230,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   ];
 
   return <section ref={reportRef} id="trace-report" tabIndex={-1} className="investigation-document" aria-label="Trace document">
-    <DocIdentity title={partial ? 'Wallet trace · partial' : 'Wallet trace'} address={view.root} chain="Solana" label={rootLabel?.entity ?? 'No label'}
+    <DocIdentity title={name || (partial ? 'Wallet trace · partial' : 'Wallet trace')} address={view.root} chain="Solana" label={rootLabel?.entity ?? 'No label'}
       figures={[`${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`, `${view.rows.length} transactions`, traceDepthLabel(view.depth), `${bridged.length} bridged out`]}
       note={partial ? 'Partial results: every band below reflects the pages retrieved so far.' : null}
       actions={<>

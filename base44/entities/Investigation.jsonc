@@ -8,6 +8,10 @@
     "wallet": {
       "type": "string"
     },
+    "name": {
+      "type": "string",
+      "maxLength": 60
+    },
     "tier": {
       "type": "string",
       "enum": [
