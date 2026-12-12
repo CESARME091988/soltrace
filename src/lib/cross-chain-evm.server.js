@@ -42,10 +42,21 @@ export const HISTORY_LONG_TTL = 24 * 60 * 60 * 1000;
 export const TOKEN_TTL = 30 * 24 * 60 * 60 * 1000;
 
 // ── JSON-RPC ───────────────────────────────────────────────
-export async function rpc(chainId, method, params) {
+const ALCHEMY_HOSTS = { 1: 'eth-mainnet', 8453: 'base-mainnet', 42161: 'arb-mainnet' };
+
+// The keyed Alchemy endpoint comes first, then the public nodes. The key stays
+// server-side; every chain resolves the same ordered list.
+function rpcUrls(chainId) {
   const chain = EVM_CHAINS[chainId];
-  if (!chain) return null;
-  for (const url of chain.rpcs) {
+  if (!chain) return [];
+  const key = secrets.get('ALCHEMY_API_KEY');
+  const host = ALCHEMY_HOSTS[chainId];
+  return [...(key && host ? [`https://${host}.g.alchemy.com/v2/${key}`] : []), ...chain.rpcs];
+}
+
+export async function rpc(chainId, method, params) {
+  if (!EVM_CHAINS[chainId]) return null;
+  for (const url of rpcUrls(chainId)) {
     const key = `${chainId}:${url}`;
     const breaker = breakers.get(key) ?? { failures: 0, until: 0 };
     if (breaker.until > Date.now()) continue;
@@ -73,6 +84,14 @@ const hexToBigInt = value => {
     return BigInt(value ?? '0x0');
   } catch {
     return 0n;
+  }
+};
+
+const decimalToHex = value => {
+  try {
+    return `0x${BigInt(String(value)).toString(16)}`;
+  } catch {
+    return null;
   }
 };
 
@@ -114,6 +133,21 @@ export async function readBalances(context, chainId, address) {
       rpc(chainId, 'eth_getCode', [address, 'latest']),
     ]);
   }
+  // Etherscan's own balance and proxy endpoints back up a throttled RPC, so a
+  // destination wallet never shows Unavailable while the indexer is reachable.
+  if (native == null || nonce == null || code == null) {
+    const key = secrets.get('ETHERSCAN_API_KEY');
+    if (key) {
+      const [balance, count, bytecode] = await Promise.all([
+        native == null ? etherscanRead(chainId, 'account', 'balance', address, key) : null,
+        nonce == null ? etherscanRead(chainId, 'proxy', 'eth_getTransactionCount', address, key) : null,
+        code == null ? etherscanRead(chainId, 'proxy', 'eth_getCode', address, key) : null,
+      ]);
+      if (native == null && balance != null) native = decimalToHex(balance);
+      if (nonce == null && count != null && /^0x[0-9a-fA-F]+$/.test(String(count))) nonce = String(count);
+      if (code == null && bytecode != null && /^0x[0-9a-fA-F]*$/.test(String(bytecode))) code = String(bytecode);
+    }
+  }
   const tokens = [];
   for (const token of VERIFIED_TOKENS.filter(entry => entry.chainId === Number(chainId))) {
     const result = await rpc(chainId, 'eth_call', [{ to: token.address, data: balanceOfData(address) }, 'latest']);
@@ -143,6 +177,20 @@ const HISTORY_NOTICE = 'Transaction history needs an indexer key';
 // The keyed path always uses the Etherscan V2 multichain host; Routescan stays a
 // keyless fallback for Ethereum.
 const ETHERSCAN_V2 = 'https://api.etherscan.io/v2/api';
+
+// account/balance and the proxy eth_* methods, used when JSON-RPC is throttled.
+async function etherscanRead(chainId, module, action, address, key) {
+  const url = `${ETHERSCAN_V2}?chainid=${chainId}&module=${module}&action=${action}&address=${encodeURIComponent(address)}&tag=latest&apikey=${encodeURIComponent(key)}`;
+  try {
+    const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(RPC_TIMEOUT) });
+    const json = await response.json().catch(() => null);
+    const result = json?.result;
+    if (result == null || typeof result === 'object') return null;
+    return String(result);
+  } catch {
+    return null;
+  }
+}
 
 async function etherscanList(chainId, address, action, key) {
   const url = `${ETHERSCAN_V2}?chainid=${chainId}&module=account&action=${action}&address=${encodeURIComponent(address)}&sort=desc&page=1&offset=${HISTORY_LIMIT}&apikey=${encodeURIComponent(key)}`;
