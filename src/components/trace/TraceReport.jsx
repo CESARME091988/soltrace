@@ -38,6 +38,9 @@ import useCrossChain from '@/hooks/useCrossChain';
 import useEvmWallet from '@/hooks/useEvmWallet';
 import { applyCrossChain, crossChainTimelineEntries } from '@/lib/cross-chain';
 import EvmWalletDrawer from '@/components/trace/EvmWalletDrawer';
+import { useGrokBot } from '@/components/grok/GrokBotProvider';
+import { buildGrokContext } from '@/lib/grok-context';
+import { Bot } from 'lucide-react';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -64,6 +67,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [saving, setSaving] = useState(false);
   const [destinations, setDestinations] = useState({});
   const [caseDraft, setCaseDraft] = useState(null);
+  const grokBot = useGrokBot();
 
   const poisoned = useMemo(() => poisoning(view), [view]);
   const clean = useMemo(() => withoutRows(view, poisoned.hidden), [view, poisoned]);
@@ -185,6 +189,15 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   }
 
   const rootLabel = labelFor(view.root);
+  const grokContext = useMemo(() => buildGrokContext({
+    view: clean,
+    findings: full,
+    entries,
+    hops: linkedHops,
+    labelFor,
+    name,
+    partial,
+  }), [clean, full, entries, linkedHops, labelFor, name, partial]);
   const sections = [
     {
       id: 'summary',
@@ -254,6 +267,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       figures={[`${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`, `${view.rows.length} transactions`, traceDepthLabel(view.depth), `${bridged.length} bridged out`]}
       note={partial ? 'Partial results: every band below reflects the pages retrieved so far.' : null}
       actions={<>
+        <button type="button" className="action inline-flex items-center gap-2" onClick={() => grokBot.open(grokContext)}><Bot size={16} aria-hidden="true"/> Send to Grok Bot</button>
         {!readOnly && <ShareReport key={view.root} view={view} tier={tier} investigationId={investigationId} busy={busy}/>}
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
