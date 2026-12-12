@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, Compass, FolderSearch, LogOut, Settings2, ShieldCheck, UserRound } from 'lucide-react';
+import { ChevronDown, Compass, FolderSearch, Inbox, LogOut, Settings2, ShieldCheck, UserRound } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -33,6 +33,7 @@ export default function ProfileMenu({ user }) {
       <DropdownMenuItem asChild><Link to="/avatar"><UserRound size={15} aria-hidden="true" />Profile and avatar</Link></DropdownMenuItem>
       <DropdownMenuItem asChild><Link to="/payments"><ShieldCheck size={15} aria-hidden="true" />Access</Link></DropdownMenuItem>
       <DropdownMenuItem asChild><Link to="/settings"><Settings2 size={15} aria-hidden="true" />Settings</Link></DropdownMenuItem>
+      {user.role === 'admin' && <DropdownMenuItem asChild><Link to="/admin-feedback"><Inbox size={15} aria-hidden="true" />Admin feedback</Link></DropdownMenuItem>}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => { clearSessionToken(); logout(); }}><LogOut size={15} aria-hidden="true" />Sign out</DropdownMenuItem>
     </DropdownMenuContent>

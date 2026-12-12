@@ -6,6 +6,7 @@ import CommandPalette from '@/components/app/CommandPalette';
 import DocumentToolbar from '@/components/app/DocumentToolbar';
 import { moduleForPath } from '@/components/app/modules';
 import { useGrokBot } from '@/components/grok/GrokBotProvider';
+import { useFeedback } from '@/components/feedback/FeedbackProvider';
 import '@/components/workspace/workspace.css';
 import '@/components/workspace/cad.css';
 import '@/components/workspace/documents.css';
@@ -19,6 +20,7 @@ export default function AppShell({ children }) {
   const hash = useRouterState({ select: state => state.location.hash });
   const [commandOpen, setCommandOpen] = useState(false);
   const grokBot = useGrokBot();
+  const feedback = useFeedback();
   const module = moduleForPath(pathname);
   const documentView = /^\/(case-file|wlfi|shared)\//.test(pathname) || /^\/trace\/[^/]+$/.test(pathname);
 
@@ -27,7 +29,7 @@ export default function AppShell({ children }) {
   }, [pathname, hash]);
 
   return <div className="st-app">
-    <GlobalTopBar module={module} onOpenCommand={() => setCommandOpen(true)} onOpenGrokBot={grokBot.openGuide} />
+    <GlobalTopBar module={module} onOpenCommand={() => setCommandOpen(true)} onOpenGrokBot={grokBot.openGuide} onOpenFeedback={() => feedback.open()} />
     {module && <ModuleNavigation module={module} />}
     <main className="st-main">
       <div className="st-doc ws">{children}</div>

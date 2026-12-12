@@ -1,0 +1,108 @@
+{
+  "name": "CommunityFeedback",
+  "type": "object",
+  "properties": {
+    "category": {
+      "type": "string",
+      "enum": [
+        "Feature Request",
+        "Bug Report",
+        "Investigation Idea",
+        "UX / Improvement",
+        "Other"
+      ],
+      "enumColors": [
+        "blue",
+        "red",
+        "purple",
+        "yellow",
+        "gray"
+      ],
+      "default": "Feature Request"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "message": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 2000
+    },
+    "submitted_via": {
+      "type": "string",
+      "enum": [
+        "Manual",
+        "Grok Bot"
+      ],
+      "enumColors": [
+        "gray",
+        "purple"
+      ],
+      "default": "Manual"
+    },
+    "handle": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "include_trace_url": {
+      "type": "boolean",
+      "default": false
+    },
+    "trace_context": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "New",
+        "Reviewed",
+        "Planned",
+        "Shipped",
+        "Archived"
+      ],
+      "enumColors": [
+        "yellow",
+        "blue",
+        "purple",
+        "green",
+        "gray"
+      ],
+      "default": "New"
+    },
+    "admin_notes": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "category",
+    "title",
+    "message",
+    "submitted_via",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {},
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

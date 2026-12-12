@@ -5,10 +5,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import HandoffBrief from '@/components/grok/HandoffBrief';
 import SetupGuide from '@/components/grok/SetupGuide';
 import PromptLibrary from '@/components/grok/PromptLibrary';
+import { useFeedback } from '@/components/feedback/FeedbackProvider';
 import '@/components/grok/grok.css';
 
 export default function GrokBotDialog({ mode, context, onClose }) {
   const [tab, setTab] = useState(mode === 'brief' && context ? 'brief' : 'guide');
+  const feedback = useFeedback();
   return <Dialog open onOpenChange={next => { if (!next) onClose(); }}>
     <DialogContent className="grok-dialog">
       <DialogHeader className="grok-head">
@@ -34,6 +36,10 @@ export default function GrokBotDialog({ mode, context, onClose }) {
           <PromptLibrary/>
         </TabsContent>
       </Tabs>
+      <div className="grok-foot">
+        <span>Missing a workflow, or found a bug?</span>
+        <button type="button" className="grok-foot-btn" onClick={() => { onClose(); feedback.open({ via: 'Grok Bot' }); }}>Submit feedback</button>
+      </div>
     </DialogContent>
   </Dialog>;
 }

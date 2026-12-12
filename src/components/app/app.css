@@ -107,6 +107,23 @@
 .st-app .st-grok-btn:hover { border-color: rgba(20, 232, 181, 0.55); background: rgba(20, 232, 181, 0.12); color: var(--st-emerald); }
 .st-grok-btn svg { color: var(--st-emerald); }
 
+.st-feedback-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.05);
+  color: var(--st-text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.st-app .st-feedback-btn:hover { border-color: rgba(148, 163, 184, 0.5); background: rgba(148, 163, 184, 0.12); color: var(--st-text); }
+.st-feedback-btn svg { color: var(--st-text-3); }
+
 .st-command {
   display: flex;
   align-items: center;
@@ -588,7 +605,7 @@
 }
 
 @media (max-width: 760px) {
-  .st-topbar { height: 52px; padding: 0 10px; gap: 6px; }
+  .st-topbar { height: 52px; padding: 0 10px; gap: 4px; }
   .st-brand span { display: none; }
   .st-sep,
   .st-module-name { display: none; }
@@ -599,8 +616,12 @@
   .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .st-module { padding: 14px 6px 11px; }
   .st-module-desc { display: none; }
-  .st-grok-btn { width: 30px; padding: 0; justify-content: center; }
-  .st-grok-btn span { display: none; }
+  .st-grok-btn, .st-feedback-btn { width: 30px; padding: 0; justify-content: center; }
+  .st-grok-btn span, .st-feedback-btn span { display: none; }
+  .st-command { max-width: none; flex: 1 1 40px; padding: 0 8px; }
+  .st-command kbd { display: none; }
+  .st-icon-btn { width: 30px; height: 30px; }
+  .st-btn-primary { padding: 0 10px; font-size: 12px; }
   .st-section { padding: 22px 16px 0; }
   .st-page-head { padding: 20px 16px 4px; }
   .st-page-body { padding: 8px 16px 40px; }

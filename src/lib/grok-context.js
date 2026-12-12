@@ -5,6 +5,28 @@ import { tokenName } from '@/lib/trace-model';
 
 const entityName = (labelFor, address) => labelFor?.(address)?.entity ?? '';
 
+// Program accounts are not counterparties. A cluster list built from them says
+// nothing about who the subject actually transacts with.
+const PROGRAM_ACCOUNTS = new Set([
+  '11111111111111111111111111111111',
+  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+  'ComputeBudget111111111111111111111111111111',
+  'So11111111111111111111111111111111111111112',
+]);
+const PROGRAM_CATEGORIES = new Set(['bridge', 'dex_pool', 'protocol']);
+
+function bridgePrograms(hops) {
+  const accounts = new Set();
+  for (const hop of hops) {
+    if (hop.program) accounts.add(hop.program);
+    for (const program of hop.bridge?.programs ?? []) accounts.add(program);
+    for (const program of hop.bridge?.transferPrograms ?? []) accounts.add(program);
+  }
+  return accounts;
+}
+
 // Everything the brief and the JSON snapshot need, read from the trace that is
 // already on screen. Nothing here fetches or publishes anything.
 export function buildGrokContext({ view, findings, entries = [], hops = [], labelFor, name, partial }) {
@@ -30,7 +52,12 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
     }
   }
 
+  const programSet = bridgePrograms(hops);
   const clusters = [...findings.peers]
+    .filter(([address]) => {
+      const category = labelFor?.(address)?.category ?? '';
+      return !PROGRAM_ACCOUNTS.has(address) && !PROGRAM_CATEGORIES.has(category) && !programSet.has(address);
+    })
     .map(([address, flows]) => ({
       address,
       label: entityName(labelFor, address),
@@ -42,9 +69,10 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
     .sort((a, b) => b.count - a.count)
     .slice(0, 6);
 
+  const outbound = hops.filter(hop => hop.direction !== 'in');
+  const resolvedHops = outbound.filter(hop => hop.crossChain?.dest);
   const destinations = new Map();
-  for (const hop of hops) {
-    if (hop.direction === 'in' || !hop.crossChain?.dest) continue;
+  for (const hop of resolvedHops) {
     const dest = hop.crossChain.dest;
     const key = `${dest.chainName}:${dest.address}`;
     const existing = destinations.get(key);
@@ -58,6 +86,27 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
       exits: 1,
     });
   }
+
+  // An unresolved exit is still evidence: the bridge lookup simply has no public
+  // destination for it, so it is counted and listed rather than dropped.
+  const unresolvedHops = outbound
+    .filter(hop => !hop.crossChain?.dest)
+    .slice(0, 12)
+    .map(hop => ({
+      bridge: hop.bridgeName ?? '',
+      signature: hop.signature,
+      amount: `${formatUnits(hop.units, hop.decimals)} ${tokenName(hop.token)}`,
+      at: stampUtc(hop.time),
+      explorer: hop.explorerName ?? '',
+      explorer_url: hop.explorerUrl ?? '',
+    }));
+  const exits = {
+    total: outbound.length,
+    resolved: resolvedHops.length,
+    unresolved: outbound.length - resolvedHops.length,
+    destinations: [...destinations.values()].slice(0, 8),
+    unresolved_hops: unresolvedHops,
+  };
 
   const flows = [...entries]
     .slice(0, 60)
@@ -84,14 +133,15 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
       transactions: view.rows.length,
       partial: !!partial || view.remaining > 0,
     },
-    funding: funding ? {
+    funder: funding ? {
       address: funding.address,
       label: funding.label,
       at: funding.at,
       amount: funding.amount,
+      note: 'Earliest inflow observed within the fetched trace window, not the wallet history before it.',
     } : null,
     clusters,
-    bridges: [...destinations.values()].slice(0, 6),
+    exits,
     flows,
   };
 }

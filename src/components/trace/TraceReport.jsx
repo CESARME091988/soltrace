@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
@@ -40,6 +40,7 @@ import { applyCrossChain, crossChainTimelineEntries } from '@/lib/cross-chain';
 import EvmWalletDrawer from '@/components/trace/EvmWalletDrawer';
 import { useGrokBot } from '@/components/grok/GrokBotProvider';
 import { buildGrokContext } from '@/lib/grok-context';
+import { useFeedback } from '@/components/feedback/FeedbackProvider';
 import { Bot } from 'lucide-react';
 
 const sources = [
@@ -68,6 +69,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [destinations, setDestinations] = useState({});
   const [caseDraft, setCaseDraft] = useState(null);
   const grokBot = useGrokBot();
+  // The feedback form offers this wallet as optional context while a trace is open.
+  const { setTrace: setFeedbackTrace } = useFeedback();
+  useEffect(() => {
+    setFeedbackTrace(view.root);
+    return () => setFeedbackTrace(null);
+  }, [view.root, setFeedbackTrace]);
 
   const poisoned = useMemo(() => poisoning(view), [view]);
   const clean = useMemo(() => withoutRows(view, poisoned.hidden), [view, poisoned]);

@@ -85,22 +85,28 @@ export function buildGrokBrief(context, presetId) {
   lines.push('');
 
   lines.push('## Key evidence in the trace');
-  if (context.funding) {
-    const f = context.funding;
-    lines.push(`- First funding source: \`${f.address}\`${f.label ? ` (${f.label})` : ''}, ${f.amount} on ${f.at}`);
+  if (context.funder) {
+    const f = context.funder;
+    lines.push(`- Earliest observed funder (within the fetched trace window): \`${f.address}\`${f.label ? ` (${f.label})` : ''}, ${f.amount} on ${f.at}`);
   } else {
-    lines.push('- First funding source: not identified in the retrieved pages.');
+    lines.push('- Earliest observed funder: no inflow within the fetched trace window.');
   }
   if (context.clusters.length) {
-    lines.push('- Linked cluster wallets, by direct transfer count:');
+    lines.push('- Top cluster wallets, by direct transfer count (bridge, router and system program accounts excluded):');
     for (const wallet of context.clusters) {
       lines.push(`  - \`${wallet.address}\`${wallet.label ? ` (${wallet.label})` : ''}: ${wallet.count} direct transfers (${wallet.inbound} in, ${wallet.outbound} out)`);
     }
   }
-  if (context.bridges.length) {
-    lines.push('- Bridge exits resolved to EVM:');
-    for (const bridge of context.bridges) {
+  const exits = context.exits;
+  if (exits?.total) {
+    const parts = [`${exits.resolved} resolved EVM destination${exits.resolved === 1 ? '' : 's'}`];
+    if (exits.unresolved) parts.push(`${exits.unresolved} unresolved — destination details unavailable`);
+    lines.push(`- Bridge exits: ${exits.total} total (${parts.join(', ')})`);
+    for (const bridge of exits.destinations) {
       lines.push(`  - ${bridge.chain} \`${bridge.address}\`: ${bridge.amount} via ${bridge.bridge || 'bridge'}, ${bridge.exits} exit${bridge.exits === 1 ? '' : 's'}`);
+    }
+    for (const hop of exits.unresolved_hops.slice(0, 6)) {
+      lines.push(`  - Unresolved ${hop.bridge || 'bridge'} exit: ${hop.amount} on ${hop.at}, signature \`${hop.signature}\`${hop.explorer_url ? ` (${hop.explorer}: ${hop.explorer_url})` : ''}`);
     }
   }
   lines.push('');
@@ -131,9 +137,9 @@ export function buildCaseJson(context) {
       transactions: context.stats.transactions,
       partial: context.stats.partial,
     },
-    funding_source: context.funding,
+    earliest_observed_funder: context.funder,
     cluster_wallets: context.clusters,
-    bridge_exits: context.bridges,
+    bridge_exits: context.exits,
     flows: context.flows,
     disclaimer: 'Observations from retrieved on-chain data. Nothing here establishes ownership, intent or illicit activity.',
   };
@@ -223,6 +229,18 @@ export const starterPrompts = [
       '3. Search X for new public mentions of the wallet address, token contract and ticker.',
       '4. Report only what changed, with transaction links and post links.',
       'Ask me for the wallet address and the run time before you schedule anything.',
+    ].join('\n'),
+  },
+  {
+    id: 'feedback',
+    title: 'Send Feature Request or Feedback to SolTrace',
+    body: [
+      'Send a feature request or bug report to the SolTrace team for me.',
+      '1. Open https://sol-trace.app?feedback=1 in a browser.',
+      '2. Choose "Grok Bot" as the submission source.',
+      '3. Fill in the category, a short title and the details of my suggestion or bug report.',
+      '4. Show me the wording first and wait for my confirmation before you submit it.',
+      '5. Report back the confirmation message the form shows.',
     ].join('\n'),
   },
 ];

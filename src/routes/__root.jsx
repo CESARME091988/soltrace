@@ -6,6 +6,7 @@ import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/AuthContext";
 import GrokBotProvider from "@/components/grok/GrokBotProvider";
+import { FeedbackProvider } from "@/components/feedback/FeedbackProvider";
 import { soltraceSocialImage } from "@/lib/soltrace-page-meta";
 import { Base44Scripts } from "base44:document";
 import appCss from "@/index.css?url";
@@ -44,11 +45,13 @@ function RootComponent() {
   const bare = /^\/(login|register|forgot-password|reset-password|mfa)\/?$/.test(pathname);
   return (
     <AuthProvider>
-      <GrokBotProvider>
-        {bare ? <Outlet /> : <AppShell><Outlet /></AppShell>}
+      <FeedbackProvider>
+        <GrokBotProvider>
+          {bare ? <Outlet /> : <AppShell><Outlet /></AppShell>}
 
-        <Toaster />
-      </GrokBotProvider>
+          <Toaster />
+        </GrokBotProvider>
+      </FeedbackProvider>
     </AuthProvider>
   );
 }

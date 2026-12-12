@@ -207,6 +207,29 @@
 }
 .grok-copy:hover { border-color: rgba(20, 232, 181, 0.45); color: #14e8b5; }
 
+.grok-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid #1f2c40;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+.grok-foot-btn {
+  padding: 5px 10px;
+  border: 1px solid #263449;
+  border-radius: 7px;
+  background: transparent;
+  color: #aab6c8;
+  font-size: 11px;
+  cursor: pointer;
+}
+.grok-foot-btn:hover { border-color: rgba(20, 232, 181, 0.45); color: #14e8b5; }
+
 @media (max-width: 640px) {
   .grok-dialog { width: calc(100% - 1rem); padding: 16px; max-height: 92dvh; }
   .grok-presets { grid-template-columns: 1fr; }

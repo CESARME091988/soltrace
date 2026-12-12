@@ -38,7 +38,7 @@ export default function HandoffBrief({ context, onClose }) {
       <span className="grok-chip"><Wallet size={12} aria-hidden="true"/> <span className="mono">{short(context.wallet)}</span></span>
       <span className="grok-chip">{context.stats.transactions} transactions</span>
       {context.tokenCA && <span className="grok-chip">Token CA</span>}
-      {context.bridges.length > 0 && <span className="grok-chip">{context.bridges.length} bridge exit{context.bridges.length === 1 ? '' : 's'}</span>}
+      {context.exits?.total > 0 && <span className={`grok-chip${context.exits.unresolved ? ' grok-chip-warn' : ''}`}>{context.exits.resolved}/{context.exits.total} bridge exits</span>}
       {context.stats.partial && <span className="grok-chip grok-chip-warn">Partial trace</span>}
     </div>
 
