@@ -130,17 +130,29 @@ export async function readBalances(context, chainId, address) {
 const HISTORY_LIMIT = 200;
 const HISTORY_NOTICE = 'Transaction history needs an indexer key';
 
-function etherscanBase(chainId) {
-  return EVM_CHAINS[chainId]?.routescan || 'https://api.etherscan.io/v2/api';
-}
+// The keyed path always uses the Etherscan V2 multichain host; Routescan stays a
+// keyless fallback for Ethereum.
+const ETHERSCAN_V2 = 'https://api.etherscan.io/v2/api';
 
 async function etherscanList(chainId, address, action, key) {
-  const url = `${etherscanBase(chainId)}?chainid=${chainId}&module=account&action=${action}&address=${encodeURIComponent(address)}&sort=desc&page=1&offset=${HISTORY_LIMIT}&apikey=${encodeURIComponent(key)}`;
+  const url = `${ETHERSCAN_V2}?chainid=${chainId}&module=account&action=${action}&address=${encodeURIComponent(address)}&sort=desc&page=1&offset=${HISTORY_LIMIT}&apikey=${encodeURIComponent(key)}`;
   try {
     const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(RPC_TIMEOUT) });
     const json = await response.json().catch(() => null);
     if (!json || String(json.status) === '0' && !Array.isArray(json.result)) return null;
     return Array.isArray(json.result) ? json.result : null;
+  } catch {
+    return null;
+  }
+}
+
+async function routescanList(chainId, address, action) {
+  const base = EVM_CHAINS[chainId]?.routescan;
+  if (!base) return null;
+  try {
+    const response = await fetch(`${base}?chainid=${chainId}&module=account&action=${action}&address=${encodeURIComponent(address)}&sort=desc&page=1&offset=${HISTORY_LIMIT}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(RPC_TIMEOUT) });
+    const json = await response.json().catch(() => null);
+    return Array.isArray(json?.result) ? json.result : null;
   } catch {
     return null;
   }
@@ -218,8 +230,9 @@ export async function readHistory(context, chainId, address, since = 0) {
       etherscanList(chainId, address, 'tokentx', apiKey),
     ]);
   }
-  // Ethereum keeps working without a key through Blockscout.
+  // Ethereum keeps working without a key through Blockscout, then Routescan.
   if (!transactions && chainId === 1) transactions = await blockscoutList(chainId, address);
+  if (!transactions) transactions = await routescanList(chainId, address, 'txlist');
 
   const alchemy = secrets.get('ALCHEMY_API_KEY');
   if (!transactions && alchemy && (chainId === 8453 || chainId === 42161)) {
