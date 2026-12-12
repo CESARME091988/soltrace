@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 import GrokBotDialog from '@/components/grok/GrokBotDialog';
 
-const GrokBotContext = createContext({ open: () => {}, openGuide: () => {} });
+const GrokBotContext = createContext({ open: () => {}, openGuide: () => {}, refresh: () => {} });
 
 export function useGrokBot() {
   return useContext(GrokBotContext);
@@ -14,6 +14,8 @@ export default function GrokBotProvider({ children }) {
   const value = useMemo(() => ({
     open: context => setState({ mode: 'brief', context }),
     openGuide: () => setState({ mode: 'guide', context: null }),
+    // The trace page rebuilds its brief as the cross-chain resolver fills in.
+    refresh: context => setState(current => (current?.mode === 'brief' && current.context ? { ...current, context } : current)),
   }), []);
   return <GrokBotContext.Provider value={value}>
     {children}

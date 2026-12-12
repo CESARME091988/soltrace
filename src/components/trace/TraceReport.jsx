@@ -204,7 +204,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     labelFor,
     name,
     partial,
-  }), [clean, full, entries, linkedHops, labelFor, name, partial]);
+    crossChain: { rows: crossChainState.rows, wallets: crossChainState.wallets },
+  }), [clean, full, entries, linkedHops, labelFor, name, partial, crossChainState.rows, crossChainState.wallets]);
+  // Keep an open handoff in step with the resolver: a destination that lands
+  // after the dialog opened replaces the snapshot it started with.
+  useEffect(() => { grokBot.refresh(grokContext); }, [grokContext, grokBot]);
   const sections = [
     {
       id: 'summary',

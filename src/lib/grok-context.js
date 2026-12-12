@@ -2,6 +2,7 @@ import { formatUnits } from '@/components/Amount';
 import { grokWalletUrl, stampUtc } from '@/lib/grok-bot';
 import { isStable } from '@/lib/trace-insights';
 import { tokenName } from '@/lib/trace-model';
+import { exitKey } from '@/lib/cross-chain';
 
 const entityName = (labelFor, address) => labelFor?.(address)?.entity ?? '';
 
@@ -29,7 +30,7 @@ function bridgePrograms(hops) {
 
 // Everything the brief and the JSON snapshot need, read from the trace that is
 // already on screen. Nothing here fetches or publishes anything.
-export function buildGrokContext({ view, findings, entries = [], hops = [], labelFor, name, partial }) {
+export function buildGrokContext({ view, findings, entries = [], hops = [], labelFor, name, partial, crossChain }) {
   let funding = null;
   const mints = new Map();
   for (const [address, flows] of findings.peers) {
@@ -70,10 +71,15 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
     .slice(0, 6);
 
   const outbound = hops.filter(hop => hop.direction !== 'in');
-  const resolvedHops = outbound.filter(hop => hop.crossChain?.dest);
+  // Destinations come from the resolver state the cross-chain panel reads, not
+  // only from the merged hop, so an exit that resolves while this brief is open
+  // is counted on the next rebuild.
+  const rows = crossChain?.rows ?? {};
+  const destinationOf = hop => hop.crossChain?.dest ?? rows[exitKey(hop)]?.dest ?? null;
+  const resolvedHops = outbound.filter(hop => destinationOf(hop));
   const destinations = new Map();
   for (const hop of resolvedHops) {
-    const dest = hop.crossChain.dest;
+    const dest = destinationOf(hop);
     const key = `${dest.chainName}:${dest.address}`;
     const existing = destinations.get(key);
     if (existing) { existing.exits += 1; continue; }
@@ -90,7 +96,7 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
   // An unresolved exit is still evidence: the bridge lookup simply has no public
   // destination for it, so it is counted and listed rather than dropped.
   const unresolvedHops = outbound
-    .filter(hop => !hop.crossChain?.dest)
+    .filter(hop => !destinationOf(hop))
     .slice(0, 12)
     .map(hop => ({
       bridge: hop.bridgeName ?? '',
