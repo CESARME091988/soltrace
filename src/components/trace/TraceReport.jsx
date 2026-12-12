@@ -33,6 +33,11 @@ import { getCaseData, saveCaseFile, addCaseEvent, deleteCaseEvent } from '@/lib/
 import { addPrivateLabel, deletePrivateLabel } from '@/lib/labels';
 import { getSolPrice } from '@/lib/prices';
 import '@/components/trace/insights.css';
+import '@/components/trace/cross-chain.css';
+import useCrossChain from '@/hooks/useCrossChain';
+import useEvmWallet from '@/hooks/useEvmWallet';
+import { applyCrossChain, crossChainTimelineEntries } from '@/lib/cross-chain';
+import EvmWalletDrawer from '@/components/trace/EvmWalletDrawer';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -82,6 +87,20 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const bridged = useMemo(() => outboundHops(allHops), [allHops]);
   const bridgedIn = useMemo(() => inboundHops(allHops), [allHops]);
   const bridgeSum = useMemo(() => bridgeTotals(bridged), [bridged]);
+  // Cross-chain follow-up. With no outbound bridge hops the queue is empty, so a
+  // Solana-only trace makes no extra requests and renders as before.
+  const crossChainReference = useMemo(() => [view.root, ...[...full.peers.keys()].slice(0, 10)], [view.root, full]);
+  const crossChainState = useCrossChain(bridged, crossChainReference);
+  const linkedHops = useMemo(
+    () => applyCrossChain(allHops, crossChainState.rows, crossChainState.wallets),
+    [allHops, crossChainState.rows, crossChainState.wallets],
+  );
+  const linkedBridged = useMemo(() => outboundHops(linkedHops), [linkedHops]);
+  const crossChainTimeline = useMemo(
+    () => crossChainTimelineEntries(linkedBridged, crossChainState.wallets),
+    [linkedBridged, crossChainState.wallets],
+  );
+  const evmWallet = useEvmWallet(crossChainReference);
   const readForwarding = useServerFn(counterpartyForwarding);
   const forwardingTargets = useMemo(() => {
     const price = solPrice.data ?? null;
@@ -125,10 +144,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     findings: full,
     caseFile: activeCase,
     labels,
-    insights: { bridged, bridgedIn, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length },
+    insights: { bridged: linkedBridged, bridgedIn, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length },
     destinations,
     balances: balances.data,
-  }), [clean, full, activeCase, labels, bridged, bridgedIn, deposits, entries, largest, events, destinations, balances.data, poisoned]);
+    crossChain: { hops: linkedBridged, wallets: crossChainState.wallets },
+  }), [clean, full, activeCase, labels, linkedBridged, bridgedIn, deposits, entries, largest, events, destinations, balances.data, poisoned, crossChainState.wallets]);
 
   async function handleSave(patch) {
     setSaving(true);
@@ -189,13 +209,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'counterparties',
       title: 'Counterparties',
       note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
-      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={allHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament}/>,
+      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet}/>,
     }] : []),
     {
       id: 'timeline',
       title: 'Timeline',
       note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
-      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={allHops} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy}/></div>,
+      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy}/></div>,
     },
     {
       id: 'transfers',
@@ -213,7 +233,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'bridges',
       title: 'Bridged out',
       note: 'Bridge transfers detected from the programs a transaction invoked. Destination details come from the bridge lookup where one is public; the address is confirmed on the bridge explorer.',
-      body: <div className="doc-body"><TraceBridges hops={allHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))}/></div>,
+      body: <div className="doc-body"><TraceBridges hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint}/></div>,
     },
     ...(investigationId && !readOnly ? [{
       id: 'case',
@@ -243,5 +263,6 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     </nav>
     {sections.map((section, index) => <DocBand key={section.id} id={section.id} index={String(index + 1).padStart(2, '0')} title={section.title} note={day && ['counterparties','transfers','history'].includes(section.id) ? `${day} UTC · ${section.note}` : section.note}>{section.body}</DocBand>)}
     <DocEvidence id="evidence" sources={sources}/>
+    <EvmWalletDrawer state={evmWallet} onClose={evmWallet.close}/>
   </section>;
 }

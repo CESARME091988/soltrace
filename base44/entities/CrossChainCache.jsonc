@@ -1,0 +1,41 @@
+{
+  "name": "CrossChainCache",
+  "type": "object",
+  "properties": {
+    "cache_key": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "wallet",
+        "history",
+        "tokens",
+        "exit"
+      ]
+    },
+    "payload": {
+      "type": "object"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "cache_key",
+    "kind",
+    "expires_at"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

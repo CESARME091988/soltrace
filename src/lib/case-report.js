@@ -39,11 +39,12 @@ const hopRow = (item, destinations) => ({
   bridge: item.bridge.name,
   direction: item.direction === 'in' ? 'in' : 'out',
   sent: amount(item.units, item.decimals, item.token),
-  received: receivedText(item) || item.receivedFormatted || '',
+  received: item.crossChain?.reconciliation?.receivedText || receivedText(item) || item.receivedFormatted || '',
   destinations: item.bridge.destinations,
-  destination: destinations[item.key] || item.destAddress || item.parsedDestination || 'Not recorded',
-  chain: (item.direction === 'in' ? item.sourceChain : item.destChain) || item.order?.chainName || '',
-  address: (item.direction === 'in' ? item.sourceAddress : item.destAddress) || '',
+  destination: destinations[item.key] || item.crossChain?.dest?.address || item.destAddress || item.parsedDestination || 'Not recorded',
+  chain: (item.direction === 'in' ? item.sourceChain : (item.crossChain?.dest?.chainName || item.destChain)) || item.order?.chainName || '',
+  address: (item.direction === 'in' ? item.sourceAddress : (item.crossChain?.dest?.address || item.destAddress)) || '',
+  confidence: item.crossChain?.resolution?.confidence ?? '',
   status: item.status || '',
   unavailable: item.enrichment === 'unavailable',
   signature: item.signature,
@@ -51,7 +52,7 @@ const hopRow = (item, destinations) => ({
   time: item.time,
 });
 
-export function buildCaseReport({ view, findings, caseFile, labels, insights, destinations, balances }) {
+export function buildCaseReport({ view, findings, caseFile, labels, insights, destinations, balances, crossChain }) {
   const flows = flowIndex(view.rows);
   const volume = new Map();
   for (const entry of insights.timeline) volume.set(entry.counterparty, (volume.get(entry.counterparty) ?? 0) + (entry.usd ?? 0));
@@ -76,6 +77,32 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
     .map(([address]) => wallet(address, 'counterparty'));
+  // Cross-chain sections stay empty (and are omitted) unless a destination resolved.
+  const mutedCount = Object.values(crossChain?.wallets ?? {}).reduce((sum, item) => sum + (item?.mutedCount ?? 0), 0);
+  const destinationWallets = Object.values(crossChain?.wallets ?? {})
+    .filter(item => item?.address && !item.deferred && !item.failed)
+    .map(item => ({
+      chain: item.chainName,
+      address: item.address,
+      type: item.isContract ? 'Contract' : 'Wallet',
+      balance: item.nativeBalance,
+      tokens: (item.tokens ?? []).join(', '),
+      bridgedIn: item.bridgedIn,
+      sentOut: item.sentOut,
+      lastActivity: item.lastActivity ? utc(item.lastActivity) : '',
+      explorer: item.explorerUrl,
+    }));
+  const evmMovement = (crossChain?.hops ?? []).filter(hop => hop.crossChain?.dest).map(hop => ({
+    time: hop.time,
+    chain: hop.crossChain.dest.chainName,
+    address: hop.crossChain.dest.address,
+    sent: hop.crossChain.reconciliation?.sentText ?? '',
+    received: hop.crossChain.reconciliation?.receivedText ?? hop.crossChain.receivedAmount ?? '',
+    fee: hop.crossChain.reconciliation?.feeDeltaText ?? '',
+    rate: hop.crossChain.reconciliation?.impliedRateText ?? '',
+    status: hop.crossChain.reconciliation?.status ?? hop.crossChain.status ?? '',
+    tx: hop.crossChain.receivedTxHash || hop.crossChain.destTxHash || '',
+  }));
   return {
     title: `Case report · ${short(view.root)}`,
     caseNumber: caseFile?.case_number ?? `ST-${view.root.slice(0, 4)}-${view.root.slice(-4)}`.toUpperCase(),
@@ -115,6 +142,9 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
     })),
+    destinationWallets,
+    evmMovement,
+    evmMuted: mutedCount > 0 ? `${mutedCount} transfer${mutedCount === 1 ? '' : 's'} on the destination chains were hidden as likely address poisoning or fake tokens.` : '',
     events: insights.events.map(event => ({ at: event.at, chain: event.chain, note: event.note, usd: event.amount_usd == null ? '' : formatUsd(event.amount_usd) })),
     notes: caseFile?.notes ?? [],
     balances: balances ? Object.entries(balances).filter(([key]) => ['SOL', 'USDC', 'USDT'].includes(key)).map(([key, value]) => `${key}: ${formatUnits(String(value), key === 'SOL' ? 9 : 6)}`) : [],
@@ -130,6 +160,8 @@ function autoSummary(view, findings, insights) {
   if (insights.bridged.length) parts.push(`${insights.bridged.length} bridge transfer(s) leave Solana: ${bridgeCounts(insights.bridged).map(([name, count]) => `${count} via ${name}`).join(', ')}.`);
   if (insights.bridgedIn?.length) parts.push(`${insights.bridgedIn.length} bridge transfer(s) arrive on Solana: ${bridgeCounts(insights.bridgedIn).map(([name, count]) => `${count} via ${name}`).join(', ')}.`);
   if (insights.deposits.length) parts.push(`${insights.deposits.length} wallet(s) look like exchange deposit addresses.`);
+  const followed = insights.bridged.filter(hop => hop.crossChain?.dest);
+  if (followed.length) parts.push(`${followed.length} bridge exit(s) were followed to ${[...new Set(followed.map(hop => hop.crossChain.dest.chainName))].join(', ')}.`);
   return parts.join(' ');
 }
 
@@ -158,6 +190,15 @@ export function reportMarkdown(report) {
   lines.push('', '## Bridges in', '');
   if (!(report.bridgesIn ?? []).length) lines.push('- No bridge transfers received.');
   for (const bridge of report.bridgesIn ?? []) lines.push(`- ${bridge.bridge} · received ${bridge.sent} on Solana${bridge.chain ? ` · source ${bridge.chain}` : ''}${bridge.address ? ` · \`${bridge.address}\`` : ''}${bridge.status ? ` · ${bridge.status}` : ''} · \`${bridge.signature}\``);
+  if (report.destinationWallets?.length) {
+    lines.push('', '## Destination wallets', '');
+    for (const item of report.destinationWallets) lines.push(`- ${item.chain} · ${item.type} · \`${item.address}\` · balance ${item.balance}${item.tokens ? ` · tokens ${item.tokens}` : ''} · bridged in ${item.bridgedIn || '—'} · sent out ${item.sentOut || '—'}${item.lastActivity ? ` · last activity ${item.lastActivity}` : ''}`);
+  }
+  if (report.evmMovement?.length) {
+    lines.push('', '## EVM movement', '');
+    for (const movement of report.evmMovement) lines.push(`- ${stamp(movement.time)} · ${movement.chain} · sent ${movement.sent || '—'}${movement.received ? ` · received ${movement.received}` : ''}${movement.fee ? ` · fee ${movement.fee}` : ''}${movement.rate ? ` · ${movement.rate}` : ''}${movement.status ? ` · ${movement.status}` : ''} · \`${movement.address}\`${movement.tx ? ` · \`${movement.tx}\`` : ''}`);
+  }
+  if (report.evmMuted) lines.push('', report.evmMuted);
   lines.push('', '## Likely deposit addresses', '');
   if (!report.deposits.length) lines.push('- None found.');
   for (const deposit of report.deposits) lines.push(`- \`${deposit.address}\` · ${deposit.confidence} confidence · ${deposit.reason}`);
@@ -234,6 +275,16 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   heading('Bridges in');
   if (!(report.bridgesIn ?? []).length) line('No bridge transfers received.', 9);
   for (const bridge of report.bridgesIn ?? []) line(`• ${bridge.bridge} · received ${bridge.sent} on Solana${bridge.chain ? ` · source ${bridge.chain}` : ''}${bridge.address ? ` · ${bridge.address}` : ''}`, 9, 'normal', 12);
+
+  if (report.destinationWallets?.length) {
+    heading('Destination wallets');
+    for (const item of report.destinationWallets) line(`• ${item.chain} · ${item.type} · ${item.address} · balance ${item.balance}${item.tokens ? ` · tokens ${item.tokens}` : ''} · bridged in ${item.bridgedIn || '—'} / sent out ${item.sentOut || '—'}`, 9, 'normal', 12);
+  }
+  if (report.evmMovement?.length) {
+    heading('EVM movement');
+    for (const movement of report.evmMovement) line(`• ${stamp(movement.time)} · ${movement.chain} · sent ${movement.sent || '—'}${movement.received ? ` · received ${movement.received}` : ''}${movement.fee ? ` · fee ${movement.fee}` : ''}${movement.rate ? ` · ${movement.rate}` : ''} · ${movement.address}`, 9, 'normal', 12);
+  }
+  if (report.evmMuted) line(report.evmMuted, 9, 'normal', 12);
 
   heading('Likely deposit addresses');
   if (!report.deposits.length) line('None found.', 9);

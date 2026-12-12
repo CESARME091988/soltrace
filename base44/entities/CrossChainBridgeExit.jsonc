@@ -1,0 +1,88 @@
+{
+  "name": "CrossChainBridgeExit",
+  "type": "object",
+  "properties": {
+    "bridge": {
+      "type": "string"
+    },
+    "signature": {
+      "type": "string",
+      "maxLength": 90
+    },
+    "dest_chain_id": {
+      "type": "integer"
+    },
+    "dest_chain_name": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "dest_address": {
+      "type": "string",
+      "maxLength": 42
+    },
+    "dest_tx_hash": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "received_amount": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "received_token": {
+      "type": "string",
+      "maxLength": 24
+    },
+    "status": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "resolution_method": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "resolution_confidence": {
+      "type": "string",
+      "enum": [
+        "resolved",
+        "likely",
+        "unverified",
+        "unavailable"
+      ],
+      "default": "unavailable"
+    },
+    "resolution_note": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "group_key": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "reconciliation": {
+      "type": "object"
+    },
+    "payload": {
+      "type": "object"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "bridge",
+    "signature",
+    "resolution_confidence",
+    "expires_at"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

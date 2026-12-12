@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { short, utc } from '@/lib/trace-model';
 import { amountText } from '@/lib/trace-insights';
 import { hopChain, hopAddress, hopReceived } from '@/lib/bridge-hops';
+import CrossChainExitDetail from '@/components/trace/CrossChainExitDetail';
 
 async function copy(value, message) {
   try {
@@ -13,7 +14,7 @@ async function copy(value, message) {
   }
 }
 
-export default function BridgeHopItem({ hop, destination, onDestination }) {
+export default function BridgeHopItem({ hop, destination, onDestination, onOpenWallet, onHint }) {
   const inbound = hop.direction === 'in';
   const chain = hopChain(hop);
   const address = hopAddress(hop);
@@ -44,6 +45,7 @@ export default function BridgeHopItem({ hop, destination, onDestination }) {
     {address && <p className="bridge-meta">{addressLabel}: <span className="mono">{address}</span></p>}
     {hop.enrichment === 'pending' && <p className="bridge-meta">{detail} details are still resolving.</p>}
     {hop.enrichment === 'unavailable' && <p className="bridge-meta">{detail} details unavailable. View on {hop.explorerName}.</p>}
+    {!inbound && hop.crossChain && <CrossChainExitDetail hop={hop} onOpenWallet={onOpenWallet} onHint={onHint}/>}
     {!inbound && (
       <div className="bridge-destination">
         <label>
