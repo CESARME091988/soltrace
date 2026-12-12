@@ -13,9 +13,13 @@ export default function useCrossChain(hops, reference = []) {
   const [rows, setRows] = useState({});
   const [wallets, setWallets] = useState({});
   const [pending, setPending] = useState(0);
+  const [status, setStatus] = useState({});
   const [hints, setHints] = useState({});
   const queue = useMemo(() => crossChainExits(hops, hints), [hops, hints]);
   const signature = queue.map(item => `${item.key}:${item.hint ?? ''}`).join(',');
+  // Resolved exits are remembered by their pasted address, so verifying one
+  // Relay exit resolves that exit alone instead of the whole queue again.
+  const done = useRef({});
   const run = useRef({ key: '', queue: [], resolve, reference });
   run.current.queue = queue;
   run.current.resolve = resolve;
@@ -24,7 +28,7 @@ export default function useCrossChain(hops, reference = []) {
   useEffect(() => {
     if (run.current.key === signature) return;
     run.current.key = signature;
-    const work = run.current.queue;
+    const work = run.current.queue.filter(item => done.current[item.key] !== (item.hint ?? ''));
     if (!work.length) {
       setPending(0);
       return;
@@ -34,6 +38,7 @@ export default function useCrossChain(hops, reference = []) {
     (async () => {
       for (let index = 0; index < work.length; index += BATCH) {
         const batch = work.slice(index, index + BATCH);
+        setStatus(current => ({ ...current, ...Object.fromEntries(batch.map(item => [item.key, 'pending'])) }));
         let result = null;
         try {
           result = await run.current.resolve({ data: { exits: batch, reference: run.current.reference } });
@@ -43,6 +48,11 @@ export default function useCrossChain(hops, reference = []) {
         if (cancelled) return;
         if (result?.exits) setRows(current => ({ ...current, ...result.exits }));
         if (result?.wallets) setWallets(current => ({ ...current, ...result.wallets }));
+        setStatus(current => ({
+          ...current,
+          ...Object.fromEntries(batch.map(item => [item.key, result?.exits?.[item.key] ? 'done' : 'error'])),
+        }));
+        for (const item of batch) if (result?.exits?.[item.key]) done.current[item.key] = item.hint ?? '';
         setPending(count => Math.max(0, count - batch.length));
       }
     })();
@@ -53,5 +63,5 @@ export default function useCrossChain(hops, reference = []) {
     setHints(current => ({ ...current, [key]: { address, chainName } }));
   }
 
-  return { rows, wallets, pending, addHint };
+  return { rows, wallets, pending, status, addHint };
 }

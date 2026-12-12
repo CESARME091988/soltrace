@@ -3,6 +3,7 @@ import { formatUnits } from '@/components/Amount';
 import { formatUsd, amountText } from '@/lib/trace-insights';
 import { categoryLabel } from '@/lib/entity-labels';
 import { bridgeCounts } from '@/lib/bridge-hops';
+import { canonicalReceived } from '@/lib/cross-chain';
 import { windowLabel } from '@/lib/trace-window';
 
 export const DISCLAIMER = 'Observation, not attribution. On-chain data only; no wallet or person is accused.';
@@ -39,7 +40,7 @@ const hopRow = (item, destinations) => ({
   bridge: item.bridge.name,
   direction: item.direction === 'in' ? 'in' : 'out',
   sent: amount(item.units, item.decimals, item.token),
-  received: item.crossChain?.reconciliation?.receivedText || receivedText(item) || item.receivedFormatted || '',
+  received: canonicalReceived(item.crossChain) || receivedText(item) || item.receivedFormatted || '',
   destinations: item.bridge.destinations,
   destination: destinations[item.key] || item.crossChain?.dest?.address || item.destAddress || item.parsedDestination || 'Not recorded',
   chain: (item.direction === 'in' ? item.sourceChain : (item.crossChain?.dest?.chainName || item.destChain)) || item.order?.chainName || '',
@@ -97,7 +98,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     chain: hop.crossChain.dest.chainName,
     address: hop.crossChain.dest.address,
     sent: hop.crossChain.reconciliation?.sentText ?? '',
-    received: hop.crossChain.reconciliation?.receivedText ?? hop.crossChain.receivedAmount ?? '',
+    received: canonicalReceived(hop.crossChain),
     fee: hop.crossChain.reconciliation?.feeDeltaText ?? '',
     rate: hop.crossChain.reconciliation?.impliedRateText ?? '',
     status: hop.crossChain.reconciliation?.status ?? hop.crossChain.status ?? '',

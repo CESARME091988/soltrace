@@ -35,6 +35,19 @@ const ExitInput = z.object({
 const AddressInput = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const ChainInput = z.union([z.literal(1), z.literal(8453), z.literal(42161)]);
 
+// The drawer can carry the exit it was opened from, so the wallet reconciles
+// against that bridge payout instead of showing an empty inflow row.
+const WalletExitInput = z.object({
+  key: z.string().max(140),
+  time: z.number().int().nonnegative(),
+  sentUnits: z.string().max(40).optional(),
+  sentDecimals: z.number().int().min(0).max(18).optional(),
+  sentToken: z.string().max(64).optional(),
+  apiSent: z.string().max(40).optional(),
+  apiReceived: z.string().max(40).optional(),
+  apiReceivedToken: z.string().max(24).optional(),
+});
+
 export const resolveCrossChainExits = createServerFn({ method: 'POST' })
   .middleware([requireUser])
   .validator(z.object({
@@ -57,6 +70,8 @@ export const readCrossChainWallet = createServerFn({ method: 'POST' })
     depth: z.number().int().min(1).max(2).optional(),
     refresh: z.boolean().optional(),
     reference: z.array(z.string().max(80)).max(20).optional(),
+    exits: z.array(WalletExitInput).max(12).optional(),
+    from: AddressInput.optional(),
   }))
   .handler(async ({ context, data }) => {
     if (!crossChain.enabled) return null;
@@ -67,5 +82,7 @@ export const readCrossChainWallet = createServerFn({ method: 'POST' })
       address: data.address,
       firstInflow: data.firstInflow ?? 0,
       reference: data.reference ?? [],
+      exits: data.exits ?? [],
+      from: data.from ?? '',
     });
   });

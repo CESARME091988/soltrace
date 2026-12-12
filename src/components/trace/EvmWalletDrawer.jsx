@@ -18,6 +18,9 @@ const stamp = seconds => (seconds ? new Date(seconds * 1000).toISOString().repla
 export default function EvmWalletDrawer({ state, onClose }) {
   if (!state?.open) return null;
   const wallet = state.wallet;
+  // A failed read is never shown as a zero.
+  const balanceKnown = !!wallet && wallet.nativeBalance !== '' && wallet.nativeBalance != null;
+  const nonceKnown = !!wallet && wallet.nonce != null;
   return <>
     <div className="xc-scrim" role="presentation" onClick={onClose}/>
     <aside className="xc-drawer" aria-label="Destination wallet">
@@ -38,15 +41,18 @@ export default function EvmWalletDrawer({ state, onClose }) {
           <button type="button" className="xc-icon" aria-label="Copy destination address" onClick={() => copyAddress(wallet.address)}><Copy size={11} aria-hidden="true"/></button>
         </p>
         <dl className="xc-card">
-          <div><dt>Type</dt><dd>{wallet.isContract ? 'Contract' : 'Wallet'}</dd></div>
-          <div><dt>{wallet.nativeSymbol} balance</dt><dd className="mono">{wallet.nativeBalance}</dd></div>
+          <div><dt>Type</dt><dd>{wallet.isContract == null ? 'Unknown' : wallet.isContract ? 'Contract' : 'Wallet'}</dd></div>
+          <div><dt>{wallet.nativeSymbol} balance</dt><dd className="mono">{balanceKnown ? wallet.nativeBalance : 'Unavailable'}</dd></div>
           {wallet.tokens?.map(token => <div key={token}><dt>Token</dt><dd className="mono">{token}</dd></div>)}
-          <div><dt>Nonce</dt><dd>sent {wallet.nonce} transaction{wallet.nonce === 1 ? '' : 's'}</dd></div>
-          <div><dt>Bridged in</dt><dd className="mono">{wallet.bridgedIn || '—'}</dd></div>
+          <div><dt>Nonce</dt><dd>{nonceKnown ? `sent ${wallet.nonce} transaction${wallet.nonce === 1 ? '' : 's'}` : 'Unavailable'}</dd></div>
+          <div><dt>{wallet.bridgedInLabel || 'Bridged in'}</dt><dd className="mono">{wallet.bridgedIn || '—'}</dd></div>
           <div><dt>Sent out</dt><dd className="mono">{wallet.sentOut || '—'}</dd></div>
           <div><dt>Last activity</dt><dd className="mono">{stamp(wallet.lastActivity)} UTC</dd></div>
           {wallet.hiddenTokenCount > 0 && <div><dt>Unverified tokens</dt><dd>{wallet.hiddenTokenCount} hidden</dd></div>}
         </dl>
+        {(!balanceKnown || !nonceKnown) && <p className="xc-warn">
+          The chain RPC did not answer, so {!balanceKnown && !nonceKnown ? 'the balance and nonce are' : !balanceKnown ? 'the balance is' : 'the nonce is'} unavailable. Use Refresh to retry.
+        </p>}
         {wallet.balanceCheck && <p className="xc-meta">Balance check: {wallet.balanceCheck}</p>}
         {wallet.notice && <p className="xc-warn">{wallet.notice}. Balances are live from the chain; movements need an indexer.</p>}
         {wallet.notes?.map(note => <p key={note} className="xc-warn">{note}</p>)}

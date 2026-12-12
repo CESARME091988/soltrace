@@ -83,7 +83,7 @@ function outboundHops(filtered, address, since, cutoff, chainId) {
   return hops.sort((a, b) => a.time - b.time);
 }
 
-export async function buildWallet(context, { chainId, address, firstInflow = 0, reference = [], exits = [], withinDays = 7 }) {
+export async function buildWallet(context, { chainId, address, firstInflow = 0, reference = [], exits = [], from = '', withinDays = 7 }) {
   const chain = EVM_CHAINS[chainId];
   if (!chain) return null;
   await verifyAllowlist(chainId);
@@ -115,10 +115,20 @@ export async function buildWallet(context, { chainId, address, firstInflow = 0, 
   const exitInputs = exits.map(exit => ({ key: exit.key, time: exit.time, amount: toNumber(exit.sentUnits, exit.sentDecimals) }));
   const matches = matchInflows(exitInputs, inflows);
   const matched = [...matches.values()];
+  // The drawer opens without exit inputs: a second hop shows the sweep from the
+  // hop it came from, a first hop falls back to its bridge window.
+  const sweep = from ? inflows.filter(inflow => lower(inflow.from) === lower(from)) : [];
+  const windowInflow = since ? inflows.filter(inflow => inflow.time >= since - 600 && inflow.time <= since + 6 * 3600) : [];
+  const funded = matched.length ? matched : sweep.length ? sweep : windowInflow;
+  const bridgedInLabel = matched.length || sweep.length ? (sweep.length && !matched.length ? 'Received from Hop 1' : 'Bridged in') : 'Bridged in';
   const bridgedNative = matched.filter(inflow => inflow.kind !== 'token').reduce((sum, inflow) => sum + inflow.amount, 0);
 
   const withContracts = rawHops.map(hop => ({ ...hop, contract: contractFlags.get(hop.to) ?? false }));
-  const classified = classifyHops(withContracts, { bridgedIn: bridgedNative, balance: toNumber(balances.native, 18) });
+  const fundedNative = funded.filter(inflow => inflow.kind !== 'token').reduce((sum, inflow) => sum + inflow.amount, 0);
+  const classified = classifyHops(withContracts, {
+    bridgedIn: bridgedNative || fundedNative,
+    balance: balances.native == null ? 0 : toNumber(balances.native, 18),
+  });
   // The newest 25 hops are shown, newest first; the rest stay counted.
   const recent = classified.slice(-MAX_HOPS);
   const hops = [...recent].reverse();
@@ -144,16 +154,19 @@ export async function buildWallet(context, { chainId, address, firstInflow = 0, 
     addressShort: shortAddress(address),
     isContract: balances.isContract,
     nativeSymbol: chain.native,
-    nativeBalance: tokenText(balances.native, chain.nativeDecimals, chain.native),
-    nativeBalanceNumber: toNumber(balances.native, chain.nativeDecimals),
-    nonce: balances.nonce,
+    // Empty and null mean "not read": the drawer renders Unavailable for both.
+    nativeBalance: balances.native == null ? '' : tokenText(balances.native, chain.nativeDecimals, chain.native),
+    nativeBalanceNumber: balances.native == null ? null : toNumber(balances.native, chain.nativeDecimals),
+    nonce: balances.nonce ?? null,
+    rpcAvailable: !!balances.rpcAvailable,
     tokens: (balances.tokens ?? []).map(token => tokenText(token.units, token.decimals, token.symbol)),
-    bridgedIn: matched.length
-      ? [...new Set(matched.map(inflow => inflow.token))].map(token => {
-        const total = matched.filter(inflow => inflow.token === token).reduce((sum, inflow) => sum + inflow.amount, 0);
+    bridgedIn: funded.length
+      ? [...new Set(funded.map(inflow => inflow.token))].map(token => {
+        const total = funded.filter(inflow => inflow.token === token).reduce((sum, inflow) => sum + inflow.amount, 0);
         return `${total.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${token}`;
       }).join(' · ')
       : '',
+    bridgedInLabel,
     sentOut: sentNativeUnits > 0n ? tokenText(sentNativeUnits.toString(), chain.nativeDecimals, chain.native) : '',
     lastActivity,
     hiddenTokenCount: filtered.hiddenTokenCount,
@@ -169,7 +182,7 @@ export async function buildWallet(context, { chainId, address, firstInflow = 0, 
     notice: history.notice ?? '',
     explorerUrl: explorerAddressUrl(chainId, address),
     updatedAt: balances.updatedAt,
-    balanceCheck: history.complete && matched.length && sentNative > 0
+    balanceCheck: history.complete && balances.native != null && matched.length && sentNative > 0
       ? `${[...new Set(matched.map(inflow => inflow.token))].map(token => `${matched.filter(inflow => inflow.token === token).reduce((sum, inflow) => sum + inflow.amount, 0).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${token}`).join(' · ')} − ${sentNative.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${chain.native} − gas ≈ ${tokenText(balances.native, chain.nativeDecimals, chain.native)}`
       : '',
     inflows: matched.map(inflow => ({ key: inflow.hash, time: inflow.time, units: inflow.units, decimals: inflow.decimals, token: inflow.token, hash: inflow.hash, kind: inflow.kind })),

@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { short, utc } from '@/lib/trace-model';
 import { amountText } from '@/lib/trace-insights';
 import { hopChain, hopAddress, hopReceived } from '@/lib/bridge-hops';
+import { canonicalReceived } from '@/lib/cross-chain';
+import { explorerTxUrl } from '@/lib/cross-chain-config';
 import CrossChainExitDetail from '@/components/trace/CrossChainExitDetail';
 
 async function copy(value, message) {
@@ -14,11 +16,16 @@ async function copy(value, message) {
   }
 }
 
-export default function BridgeHopItem({ hop, destination, onDestination, onOpenWallet, onHint }) {
+export default function BridgeHopItem({ hop, destination, onDestination, onOpenWallet, onHint, status }) {
   const inbound = hop.direction === 'in';
   const chain = hopChain(hop);
   const address = hopAddress(hop);
-  const received = hopReceived(hop);
+  // A resolved exit has one canonical amount; the bridge's own figure is only
+  // used when nothing resolved.
+  const canonical = hop.crossChain ? canonicalReceived(hop.crossChain) : '';
+  const received = canonical || hopReceived(hop);
+  const destChainId = hop.crossChain?.dest?.chainId;
+  const relayUnresolved = hop.crossChain?.relay && !hop.crossChain?.dest;
   const detail = inbound ? 'Source' : hop.bridgeId === 'cctp' ? 'Mint recipient' : 'Destination';
   const addressLabel = detail === 'Mint recipient' ? 'Mint recipient' : `${detail} address`;
   return <li>
@@ -32,7 +39,7 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
     </div>
     <p className="bridge-amount mono">
       {inbound ? 'Received' : 'Sent'} {amountText(hop.units, hop.decimals, hop.token)}
-      {!inbound && received && <span className="bridge-meta"> · received {received} after fees</span>}
+      {!inbound && received && <span className="bridge-meta"> · received {received}{canonical ? '' : ' after fees'}</span>}
       {hop.status && <span className="bridge-meta"> · {hop.status}</span>}
     </p>
     {inbound && !hop.receivedFormatted && received && <p className="bridge-meta">Received {received} after fees.</p>}
@@ -45,12 +52,12 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
     {address && <p className="bridge-meta">{addressLabel}: <span className="mono">{address}</span></p>}
     {hop.enrichment === 'pending' && <p className="bridge-meta">{detail} details are still resolving.</p>}
     {hop.enrichment === 'unavailable' && <p className="bridge-meta">{detail} details unavailable. View on {hop.explorerName}.</p>}
-    {!inbound && hop.crossChain && <CrossChainExitDetail hop={hop} onOpenWallet={onOpenWallet} onHint={onHint}/>}
+    {!inbound && hop.crossChain && <CrossChainExitDetail hop={hop} onOpenWallet={onOpenWallet} onHint={onHint} status={status}/>}
     {!inbound && (
       <div className="bridge-destination">
         <label>
           <span>{addressLabel}</span>
-          <input value={destination} placeholder={hop.destAddress || hop.parsedDestination ? 'Parsed from the bridge. Edit to note a different address.' : 'Not parsed in this saved trace. Re-run the trace, or paste it from the bridge explorer.'} spellCheck={false}
+          <input value={destination} placeholder={relayUnresolved ? 'Paste an EVM destination address to verify and inspect its hops' : hop.destAddress || hop.parsedDestination ? 'Parsed from the bridge. Edit to note a different address.' : 'Not parsed in this saved trace. Re-run the trace, or paste it from the bridge explorer.'} spellCheck={false}
             onChange={event => onDestination(hop.key, event.target.value.trim())}/>
         </label>
         <button type="button" className="st-btn-quiet" disabled={!destination} onClick={() => copy(destination, 'Destination address copied.')}>
@@ -63,7 +70,7 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
       <a href={hop.explorerUrl} target="_blank" rel="noreferrer">
         {hop.explorerName} <ExternalLink size={12} aria-hidden="true"/>
       </a>
-      {hop.destTxHash && <a href={hop.explorerUrl} target="_blank" rel="noreferrer">Destination tx {short(hop.destTxHash)} <ExternalLink size={12} aria-hidden="true"/></a>}
+      {hop.destTxHash && <a href={destChainId ? explorerTxUrl(destChainId, hop.destTxHash) : hop.explorerUrl} target="_blank" rel="noreferrer">Destination tx {short(hop.destTxHash)} <ExternalLink size={12} aria-hidden="true"/></a>}
       {hop.explorerName !== 'Solscan' && <a href={`https://solscan.io/tx/${hop.signature}`} target="_blank" rel="noreferrer">Solscan <ExternalLink size={12} aria-hidden="true"/></a>}
     </div>
   </li>;

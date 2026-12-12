@@ -86,6 +86,18 @@ export const confidenceLabel = resolution => {
 
 export const walletKey = (chainId, address) => `${chainId}:${address}`;
 
+// One canonical destination amount everywhere: the matched on-chain inflow, else
+// the bridge's fulfilled output. The bridge's own "after fees" figure on the hop
+// is never used once a resolved exit exists, so headline and inner card agree.
+export function canonicalReceived(extra) {
+  if (!extra) return '';
+  if (extra.reconciliation?.receivedText) return extra.reconciliation.receivedText;
+  const amount = String(extra.receivedAmount ?? '').trim();
+  if (!amount) return '';
+  const token = String(extra.receivedToken ?? '').trim();
+  return token && !amount.toUpperCase().includes(token.toUpperCase()) ? `${amount} ${token}` : amount;
+}
+
 // One line per exit for the Bridged out panel and the case report.
 export function exitDestinationText(hop) {
   const extra = hop.crossChain;

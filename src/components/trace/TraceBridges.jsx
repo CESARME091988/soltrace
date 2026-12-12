@@ -7,12 +7,12 @@ import CrossChainSummary from '@/components/trace/CrossChainSummary';
 // the document never stalls building every row at once.
 const PAGE = 25;
 
-function HopGroup({ title, hops, destinations, onDestination, onOpenWallet, onHint }) {
+function HopGroup({ title, hops, destinations, onDestination, onOpenWallet, onHint, status }) {
   const [shown, setShown] = useState(PAGE);
   return <>
     <h4 className="bridge-group">{title} · {hops.length} transaction{hops.length === 1 ? '' : 's'}</h4>
     <ul className="bridge-list">
-      {hops.slice(0, shown).map(hop => <BridgeHopItem key={hop.key} hop={hop} destination={destinations[hop.key] ?? ''} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint}/>)}
+      {hops.slice(0, shown).map(hop => <BridgeHopItem key={hop.key} hop={hop} destination={destinations[hop.key] ?? ''} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={status[hop.key]}/>)}
     </ul>
     {hops.length > shown && <button type="button" className="st-btn-quiet" onClick={() => setShown(count => count + PAGE)}>
       Show {Math.min(PAGE, hops.length - shown)} more
@@ -33,8 +33,8 @@ export default function TraceBridges({ hops = [], totals = [], destinations = {}
       </article>)}
     </div>}
     {outbound.length > 0 && <CrossChainSummary hops={outbound} wallets={crossChain.wallets} pending={crossChain.pending ?? 0}/>}
-    {outbound.length > 0 && <HopGroup title="Bridges out" hops={outbound} destinations={destinations} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint}/>}
-    {inbound.length > 0 && <HopGroup title="Bridges in" hops={inbound} destinations={{}} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint}/>}
+    {outbound.length > 0 && <HopGroup title="Bridges out" hops={outbound} destinations={destinations} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={crossChain.status ?? {}}/>}
+    {inbound.length > 0 && <HopGroup title="Bridges in" hops={inbound} destinations={{}} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={{}}/>}
     {(enriching || olderPending) && <div className="bridge-more">
       <p className="bridge-meta">{enriching ? 'Resolving destination details for the newest transfers.' : 'Older transfers have not been resolved yet.'}</p>
       {olderPending && <button type="button" className="st-btn-quiet" onClick={onResolveOlder}>Resolve older transfers</button>}

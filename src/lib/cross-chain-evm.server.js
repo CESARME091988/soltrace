@@ -102,27 +102,37 @@ export async function readBalances(context, chainId, address) {
   const key = `bal:${chainId}:${address.toLowerCase()}`;
   const cached = await cacheRead(context, key);
   if (cached) return cached;
-  const [native, nonce, code] = await Promise.all([
-    rpc(chainId, 'eth_getBalance', [address, 'latest']),
-    rpc(chainId, 'eth_getTransactionCount', [address, 'latest']),
-    rpc(chainId, 'eth_getCode', [address, 'latest']),
-  ]);
+  // One retry when the balance call comes back empty: a single provider hiccup
+  // must never surface as a zero balance.
+  let native = null;
+  let nonce = null;
+  let code = null;
+  for (let attempt = 0; attempt < 2 && native == null; attempt += 1) {
+    [native, nonce, code] = await Promise.all([
+      rpc(chainId, 'eth_getBalance', [address, 'latest']),
+      rpc(chainId, 'eth_getTransactionCount', [address, 'latest']),
+      rpc(chainId, 'eth_getCode', [address, 'latest']),
+    ]);
+  }
   const tokens = [];
   for (const token of VERIFIED_TOKENS.filter(entry => entry.chainId === Number(chainId))) {
     const result = await rpc(chainId, 'eth_call', [{ to: token.address, data: balanceOfData(address) }, 'latest']);
     const units = hexToBigInt(result);
     if (units > 0n) tokens.push({ address: token.address, symbol: token.symbol, decimals: token.decimals, units: units.toString() });
   }
+  const available = native != null;
   const payload = {
-    native: hexToBigInt(native).toString(),
+    // Null means "not read", never zero: the drawer shows Unavailable for it.
+    native: available ? hexToBigInt(native).toString() : null,
     nativeDecimals: EVM_CHAINS[chainId].nativeDecimals,
-    nonce: Number(hexToBigInt(nonce)),
-    isContract: !!code && code !== '0x',
+    nonce: nonce != null ? Number(hexToBigInt(nonce)) : null,
+    isContract: code == null ? null : code !== '0x',
     tokens,
-    rpcAvailable: native != null,
+    rpcAvailable: available,
     updatedAt: new Date().toISOString(),
   };
-  await cacheWrite(context, key, 'wallet', payload, BALANCE_TTL);
+  // A failed read is never cached, so the next open retries instead of repeating zeros.
+  if (available) await cacheWrite(context, key, 'wallet', payload, BALANCE_TTL);
   return payload;
 }
 
