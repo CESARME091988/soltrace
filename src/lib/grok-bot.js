@@ -27,14 +27,28 @@ export const briefPresets = [
   {
     id: 'full-report',
     label: 'Full On-Chain + X Intel Report',
-    summary: 'One observational timeline combining the trail and live X context.',
+    summary: 'One observational timeline combining the trail, live X posts and published security reports.',
     task: [
-      'Combine the SolTrace trail in this brief with live X context into one observational timeline.',
-      '1. Start from the on-chain events below, in time order.',
-      '2. For each window, search X for public posts about the wallet, the token contract or the counterparties.',
-      '3. Interleave both sources in a single table: time, source (on-chain or X), what was observed, link.',
-      '4. Mark anything you could not verify as unverified.',
-      'Describe what happened, not who is responsible.',
+      'Combine the SolTrace trail in this brief with live X posts and published web security reports/news into one observational timeline.',
+      '1. Start from the on-chain events below, in time order (noting exact timestamps and comparing them against any known incident windows).',
+      '2. Search both X and the public web (official protocol updates, security post-mortems, news articles, and explorer tags) for the target wallet, token contract, earliest funder, and top cluster wallets.',
+      '3. Interleave all sources in a single timeline table: Time, Source (On-Chain, X, or Published Report/Web), What Was Observed, Verification Status, and direct Link.',
+      '4. Include a short "Public Reports & News" links block at the bottom with direct URLs to any relevant verified disclosures or analyses.',
+      '5. Mark anything you could not verify as unverified. Describe what happened, not who is responsible.',
+    ].join('\n'),
+  },
+  {
+    id: 'x-reply',
+    label: 'X-Ready Forensic Reply',
+    summary: 'A short, link-sourced reply or thread ready to paste on X.',
+    task: [
+      'Write a concise, link-sourced observational summary of this trace that I can paste directly as an X reply or thread.',
+      '1. Lead with what was observed: the wallet, the token or incident, and the window the trace covers.',
+      '2. Include the key timestamps, the number of top cluster wallets with their direct transfer counts, and any resolved bridge exits.',
+      '3. Cite a direct link for every claim: explorer transaction or account, X post, or published report.',
+      '4. Search X and the public web for official disclosures, security post-mortems or news about the same wallet, token contract or incident, and include those links only where verified.',
+      '5. Format it as a thread of 3 to 5 posts under 280 characters each, or a single reply if it fits, ending with the SolTrace trace link.',
+      'Keep it neutral and observational: no accusations, no attributed identity, and nothing you could not verify.',
     ].join('\n'),
   },
   {
@@ -66,9 +80,10 @@ export const briefPresets = [
 ];
 
 const groundRules = [
-  'Work only from on-chain data and public X posts, and link every claim.',
-  'Describe what was observed. Do not state or imply that anyone committed a crime.',
-  'Mark anything you cannot verify as unverified.',
+  'Work from verifiable on-chain data, public X posts, and published security post-mortems, official protocol disclosures, news reports, or public explorer labels (e.g., Solana Foundation updates, CertiK, SlowMist, Chainalysis, Rekt News, Arkham, Chainabuse).',
+  'Link every claim directly to its source (explorer tx/account, X post, or published report/article).',
+  'Clearly separate verified primary/official disclosures from unverified third-party or community labels, and mark anything that cannot be verified as unverified.',
+  'Describe what was observed. Do not state or imply that anyone committed a crime or attribute off-chain identity without a verified public source.',
 ];
 
 export function buildGrokBrief(context, presetId) {
