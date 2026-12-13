@@ -1,17 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, BookOpen, Fingerprint, Milestone, Radar, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Fingerprint, Radar, ShieldCheck, Sparkles } from 'lucide-react';
 import AppModuleIcon from '@/components/app/AppModuleIcon';
-import RecentInvestigations from '@/components/app/RecentInvestigations';
 import { visibleModules } from '@/components/app/modules';
 import { cases } from '@/components/workspace/tree-data';
 import WhatsNew from '@/components/app/WhatsNew';
 import { useAuth } from '@/lib/AuthContext';
-
-const caseDescriptions = {
-  '001': 'Breach timeline, cross-chain fund flows, Solana transfers and recovery status.',
-  '002': 'The Solana mint against the Ethereum market, then the open Solana trace.',
-};
 
 export default function Launcher() {
   const { user, isLoadingAuth } = useAuth();
@@ -71,43 +65,8 @@ export default function Launcher() {
         </section>
       </div>
 
-      <aside className="st-home-rail" aria-label="Updates, recent investigations and shortcuts">
+      <aside className="st-home-rail" aria-label="What is new in the trace document">
         <WhatsNew />
-
-        {user && <RecentInvestigations userId={user.id} />}
-
-        <section className="st-section" aria-labelledby="launcher-explore-title">
-          <div className="st-section-head">
-            <h2 id="launcher-explore-title">Explore SolTrace</h2>
-            <Link to="/case-files">All case files</Link>
-          </div>
-          <div className="st-explore">
-            {cases.map(item => <Link key={item.id} to={item.to} className="st-card">
-              <span className="st-card-tag">Case {item.id} · {item.meta}</span>
-              <strong>{item.name}</strong>
-              <p>{caseDescriptions[item.id]}</p>
-              <span className="st-card-cta">Open dossier</span>
-            </Link>)}
-            <Link to="/knowledge" className="st-card">
-              <span className="st-card-tag">Learning center</span>
-              <strong>Blockchain fundamentals</strong>
-              <p>Interactive lessons on Bitcoin, Ethereum, Solana, stablecoins and cross-chain mechanics.</p>
-              <span className="st-card-cta"><BookOpen size={12} aria-hidden="true" /> Open knowledge base</span>
-            </Link>
-            <Link to="/token" className="st-card">
-              <span className="st-card-tag">$TRACE</span>
-              <strong>Token and live market</strong>
-              <p>The official token overview, live DEXTools chart, contract links and the published roadmap.</p>
-              <span className="st-card-cta">View token</span>
-            </Link>
-            <Link to="/roadmap" className="st-card">
-              <span className="st-card-tag">Roadmap</span>
-              <strong>What is live and what is next</strong>
-              <p>Every shipped milestone and what is in build next, from bridge coverage to token funding clusters.</p>
-              <span className="st-card-cta"><Milestone size={12} aria-hidden="true" /> Read roadmap</span>
-            </Link>
-          </div>
-        </section>
       </aside>
     </div>
 

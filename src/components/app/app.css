@@ -383,7 +383,7 @@
 /* ── home: apps in the main window, the rest in the right rail ── */
 .st-home {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 32px;
   width: min(1360px, 100%);
@@ -393,6 +393,8 @@
 .st-home-main { min-width: 0; }
 .st-home-main .st-hero { width: 100%; padding: clamp(24px, 5vh, 48px) 0 4px; }
 .st-home-main .st-section { width: 100%; padding: 26px 0 0; }
+/* The rail only takes space while the update note is showing. */
+.st-home:has(.st-whatsnew) { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
 .st-home-rail { display: grid; gap: 18px; min-width: 0; padding-top: clamp(24px, 5vh, 48px); }
 .st-home-rail .st-whatsnew {
   position: relative;
@@ -405,26 +407,12 @@
 }
 .st-home-rail .st-whatsnew p { flex: none; }
 .st-home-rail .st-whatsnew button { position: absolute; top: 8px; right: 8px; margin-left: 0; }
-.st-home-rail .st-section { width: 100%; padding: 0; }
-.st-home-rail .st-section-head { margin-bottom: 10px; }
-.st-home-rail .st-section-head h2 {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--st-text-3);
-}
-.st-home-rail .st-explore { grid-template-columns: 1fr; gap: 8px; }
-.st-home-rail .st-card { padding: 13px 14px; gap: 5px; }
-.st-home-rail .st-card p { font-size: 12px; line-height: 1.45; }
-.st-home-rail .st-card strong { font-size: 13px; }
 .st-home-foot { width: min(1360px, 100%); }
 
 @media (max-width: 1080px) {
-  .st-home { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .st-home,
+  .st-home:has(.st-whatsnew) { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .st-home-rail { padding-top: 0; }
-  .st-home-rail .st-explore { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
 }
 
 @media (max-width: 760px) {
