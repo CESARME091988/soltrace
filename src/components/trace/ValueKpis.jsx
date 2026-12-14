@@ -23,14 +23,14 @@ export default function ValueKpis({ analytics }) {
     {
       id: 'netOut', tone: 'out', label: 'Net value out',
       value: formatUsd(totals.netOutUsd),
-      note: `${totals.outCount} outgoing · round trips excluded`,
-      tip: 'Value that left the subject wallet, round trips excluded. Net drained subtracts value received.',
+      note: `${totals.outCount} outgoing · churn excluded`,
+      tip: 'Value that left the subject wallet, flash-loan churn excluded. Value received is counted separately.',
     },
     {
       id: 'received', tone: 'in', label: 'Value received',
       value: formatUsd(totals.receivedUsd),
-      note: `${totals.inCount} incoming · round trips excluded`,
-      tip: 'Value that arrived at the subject wallet from a counterparty, round trips excluded.',
+      note: `${totals.inCount} incoming · churn excluded`,
+      tip: 'Value that arrived at the subject wallet from a counterparty, flash-loan churn excluded.',
     },
     {
       id: 'bridges', tone: 'bridge', label: 'Moved to bridges / CEX',

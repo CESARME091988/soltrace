@@ -4,7 +4,7 @@ import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatUsd } from '@/lib/trace-insights';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
-import { shortAddress } from '@/lib/value-moved-analytics';
+import { durationText, shortAddress } from '@/lib/value-moved-analytics';
 import ValueSankey from '@/components/trace/ValueSankey';
 
 const stamp = seconds => (seconds
@@ -17,6 +17,7 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
   const node = useRef(null);
   const [busy, setBusy] = useState(false);
   const totals = analytics?.totals;
+  const churn = analytics?.churn ?? null;
 
   async function download() {
     if (!node.current || !totals) return;
@@ -49,12 +50,14 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
           </div>
           <div className="vm-share-figures">
             <div>
-              <span>Net drained</span>
-              <b data-tone="drain">{formatUsd(totals.netDrainedUsd)}</b>
+              <span>Actually exited</span>
+              <b data-tone="final">{formatUsd(totals.exitedUsd)}</b>
+              <em>Bridges {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} exits) · CEX {formatUsd(totals.exitedExchangesUsd ?? 0)}</em>
             </div>
             <div>
-              <span>Reached final wallets</span>
-              <b data-tone="final">{formatUsd(totals.finalUsd)}</b>
+              <span>Net value moved</span>
+              <b data-tone="drain">{formatUsd(totals.netMovedUsd)}</b>
+              <em>incl. flash-loan churn</em>
             </div>
           </div>
         </div>
@@ -65,8 +68,9 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
           </div>
           <div className="vm-share-side">
             <div className="vm-share-tile">
-              <span>Moved to bridges / CEX</span>
-              <b>{formatUsd((analytics.bridgesUsd ?? 0) + (analytics.exchangesUsd ?? 0))}</b>
+              <span>Flash-loan churn</span>
+              <b>{churn?.legs > 0 ? formatUsd(churn.usd) : 'None detected'}</b>
+              <em>{churn?.legs > 0 ? `${churn.txCount} tx${churn.seconds ? ` in ${durationText(churn.seconds)}` : ''} · excluded from actually exited` : 'No leg and return of the same funds'}</em>
             </div>
             <div className="vm-share-tile">
               <span>Largest single transfer</span>
@@ -76,7 +80,7 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
             <div className="vm-share-tile">
               <span>Gross flow (all hops)</span>
               <b>{formatUsd(totals.grossUsd)}</b>
-              <em>Counts the same funds once per hop.</em>
+              <em>Counts the same funds once per hop, churn included.</em>
             </div>
           </div>
         </div>

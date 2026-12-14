@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatUsd } from '@/lib/trace-insights';
 import { PRICE_ATTRIBUTION, PRICE_NOTE } from '@/lib/value-moved-config';
-import { pricingStatus } from '@/lib/value-moved-analytics';
+import { durationText, pricingStatus } from '@/lib/value-moved-analytics';
 import { exportValueMovedCsv, keepPricing, priceInvestigation } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
 import ValueKpis from '@/components/trace/ValueKpis';
@@ -33,6 +33,9 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   const [keeping, setKeeping] = useState(false);
   // A wallet picked anywhere in the panel (a card, a table row) focuses the graph.
   const [moneyFocus, setMoneyFocus] = useState(null);
+  // Flash-loan churn is hidden from the flow visuals by default, so the graph
+  // reads as value that moved rather than the same funds cycling.
+  const [hideChurn, setHideChurn] = useState(true);
   const cancelRef = useRef(false);
   useEffect(() => {
     if (focusRequest?.address) setMoneyFocus({ ...focusRequest });
@@ -41,6 +44,11 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   const summary = value?.summary ?? null;
   const analytics = value?.analytics ?? null;
   const totals = analytics?.totals ?? null;
+  // The same flow with the churn legs put back, for the reader who wants to see
+  // what the flash loans added.
+  const analyticsChurn = value?.analyticsChurn ?? null;
+  const churn = analytics?.churn ?? null;
+  const flowAnalytics = !hideChurn && analyticsChurn ? analyticsChurn : analytics;
   // The stored figures were computed from a shorter trace.
   const stale = !!value?.stale;
   const total = progress?.total ?? 0;
@@ -161,30 +169,45 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
 
     {totals && <>
       <div className="vm-headline">
-        <div className="vm-headline-fig" data-main="true" title="Value that left the subject wallet minus value it received, round trips excluded.">
-          <span className="vm-headline-label">Net drained</span>
-          <strong className="vm-headline-value">{formatUsd(totals.netDrainedUsd)}</strong>
+        <div className="vm-headline-fig" data-main="true" title={`Value that ended at a bridge, a labeled exchange deposit, or a wallet with no later outbound transfer, after flash-loan churn is removed. Bridges ${formatUsd(totals.exitedBridgesUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Final wallets ${formatUsd(totals.exitedWalletsUsd ?? 0)}. Each unit is followed hop by hop, oldest first, and the total never exceeds what the wallet drained.`}>
+          <span className="vm-headline-label">Actually exited</span>
+          <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.exitedUsd)}</strong>
+          <span className="vm-headline-split">
+            Bridges {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} exits)
+            {' · '}CEX {formatUsd(totals.exitedExchangesUsd ?? 0)}
+            {' · '}Final wallets {formatUsd(totals.exitedWalletsUsd ?? 0)}
+          </span>
         </div>
-        <div className="vm-headline-fig" title={`Bridges ${formatUsd(totals.finalBridgesUsd ?? 0)} · CEX ${formatUsd(totals.finalExchangesUsd ?? 0)} · Final wallets ${formatUsd(totals.finalWalletsUsd ?? 0)}. Only value that stopped in a wallet with no later outbound transfer, at a bridge, or at a labeled exchange. Each unit is followed hop by hop, oldest first, and the total never exceeds net drained.`}>
-          <span className="vm-headline-label">Reached final wallets</span>
-          <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.finalUsd)}</strong>
+        <div className="vm-headline-fig" title="Everything the wallet sent minus everything it received, flash-loan churn included. It is not the loss: churn moves the same funds through the wallet again.">
+          <span className="vm-headline-label">Net value moved (incl. churn)</span>
+          <strong className="vm-headline-value">{formatUsd(totals.netMovedUsd)}</strong>
         </div>
-        <span className="vm-gross" title="The sum of every transfer, counting the same funds once per hop along the traced path.">
-          Gross flow (all hops) {formatUsd(totals.grossUsd)}
+        <span className="vm-gross" title="The sum of every transfer, counting the same funds once per hop along the traced path, flash-loan churn included.">
+          Gross flow incl. flash-loan churn {formatUsd(totals.grossUsd)}
         </span>
       </div>
+      <p className="vm-headline-note">Totals include flash-loan churn — the same funds cycling through the wallet. “Actually exited” is what left.</p>
+      {churn?.legs > 0 && <div className="vm-churn">
+        <span className="vm-churn-badge">
+          {churn.txCount} flash-loan tx · {formatUsd(churn.usd)} cycled{churn.seconds ? ` in ${durationText(churn.seconds)}` : ''}
+        </span>
+        <span className="vm-churn-note">{churn.legs} legs excluded from the exit figures</span>
+        <label className="vm-churn-toggle">
+          <input type="checkbox" checked={hideChurn} onChange={event => setHideChurn(event.target.checked)} />
+          Hide churn
+        </label>
+      </div>}
       <p className="vm-status">
         {pricingStatus(totals.pricedCount, totals.unpricedCount)}
-        {totals.roundTripCount > 0 && ` · ${totals.roundTripCount} round-trip legs excluded (${formatUsd(totals.roundTripUsd)})`}
       </p>
       <MoneyFlow investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
-        version={summary?.pricedAt ?? ''}
+        version={summary?.pricedAt ?? ''} hideChurn={hideChurn}
         networkGraph={networkGraph} onTrace={onTrace} onPinWallet={onPinWallet} disabled={disabled}/>
       <ValueKpis analytics={analytics}/>
       <div className="vm-viz">
         <ValueOverTime analytics={analytics}/>
         <div className="vm-viz-split">
-          <ValueSankey analytics={analytics} onSelect={group => {
+          <ValueSankey analytics={flowAnalytics} onSelect={group => {
             onFilterDestination?.(group);
             const address = group.addresses?.[0];
             if (address) focusWallet(address);

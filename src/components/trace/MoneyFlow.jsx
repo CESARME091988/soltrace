@@ -20,11 +20,11 @@ const TOKENS = [['SOL', '#14e8b5'], ['USDC', '#38bdf8'], ['other', '#a78bfa']];
 
 // Money flow: the value that moved, read left to right from who funded the
 // subject to where it stopped. The network graph stays one toggle away.
-export default function MoneyFlow({ investigationId, enabled, focusRequest, networkGraph, onTrace, onPinWallet, disabled, version }) {
+export default function MoneyFlow({ investigationId, enabled, focusRequest, networkGraph, onTrace, onPinWallet, disabled, version, hideChurn = true }) {
   const fetchFlow = useServerFn(getMoneyFlow);
   const query = useQuery({
-    queryKey: ['money-flow', investigationId, version ?? ''],
-    queryFn: () => fetchFlow({ data: { investigationId } }),
+    queryKey: ['money-flow', investigationId, version ?? '', hideChurn ? 'no-churn' : 'churn'],
+    queryFn: () => fetchFlow({ data: { investigationId, includeChurn: !hideChurn } }),
     enabled: !!investigationId && !!enabled,
     staleTime: 30000,
     retry: false,

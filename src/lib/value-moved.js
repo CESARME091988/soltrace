@@ -24,7 +24,7 @@ export const listPricedTransfers = createServerFn().middleware([requireUser])
     token: z.string().max(64).optional(),
     minUsd: z.number().min(0).max(1e12).optional(),
     direction: z.enum(['all', 'in', 'out']).optional(),
-    hideRoundTrips: z.boolean().optional(),
+    hideChurn: z.boolean().optional(),
     addresses: z.array(z.string().max(120)).max(80).optional(),
   }))
   .handler(({ context, data }) => readPricedPage(context.getBase44(), { ...data, ownerId: context.user.id }));

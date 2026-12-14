@@ -27,15 +27,15 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
   const [token, setToken] = useState('all');
   const [minUsd, setMinUsd] = useState('');
   const [direction, setDirection] = useState('all');
-  const [hideRoundTrips, setHideRoundTrips] = useState(false);
+  const [hideChurn, setHideChurn] = useState(false);
   const [stack, setStack] = useState([]);
   const [busy, setBusy] = useState(false);
   const cursor = stack.length ? stack[stack.length - 1] : undefined;
   const addresses = groupFilter?.addresses ?? null;
 
   const query = useQuery({
-    queryKey: ['priced-transfers', investigationId, confidence, sort, token, minUsd, direction, hideRoundTrips, groupFilter?.id ?? 'all', cursor ?? 'first'],
-    queryFn: () => list({ data: { investigationId, confidence, sort, token, minUsd: Number(minUsd) || 0, direction, hideRoundTrips, addresses: addresses ?? undefined, cursor } }),
+    queryKey: ['priced-transfers', investigationId, confidence, sort, token, minUsd, direction, hideChurn, groupFilter?.id ?? 'all', cursor ?? 'first'],
+    queryFn: () => list({ data: { investigationId, confidence, sort, token, minUsd: Number(minUsd) || 0, direction, hideChurn, addresses: addresses ?? undefined, cursor } }),
     retry: false,
     // The rows on screen stay while the next filter's results load.
     placeholderData: keepPreviousData,
@@ -92,8 +92,8 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
         </select>
       </label>
       <label className="vm-check">
-        <input type="checkbox" checked={hideRoundTrips} onChange={change(setHideRoundTrips)} />
-        Hide round trips
+        <input type="checkbox" checked={hideChurn} onChange={change(setHideChurn)} />
+        Hide churn
       </label>
       <div className="vm-sort" role="group" aria-label="Sort priced transfers">
         {['value', 'time', 'token'].map(option => <button
@@ -126,7 +126,7 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
                 <th scope="col">USD value</th>
                 <th scope="col">Source</th>
                 <th scope="col">Confidence</th>
-                <th scope="col">Round trip</th>
+                <th scope="col">Churn</th>
                 <th scope="col">From</th>
                 <th scope="col">To</th>
                 <th scope="col">Transaction</th>
@@ -145,7 +145,7 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
                   <td className="mono">{row.confidence === 'unpriced' ? '—' : formatUsd(row.value_usd)}</td>
                   <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
-                  <td>{row.round_trip ? <span className="vm-badge vm-badge--round">yes</span> : '—'}</td>
+                  <td>{row.churn ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>
                   <td className="mono" title={`${row.from_address || ''} · focus on graph`}>
                     <button type="button" className="vm-addr" onClick={event => { event.stopPropagation(); onFocusWallet?.(row.from_address); }}>{short(row.from_address || '')}</button>
                   </td>
@@ -167,6 +167,6 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
       </span>
     </div>
 
-    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time. Round trips are an out leg and its return of the same token and amount in the same transaction or within 60 seconds.</p>
+    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time. Flash loan / churn = an out leg and its return of the same token and amount in the same transaction, or back from the same counterparty within 60 seconds. Churn legs stay out of the exit totals.</p>
   </section>;
 }

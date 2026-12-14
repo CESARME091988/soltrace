@@ -94,8 +94,10 @@ function classify(address, mints) {
 
 // rows: stored priced transfers. Returns the wallet graph, the swap shortcuts
 // that replace program hops, and the biggest value paths to a final destination.
-export function buildMoneyFlow(rows, { wallet, labelFor = () => null, bridgeNameFor = () => null }) {
-  const { rows: unique, roundTrips } = prepareRows(rows, wallet);
+export function buildMoneyFlow(rows, {
+  wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false,
+}) {
+  const { rows: unique, churn, churnInfo } = prepareRows(rows, wallet);
   const mints = new Set();
   for (const row of unique) if (row.mint) mints.add(row.mint);
 
@@ -141,9 +143,9 @@ export function buildMoneyFlow(rows, { wallet, labelFor = () => null, bridgeName
     const from = touch(row.from_address);
     const to = touch(row.to_address);
     if (!from || !to) continue;
-    // A leg and its exact return are one loop, not value that moved: it becomes
-    // a badge on the wallet instead of two edges.
-    if (roundTrips.has(transferKey(row))) {
+    // Churn is a leg and its exact return, not value that moved: it becomes a
+    // badge on the wallet instead of two edges, unless it is shown.
+    if (!includeChurn && churn.has(transferKey(row))) {
       const peer = row.direction === 'out' ? to : from;
       peer.loopUsd += usd;
       peer.loopCount += 1;
@@ -302,6 +304,7 @@ export function buildMoneyFlow(rows, { wallet, labelFor = () => null, bridgeName
     swaps,
     paths: paths.sort((a, b) => b.usd - a.usd).slice(0, 5),
     times,
+    churn: churnInfo,
     totals: { priced: pricedCount, unpriced: unpricedCount },
   };
 }

@@ -753,13 +753,18 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   // Deduped, round-trip-aware figures for the headline and the new visuals.
   // The stored summary keeps its own (gross) meaning for older traces.
   const labels = await labelLookup(entities);
-  const analytics = buildValueAnalytics({
+  const analyticsOf = includeChurn => buildValueAnalytics({
     rows: rows.map(withSolSymbol),
     wallet,
     labelFor: address => labels.get(address) ?? null,
     bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
+    includeChurn,
   });
-  return { summary, chips, edgeTotals, stale, analytics, wallet, sources: [...sources], counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
+  const analytics = analyticsOf(false);
+  // The same flow with the churn legs put back, so the reader can see what the
+  // flash loans added. The exit figures stay churn-free in both.
+  const analyticsChurn = analytics.churn?.legs > 0 ? analyticsOf(true) : null;
+  return { summary, chips, edgeTotals, stale, analytics, analyticsChurn, wallet, sources: [...sources], counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
 }
 
 // Keep the figures as they are for the current trace: the offer to re-price is
@@ -774,10 +779,10 @@ export async function keepValueMoved(base44, investigationId, ownerId) {
   return { ok: true };
 }
 
-// The table filters (direction, round trip, destination group) are derived from
-// the subject wallet, so the page is built from the deduped set in memory.
+// The table filters (direction, churn, destination group) are derived from the
+// subject wallet, so the page is built from the deduped set in memory.
 export async function readPricedPage(base44, {
-  investigationId, ownerId, cursor, confidence, sort, token, minUsd, direction, hideRoundTrips, addresses,
+  investigationId, ownerId, cursor, confidence, sort, token, minUsd, direction, hideChurn, addresses,
 }) {
   const entities = base44.asServiceRole.entities;
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
@@ -786,7 +791,7 @@ export async function readPricedPage(base44, {
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const prepared = prepareRows(rows, investigation.wallet);
   const unique = prepared.rows.map(withSolSymbol);
-  const roundTrips = prepared.roundTrips;
+  const { churn } = prepared;
   const allowed = Array.isArray(addresses) && addresses.length ? new Set(addresses) : null;  const min = Number(minUsd) || 0;
   const tokens = new Map();
   const filtered = [];
@@ -797,14 +802,14 @@ export async function readPricedPage(base44, {
     const entry = tokens.get(key) ?? { mint: row.mint, symbol: key, count: 0 };
     entry.count += 1;
     tokens.set(key, entry);
-    const roundTrip = roundTrips.has(transferKey(row));
-    if (hideRoundTrips && roundTrip) continue;
+    const isChurn = churn.has(transferKey(row));
+    if (hideChurn && isChurn) continue;
     if (confidence && confidence !== 'all' && row.confidence !== confidence) continue;
     if (token && token !== 'all' && key !== token) continue;
     if (direction && direction !== 'all' && row.direction !== direction) continue;
     if (min > 0 && usdOf(row) < min) continue;
     if (allowed && !(allowed.has(row.from_address) || allowed.has(row.to_address))) continue;
-    filtered.push({ ...row, round_trip: roundTrip });
+    filtered.push({ ...row, churn: isChurn });
   }
   filtered.sort((a, b) => {
     if (sort === 'time') return (b.block_time ?? 0) - (a.block_time ?? 0);
@@ -838,18 +843,18 @@ export async function buildCsv(base44, investigationId, ownerId) {
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const prepared = prepareRows(rows, investigation.wallet);
   const unique = prepared.rows.map(withSolSymbol);
-  const roundTrips = prepared.roundTrips;
+  const { churn, churnInfo } = prepared;
   unique.sort((a, b) => (a.block_time - b.block_time) || String(a.signature).localeCompare(String(b.signature)) || (a.hop_index - b.hop_index));
-  const totals = totalsOf(unique, roundTrips);
+  const totals = totalsOf(unique, churn);
   const labels = await labelLookup(entities);
   const final = traceToFinal(
     unique,
-    roundTrips,
+    churn,
     investigation.wallet,
     address => labels.get(address) ?? null,
     address => bridgeNameByProgram.get(address) ?? null,
   );
-  const header = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,round_trip';
+  const header = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,churn';
   const lines = unique.map(row => {
     const unpricedRow = row.confidence === 'unpriced';
     return [
@@ -868,21 +873,24 @@ export async function buildCsv(base44, investigationId, ownerId) {
       row.from_address ?? '',
       row.to_address ?? '',
       row.direction ?? '',
-      roundTrips.has(transferKey(row)) ? 'yes' : 'no',
+      churn.has(transferKey(row)) ? 'yes' : 'no',
     ].map(csvCell).join(',');
   });
   const summary = [
     'summary',
-    `net_drained_usd,${totals.netDrainedUsd}`,
-    `reached_final_wallets_usd,${final.usd}`,
-    `reached_final_bridges_usd,${final.bridgesUsd}`,
-    `reached_final_cex_usd,${final.exchangesUsd}`,
-    `reached_final_plain_wallets_usd,${final.walletsUsd}`,
-    `net_value_out_usd,${totals.netOutUsd}`,
-    `value_received_usd,${totals.receivedUsd}`,
-    `gross_flow_all_hops_usd,${totals.grossUsd}`,
-    `round_trip_usd,${totals.roundTripUsd}`,
-    `round_trip_transfers,${totals.roundTripCount}`,
+    `actually_exited_usd,${final.usd}`,
+    `actually_exited_bridges_usd,${final.bridgesUsd}`,
+    `actually_exited_bridges_count,${final.bridgeCount}`,
+    `actually_exited_cex_usd,${final.exchangesUsd}`,
+    `actually_exited_cex_count,${final.exchangeCount}`,
+    `actually_exited_final_wallets_usd,${final.walletsUsd}`,
+    `flash_loan_churn_usd,${churnInfo.usd}`,
+    `flash_loan_churn_transactions,${churnInfo.txCount}`,
+    `flash_loan_churn_legs,${churnInfo.legs}`,
+    `net_value_moved_incl_churn_usd,${totals.netMovedUsd}`,
+    `gross_flow_incl_churn_usd,${totals.grossUsd}`,
+    `net_value_out_excl_churn_usd,${totals.netOutUsd}`,
+    `value_received_excl_churn_usd,${totals.receivedUsd}`,
     `priced_transfers,${totals.pricedCount}`,
     `unpriced_transfers,${totals.unpricedCount}`,
   ];
@@ -896,7 +904,7 @@ async function readInvestigationFor(entities, investigationId, ownerId) {
   return found.items?.[0] ?? null;
 }
 
-export async function readMoneyFlow(base44, investigationId, ownerId) {
+export async function readMoneyFlow(base44, investigationId, ownerId, includeChurn = false) {
   const entities = base44.asServiceRole.entities;
   const investigation = await readInvestigationFor(entities, investigationId, ownerId);
   if (!investigation) return null;
@@ -906,6 +914,7 @@ export async function readMoneyFlow(base44, investigationId, ownerId) {
     wallet: investigation.wallet,
     labelFor: address => labels.get(address) ?? null,
     bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
+    includeChurn,
   });
 }
 
@@ -930,7 +939,7 @@ export async function readWalletTransfers(base44, investigationId, ownerId, addr
       signature: row.signature,
       from: row.from_address,
       to: row.to_address,
-      roundTrip: prepared.roundTrips.has(transferKey(row)),
+      churn: prepared.churn.has(transferKey(row)),
     }))
     .sort((a, b) => b.time - a.time)
     .slice(0, 60);

@@ -31,6 +31,46 @@
 .vm-headline-value[data-tone="in"] { color: #14e8b5; }
 .vm-headline-value[data-tone="final"] { color: #b79bff; }
 .vm-headline-fig[data-main="true"] .vm-headline-value { font-size: clamp(30px, 4.4vw, 44px); }
+
+/* the exit figure's breakdown: bridges, CEX, final wallets */
+.vm-headline-split {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--st-text-2, #aab6c8);
+}
+
+.vm-headline-note {
+  margin: -6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--st-text-3, #94a3b8);
+}
+
+/* flash-loan churn: what cycled, and whether the flow visuals show it */
+.vm-churn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 11px;
+  border: 1px solid rgba(245, 185, 66, 0.35);
+  border-radius: 10px;
+  background: rgba(245, 185, 66, 0.07);
+}
+.vm-churn-badge { font-family: var(--font-mono); font-size: 11.5px; color: #f5b942; }
+.vm-churn-note { font-size: 11px; color: var(--st-text-3, #94a3b8); }
+.vm-churn-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--st-text-2, #aab6c8);
+  cursor: pointer;
+}
+.vm-churn-toggle input { accent-color: #f5b942; }
 .vm-gross {
   margin-left: auto;
   font-size: 11px;
@@ -279,6 +319,7 @@
 .vm-share-figures b { font-family: "JetBrains Mono", monospace; font-size: 30px; color: #14e8b5; }
 .vm-share-figures b[data-tone="drain"] { color: #f05268; }
 .vm-share-figures b[data-tone="final"] { color: #b79bff; }
+.vm-share-figures em { font-style: normal; font-size: 11px; color: #94a3b8; }
 .vm-share-grid { display: grid; grid-template-columns: 660px 1fr; gap: 24px; flex: 1; min-height: 0; }
 .vm-share-sankey { min-width: 0; }
 .vm-share-sankey .vm-panel-card { background: #0b1120; border-color: #263449; height: 100%; }
