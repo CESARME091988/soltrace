@@ -181,6 +181,22 @@
   transition: width 0.3s ease;
 }
 
+.vm-cancel {
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--st-text-3);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.vm-cancel:hover { color: var(--st-danger, #f05268); }
+
+.vm-note--ok { color: #7dffa8; }
+
+.vm-note--warn { color: #f5b942; }
+
 .vm-badge {
   display: inline-block;
   padding: 1px 7px;

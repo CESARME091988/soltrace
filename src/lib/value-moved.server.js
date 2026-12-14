@@ -14,16 +14,22 @@ import { tokenSymbol } from '@/lib/trace-model';
 const SOL = 'SOL';
 const HOUR = valueMoved.bucketSeconds;
 const DAY = 86400;
-const RATE_NOTE = 'rate limited, try again';
 const NO_DATA = 'no price data from CoinGecko for this token at that time';
 const OLD_NOTE = 'older than Demo history';
 const BUDGET_MESSAGE = 'Price data limit reached for this month; cached prices are still shown.';
 const UNPRICED_TTL = 6 * 3600000;
-// Per invocation: a small batch keeps every call well inside the request budget.
-const MINT_BATCH = 6;
-const MINT_ITEMS = 250;
+// Per invocation: stop starting new mints once this much runtime is used, and
+// never more than this many mints, so the call always answers well in time.
+const RUNTIME_BUDGET_MS = 40000;
+const MAX_MINTS_PER_CALL = 30;
+const MAX_THROTTLE_WAIT_MS = 20000;
 
-class RateLimitError extends Error {}
+class RateLimitError extends Error {
+  constructor(message, waitSeconds) {
+    super(message);
+    this.waitSeconds = waitSeconds;
+  }
+}
 class NoPriceData extends Error {}
 
 const nowIso = () => new Date().toISOString();
@@ -61,7 +67,11 @@ async function throttle() {
       callLog.push(now);
       return;
     }
-    await new Promise(resolve => setTimeout(resolve, 60000 - (now - callLog[0]) + 60));
+    const wait = 60000 - (now - callLog[0]) + 60;
+    // A long wait is handed back to the client as a pause instead of stalling
+    // the request past its budget.
+    if (wait > MAX_THROTTLE_WAIT_MS) throw new RateLimitError('throttled', Math.ceil(wait / 1000));
+    await new Promise(resolve => setTimeout(resolve, wait));
   }
 }
 
@@ -84,29 +94,24 @@ async function countApiCall(entities) {
 async function cgGet(entities, path, params) {
   const key = secrets.get('COINGECKO_API_KEY');
   if (!key) throw new NoPriceData('price source unavailable');
-  let lastError = null;
-  for (let attempt = 0; attempt <= valueMoved.retry429; attempt += 1) {
-    await throttle();
-    await countApiCall(entities);
-    const url = new URL(valueMoved.baseUrl + path);
-    for (const [name, value] of Object.entries(params ?? {})) if (value != null) url.searchParams.set(name, String(value));
-    const response = await fetch(url.toString(), {
-      headers: { accept: 'application/json', 'x-cg-demo-api-key': key },
-    });
-    if (response.status === 429) {
-      lastError = new RateLimitError('rate limited');
-      if (attempt === valueMoved.retry429) throw lastError;
-      const header = Number(response.headers.get('retry-after'));
-      const wait = Number.isFinite(header) && header > 0 ? header * 1000 : 5000 * 2 ** attempt;
-      await new Promise(resolve => setTimeout(resolve, Math.min(wait, 60000)));
-      continue;
-    }
-    if (response.status === 404 || response.status === 400 || response.status === 422) throw new NoPriceData(NO_DATA);
-    if (response.status === 401 || response.status === 403) throw new NoPriceData('price source unavailable');
-    if (!response.ok) throw new NoPriceData('price source unavailable');
-    return response.json();
+  await throttle();
+  await countApiCall(entities);
+  const url = new URL(valueMoved.baseUrl + path);
+  for (const [name, value] of Object.entries(params ?? {})) if (value != null) url.searchParams.set(name, String(value));
+  const response = await fetch(url.toString(), {
+    headers: { accept: 'application/json', 'x-cg-demo-api-key': key },
+  });
+  if (response.status === 429) {
+    // The batch stops here and the client waits this long before calling again,
+    // so a throttled mint is retried in the next batch instead of failing.
+    const header = Number(response.headers.get('retry-after'));
+    const wait = Number.isFinite(header) && header > 0 ? Math.min(header, 120) : valueMoved.rateLimitWaitSeconds;
+    throw new RateLimitError('rate limited', wait);
   }
-  throw lastError ?? new NoPriceData(NO_DATA);
+  if (response.status === 404 || response.status === 400 || response.status === 422) throw new NoPriceData(NO_DATA);
+  if (response.status === 401 || response.status === 403) throw new NoPriceData('price source unavailable');
+  if (!response.ok) throw new NoPriceData('price source unavailable');
+  return response.json();
 }
 
 // ── price cache ────────────────────────────────────────────
@@ -192,7 +197,7 @@ async function priceFromPools(entities, mint, items, writes) {
     const first = data?.data?.[0];
     poolAddress = first?.attributes?.address ?? String(first?.id ?? '').split('_').pop() ?? '';
   } catch (error) {
-    if (error instanceof RateLimitError) return { results: items.map(item => unpriced(item, RATE_NOTE)), writes };
+    if (error instanceof RateLimitError) throw error;
     poolAddress = '';
   }
   if (!poolAddress) return { results: items.map(item => unpriced(item, NO_DATA)), writes };
@@ -215,7 +220,7 @@ async function priceFromPools(entities, mint, items, writes) {
       .map(candle => ({ t: Math.round(candle[0]), p: candle[4] }))
       .sort((a, b) => a.t - b.t);
   } catch (error) {
-    if (error instanceof RateLimitError) return { results: items.map(item => unpriced(item, RATE_NOTE)), writes };
+    if (error instanceof RateLimitError) throw error;
     candles = [];
   }
   if (!candles.length) return { results: items.map(item => unpriced(item, NO_DATA)), writes };
@@ -246,7 +251,7 @@ async function priceFresh(entities, mint, items, writes) {
       : await cgGet(entities, `/coins/solana/contract/${encodeURIComponent(mint)}/market_chart/range`, { vs_currency: 'usd', from, to });
     points = normalizePoints(data?.prices);
   } catch (error) {
-    if (error instanceof RateLimitError) return { results: items.map(item => unpriced(item, RATE_NOTE)), writes };
+    if (error instanceof RateLimitError) throw error;
     points = [];
   }
 
@@ -272,7 +277,7 @@ async function priceFresh(entities, mint, items, writes) {
   return { results, writes };
 }
 
-async function priceMint(entities, mint, items, { offline }) {
+async function priceMint(entities, mint, items) {
   const results = [];
   const writes = [];
   const from = bucket(Math.min(...items.map(item => item.blockTime)));
@@ -292,11 +297,6 @@ async function priceMint(entities, mint, items, { offline }) {
     misses.push(item);
   }
   if (!misses.length) return results;
-
-  if (offline) {
-    for (const item of misses) results.push(unpriced(item, BUDGET_MESSAGE));
-    return results;
-  }
 
   const cutoff = Math.floor(Date.now() / 1000) - valueMoved.maxHistoryDays * DAY;
   const old = misses.filter(item => item.blockTime < cutoff);
@@ -454,65 +454,110 @@ const toRecord = (item, row, investigationId, ownerId, runId) => ({
   to_address: item.to,
 });
 
-// One invocation prices at most a few mints; the client calls again with the
-// returned runId until done, so progress survives a long run.
+// One invocation prices whole mints until its runtime budget runs out, then
+// answers. The client calls again with the returned runId, so a long
+// investigation finishes from a single click.
 export async function runPricing(base44, { investigationId, ownerId, runId }) {
+  const startedAt = Date.now();
+  const outOfTime = () => Date.now() - startedAt > RUNTIME_BUDGET_MS;
   const entities = base44.asServiceRole.entities;
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
   const investigation = found.items?.[0];
   if (!investigation) return { error: 'not_found' };
 
-  const budgetExhausted = (await readApiCalls(entities)) >= valueMoved.monthlyCallBudget;
   const id = runId ?? crypto.randomUUID();
   if (!runId) await entities.PricedTransfer.deleteMany({ investigation_id: investigationId, owner_id: ownerId });
 
+  // One pass over this run's rows gives both the continuation set and the totals.
   const stored = new Set();
+  let pricedCount = 0;
+  let unpricedCount = 0;
+  let totalUsd = 0;
   let cursor;
   do {
     const page = await entities.PricedTransfer.filter({ investigation_id: investigationId, owner_id: ownerId, run_id: id }, { limit: 500, cursor });
-    for (const row of page.items ?? []) stored.add(`${row.signature}:${row.hop_index}`);
+    for (const row of page.items ?? []) {
+      stored.add(`${row.signature}:${row.hop_index}`);
+      if (row.confidence === 'unpriced') unpricedCount += 1;
+      else {
+        pricedCount += 1;
+        totalUsd += Number(row.value_usd) || 0;
+      }
+    }
     cursor = page.has_more ? page.next_cursor : undefined;
   } while (cursor);
 
   const items = await collectItems(entities, investigation);
-  const pending = items.filter(item => !stored.has(item.key));
+  const budgetExhausted = (await readApiCalls(entities)) >= valueMoved.monthlyCallBudget;
 
-  if (pending.length) {
-    const groups = new Map();
-    for (const item of pending) {
-      if (!groups.has(item.mint)) groups.set(item.mint, []);
-      const list = groups.get(item.mint);
-      if (list.length < MINT_ITEMS) list.push(item);
-    }
-    for (const [mint, list] of [...groups.entries()].slice(0, MINT_BATCH)) {
-      const results = await priceMint(entities, mint, list, { offline: budgetExhausted });
-      const records = results.map(result => toRecord(result.item, result, investigationId, ownerId, id));
-      for (let i = 0; i < records.length; i += 100) await entities.PricedTransfer.bulkCreate(records.slice(i, i + 100));
-      for (const record of records) stored.add(`${record.signature}:${record.hop_index}`);
+  // Every pending transfer of a mint is priced from one ranged history call.
+  const groups = new Map();
+  for (const item of items) {
+    if (stored.has(item.key)) continue;
+    const list = groups.get(item.mint);
+    if (list) list.push(item);
+    else groups.set(item.mint, [item]);
+  }
+
+  let retryAfter = 0;
+  let rateLimited = false;
+  let mintsDone = 0;
+  if (!budgetExhausted) {
+    for (const [mint, list] of groups) {
+      if (mintsDone >= MAX_MINTS_PER_CALL || outOfTime()) break;
+      try {
+        const results = await priceMint(entities, mint, list);
+        const records = results.map(result => toRecord(result.item, result, investigationId, ownerId, id));
+        for (let i = 0; i < records.length; i += 100) await entities.PricedTransfer.bulkCreate(records.slice(i, i + 100));
+        for (const record of records) {
+          stored.add(`${record.signature}:${record.hop_index}`);
+          if (record.confidence === 'unpriced') unpricedCount += 1;
+          else {
+            pricedCount += 1;
+            totalUsd += Number(record.value_usd) || 0;
+          }
+        }
+        mintsDone += 1;
+      } catch (error) {
+        if (!(error instanceof RateLimitError)) throw error;
+        // Rate limited: nothing for this mint was written, so the next batch
+        // picks it up again after the client waits.
+        rateLimited = true;
+        retryAfter = error.waitSeconds ?? valueMoved.rateLimitWaitSeconds;
+        break;
+      }
     }
   }
 
-  const done = items.every(item => stored.has(item.key));
-  if (!done) {
+  const remaining = items.length - stored.size;
+  if (remaining <= 0) {
+    const rows = await readAllPriced(entities, investigationId, ownerId);
+    const summary = await summarize(entities, investigation, rows);
+    await entities.Investigation.update(investigationId, { valueMovedSummary: summary });
     return {
       runId: id,
-      done: false,
-      stored: stored.size,
-      total: items.length,
-      message: budgetExhausted ? BUDGET_MESSAGE : '',
+      done: true,
+      priced: summary.pricedCount,
+      unpriced: summary.unpricedCount,
+      remaining: 0,
+      totalUsd: summary.totalUsd,
+      total: rows.length,
     };
   }
 
-  const rows = await readAllPriced(entities, investigationId, ownerId);
-  const summary = await summarize(entities, investigation, rows);
-  await entities.Investigation.update(investigationId, { valueMovedSummary: summary });
   return {
     runId: id,
-    done: true,
-    stored: rows.length,
+    done: false,
+    priced: pricedCount,
+    unpriced: unpricedCount,
+    remaining,
+    totalUsd: round(totalUsd, 2),
     total: items.length,
-    summary,
-    message: budgetExhausted ? BUDGET_MESSAGE : '',
+    retryAfter,
+    paused: budgetExhausted,
+    message: budgetExhausted
+      ? BUDGET_MESSAGE
+      : rateLimited ? `CoinGecko rate limit reached; resuming in ${retryAfter}s.` : '',
   };
 }
 

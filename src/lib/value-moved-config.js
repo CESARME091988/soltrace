@@ -3,11 +3,11 @@
 export const valueMoved = {
   enabled: true,
   baseUrl: 'https://api.coingecko.com/api/v3',
-  maxCallsPerMinute: 25,
+  maxCallsPerMinute: 80,
   monthlyCallBudget: 9000,
   maxTransfersPerRun: 2000,
   maxHistoryDays: 365,
-  retry429: 3,
+  rateLimitWaitSeconds: 15,
   bucketSeconds: 3600,
 };
 
