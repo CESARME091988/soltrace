@@ -4,5 +4,5 @@
 export const TRACE_CONTRACT = '786NxMF57sKBLj8GWgxXnFxftaMLwzgX2juW3hfoppYc';
 
 // Community links. Leave a value empty and its link is hidden from the banner.
-export const TELEGRAM_URL = '';
-export const X_URL = '';
+export const TELEGRAM_URL = 'https://t.me/SOLTRACEHQ';
+export const X_URL = 'https://x.com/SOLTRACEHQ';
