@@ -44,7 +44,9 @@ import EvmWalletDrawer from '@/components/trace/EvmWalletDrawer';
 import { useGrokBot } from '@/components/grok/GrokBotProvider';
 import { buildGrokContext } from '@/lib/grok-context';
 import { useFeedback } from '@/components/feedback/FeedbackProvider';
-import { Bot } from 'lucide-react';
+import InvestigationMap from '@/components/trace/InvestigationMap';
+import SectionView from '@/components/trace/SectionView';
+import { Bot, List, Network } from 'lucide-react';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -79,6 +81,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [saving, setSaving] = useState(false);
   const [destinations, setDestinations] = useState({});
   const [caseDraft, setCaseDraft] = useState(null);
+  // How the document is presented: the section map (default), one open section,
+  // or the whole investigation scrolling as one page.
+  const [mode, setMode] = useState('map');
+  const [openId, setOpenId] = useState(null);
+  const [lastOpened, setLastOpened] = useState(null);
+  const [expanded, setExpanded] = useState(() => new Set(['summary']));
   const grokBot = useGrokBot();
   // The feedback form offers this wallet as optional context while a trace is open.
   const { setTrace: setFeedbackTrace } = useFeedback();
@@ -297,21 +305,64 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     },
   ];
 
+  const toggleSection = id => setExpanded(current => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  // Opening a section expands its node, so returning to the map shows where you left off.
+  const openSection = id => {
+    setOpenId(id);
+    setLastOpened(id);
+    setExpanded(current => new Set(current).add(id));
+  };
+  const activeSection = openId ? sections.find(section => section.id === openId) ?? null : null;
+  const fullView = mode === 'full';
+  const figures = [
+    `${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`,
+    `${view.rows.length} transactions`,
+    traceDepthLabel(view.depth),
+    `${bridged.length} bridged out`,
+  ];
+
   return <section ref={reportRef} id="trace-report" tabIndex={-1} className="investigation-document" aria-label="Trace document">
     <DocIdentity title={name || (partial ? 'Wallet trace · partial' : 'Wallet trace')} address={view.root} chain="Solana" label={rootLabel?.entity ?? 'No label'}
-      figures={[`${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`, `${view.rows.length} transactions`, traceDepthLabel(view.depth), `${bridged.length} bridged out`]}
+      figures={figures}
       note={partial ? 'Partial results: every band below reflects the pages retrieved so far.' : null}
       actions={<>
         <button type="button" className="action inline-flex items-center gap-2" onClick={() => grokBot.open(grokContext)}><Bot size={16} aria-hidden="true"/> Send to Grok Bot</button>
         {!readOnly && <ShareReport key={view.root} view={view} tier={tier} investigationId={investigationId} busy={busy}/>}
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
-    <nav className="doc-sections" aria-label="Investigation sections">
-      {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
-      <a href="#evidence">Evidence</a>
-    </nav>
-    {sections.map((section, index) => <DocBand key={section.id} id={section.id} index={String(index + 1).padStart(2, '0')} title={section.title} note={day && ['counterparties','transfers','history'].includes(section.id) ? `${day} UTC · ${section.note}` : section.note}>{section.body}</DocBand>)}
-    <DocEvidence id="evidence" sources={sources}/>
+    <div className="trace-view-switch" role="group" aria-label="Investigation view">
+      <button type="button" data-active={!fullView} onClick={() => { setMode('map'); setOpenId(null); }}>
+        <Network size={14} aria-hidden="true"/> Map
+      </button>
+      <button type="button" data-active={fullView} onClick={() => { setMode('full'); setOpenId(null); }}>
+        <List size={14} aria-hidden="true"/> Full investigation
+      </button>
+    </div>
+    {fullView ? <>
+      <nav className="doc-sections" aria-label="Investigation sections">
+        {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
+        <a href="#evidence">Evidence</a>
+      </nav>
+      {sections.map((section, index) => <DocBand key={section.id} id={section.id} index={String(index + 1).padStart(2, '0')} title={section.title} note={day && ['counterparties','transfers','history'].includes(section.id) ? `${day} UTC · ${section.note}` : section.note}>{section.body}</DocBand>)}
+      <DocEvidence id="evidence" sources={sources}/>
+    </> : activeSection
+      ? <SectionView sections={sections} section={activeSection} onBack={() => setOpenId(null)} onOpen={openSection}/>
+      : <InvestigationMap
+        title={name || (partial ? 'Wallet trace · partial' : 'Wallet trace')}
+        wallet={view.root}
+        figures={figures}
+        sections={sections}
+        expanded={expanded}
+        onToggle={toggleSection}
+        onOpen={openSection}
+        onExpandAll={() => setExpanded(new Set(sections.map(section => section.id)))}
+        onCollapseAll={() => setExpanded(new Set())}
+        lastOpened={lastOpened}
+      />}
     <EvmWalletDrawer state={evmWallet} onClose={evmWallet.close}/>
   </section>;
 }
