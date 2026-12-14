@@ -169,13 +169,13 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
 
     {totals && <>
       <div className="vm-headline">
-        <div className="vm-headline-fig" data-main="true" title={`Value that ended at a bridge, a labeled exchange deposit, or a wallet with no later outbound transfer, after flash-loan churn is removed. Bridges ${formatUsd(totals.exitedBridgesUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Final wallets ${formatUsd(totals.exitedWalletsUsd ?? 0)}. Each unit is followed hop by hop, oldest first, and the total never exceeds what the wallet drained.`}>
+        <div className="vm-headline-fig" data-main="true" title={`Value that left the wallet and never came back, after flash-loan churn is removed. Bridges ${formatUsd(totals.exitedBridgesUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Counterparties that kept a remainder ${formatUsd(totals.exitedCounterpartiesUsd ?? 0)}. Every counterparty is netted: what the wallet sent it minus what it sent back, so a wallet that forwarded and returned the funds nets to nothing. Not traced further ${formatUsd(totals.exitedNotTracedUsd ?? 0)} across ${totals.exitedNotTracedCount ?? 0} counterparties the trace never saw move the funds again, which are disclosed rather than counted as exits.`}>
           <span className="vm-headline-label">Actually exited</span>
           <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.exitedUsd)}</strong>
           <span className="vm-headline-split">
             Bridges {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} exits)
             {' · '}CEX {formatUsd(totals.exitedExchangesUsd ?? 0)}
-            {' · '}Final wallets {formatUsd(totals.exitedWalletsUsd ?? 0)}
+            {' · '}Counterparties {formatUsd(totals.exitedCounterpartiesUsd ?? 0)}
           </span>
         </div>
         <div className="vm-headline-fig" title="Everything the wallet sent minus everything it received, flash-loan churn included. It is not the loss: churn moves the same funds through the wallet again.">

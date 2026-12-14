@@ -3,6 +3,9 @@
 // Pure functions, no I/O — the server and the UI read the same numbers.
 
 const CHURN_SECONDS = 60;
+// A flash loan comes back a little different in size once fees and slippage are
+// counted, so a round trip is matched within five percent.
+const CHURN_TOLERANCE = 0.05;
 const BUCKET_TARGET = 160;
 const BUCKET_STEPS = [300, 900, 3600, 21600, 86400];
 
@@ -19,6 +22,12 @@ export const transferKey = row => dedupeKey(row);
 
 const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
+// Native SOL and wrapped SOL are one token to a reader of the trace, so a loan
+// taken in one and repaid in the other still nets out.
+const WSOL = 'So11111111111111111111111111111111111111112';
+const tokenKey = row => (row.mint === WSOL || row.mint === 'SOL' ? 'SOL' : String(row.mint ?? ''));
+const sameSize = (value, target) => target > 0 && Math.abs(value - target) / target <= CHURN_TOLERANCE;
+
 // A bridge or a labeled exchange is where value exits, so a leg that lands
 // there is never churn, whatever else happened in its transaction.
 export const exitFinder = (labelFor, bridgeNameFor) => address => {
@@ -30,10 +39,11 @@ export const exitFinder = (labelFor, bridgeNameFor) => address => {
 
 // One row per (signature, mint, amount, from, to), with the subject direction.
 //
-// Churn is a leg and its return of the same token and amount: the same
-// transaction (a flash loan borrowed and repaid, or a cycle through a pool), or
-// the same counterparty within 60 seconds. Churn is the same funds cycling
-// through the wallet, not value that moved.
+// Churn is the same funds cycling through the wallet, not value that moved: a
+// token that comes in and goes out of one transaction, or within a minute of it,
+// for the same size within five percent, is one round trip even when the lender
+// and the recipient are different addresses. Native and wrapped SOL count as one
+// token, and a leg that lands at a bridge or an exchange is never churn.
 export function prepareRows(rows, wallet, exitOf = () => false) {
   const seen = new Map();
   for (const row of rows) {
@@ -45,28 +55,65 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
     });
   }
   const unique = [...seen.entries()];
-  const groups = new Map();
-  for (const [key, row] of unique) {
-    if (row.direction === 'peer') continue;
-    const groupKey = `${row.mint}|${amountKey(row)}`;
-    const list = groups.get(groupKey);
-    if (list) list.push([key, row]);
-    else groups.set(groupKey, [[key, row]]);
-  }
+  // Churn is the same funds cycling through the wallet. Two shapes count, and a
+  // leg that lands at a bridge or an exchange is never churn.
   const churn = new Set();
-  for (const list of groups.values()) {
-    if (list.length < 2) continue;
-    const outs = list.filter(([, row]) => row.direction === 'out' && !exitOf(row.to_address));
-    const ins = list.filter(([, row]) => row.direction === 'in' && !exitOf(row.from_address));
-    if (!outs.length || !ins.length) continue;
-    for (const [outKey, out] of outs) {
-      for (const [inKey, back] of ins) {
-        const sameTx = out.signature === back.signature;
-        const close = Math.abs((out.block_time ?? 0) - (back.block_time ?? 0)) <= CHURN_SECONDS;
-        const samePeer = !!out.to_address && out.to_address === back.from_address;
-        if (!sameTx && !(close && samePeer)) continue;
-        churn.add(outKey);
+  const legs = unique.filter(([, row]) => row.direction !== 'peer'
+    && !exitOf(row.direction === 'out' ? row.to_address : row.from_address));
+
+  // One transaction: the subject's legs of a token net against each other,
+  // counterparty by counterparty. A flash loan borrowed from one program and
+  // repaid to another is one round trip even though the addresses differ, and a
+  // repayment split over several transfers still matches the loan it repays.
+  const byTx = new Map();
+  for (const entry of legs) {
+    const key = `${entry[1].signature}|${tokenKey(entry[1])}`;
+    const list = byTx.get(key);
+    if (list) list.push(entry); else byTx.set(key, [entry]);
+  }
+  for (const list of byTx.values()) {
+    const ins = list.filter(([, row]) => row.direction === 'in');
+    const outs = list.filter(([, row]) => row.direction === 'out');
+    if (!ins.length || !outs.length) continue;
+    const byPeer = new Map();
+    for (const entry of outs) {
+      const list2 = byPeer.get(entry[1].to_address);
+      if (list2) list2.push(entry); else byPeer.set(entry[1].to_address, [entry]);
+    }
+    for (const group of byPeer.values()) {
+      const total = group.reduce((sum, [, row]) => sum + (Number(row.amount) || 0), 0);
+      for (const [inKey, inflow] of ins) {
+        if (!sameSize(total, Number(inflow.amount) || 0)) continue;
         churn.add(inKey);
+        for (const [outKey] of group) churn.add(outKey);
+      }
+    }
+  }
+
+  // One burst: an inflow and an outflow of a token of the same size within a
+  // minute of each other, whichever wallets they came from and went to.
+  const byToken = new Map();
+  for (const entry of legs) {
+    if (churn.has(entry[0])) continue;
+    const key = tokenKey(entry[1]);
+    const list = byToken.get(key);
+    if (list) list.push(entry); else byToken.set(key, [entry]);
+  }
+  const at = row => row.block_time ?? 0;
+  for (const list of byToken.values()) {
+    const ins = list.filter(([, row]) => row.direction === 'in').sort((a, b) => at(a[1]) - at(b[1]));
+    const outs = list.filter(([, row]) => row.direction === 'out').sort((a, b) => at(a[1]) - at(b[1]));
+    for (const [inKey, inflow] of ins) {
+      if (churn.has(inKey)) continue;
+      for (const [outKey, outflow] of outs) {
+        if (churn.has(outKey)) continue;
+        const gap = at(outflow) - at(inflow);
+        if (gap > CHURN_SECONDS) break;
+        if (gap < -CHURN_SECONDS) continue;
+        if (!sameSize(Number(outflow.amount) || 0, Number(inflow.amount) || 0)) continue;
+        churn.add(inKey);
+        churn.add(outKey);
+        break;
       }
     }
   }
@@ -212,118 +259,71 @@ function destinationGroup(address, labelFor, bridgeNameFor) {
   return null;
 }
 
-// Where the subject's value finally stopped: the value that actually exited.
-// Funds are followed hop by hop in time order, oldest units first (FIFO per
-// token), so value that arrives and is forwarded again is never counted twice.
-// A trail ends at a bridge or a labeled CEX; a wallet counts only when no later
-// outbound transfer carried the value on, and value that comes back to the
-// subject stops nothing. Churn is always removed, whatever the view shows. The
-// total is capped at what the subject actually drained.
+// "Actually exited": value the subject sent that never came back to it.
+//
+// Bridges and labeled exchanges are counted leg by leg, as observed. Every other
+// counterparty is netted: what the subject sent it minus what it sent back, so a
+// wallet that passed the funds on and returned them nets to nothing. A
+// counterparty the trace never saw move the funds again is disclosed as "not
+// traced further" rather than counted as a final destination.
 export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
-  const ordered = rows
-    .filter(row => !churn.has(dedupeKey(row)))
-    .slice()
-    .sort((a, b) => (a.block_time ?? 0) - (b.block_time ?? 0)
-      || String(a.signature).localeCompare(String(b.signature))
-      || (a.hop_index ?? 0) - (b.hop_index ?? 0));
-
-  // The last outbound transfer of every wallet. A lot that arrived before it was
-  // carried on, so that wallet is an intermediary rather than a resting place.
-  const lastOutbound = new Map();
-  for (const row of ordered) {
-    const from = row.from_address;
-    if (!from) continue;
-    const time = row.block_time ?? 0;
-    if (time > (lastOutbound.get(from) ?? 0)) lastOutbound.set(from, time);
-  }
-
-  const queues = new Map();
-  const push = (address, mint, units, usd, time) => {
-    if (!(units > 0) || !address || address === wallet) return;
-    const key = `${address}|${mint}`;
-    const lot = { units, usd, t: time };
-    const list = queues.get(key);
-    if (list) list.push(lot); else queues.set(key, [lot]);
-  };
-  // Takes `units` of the address's token oldest first and returns the USD they carried.
-  const take = (address, mint, units) => {
-    const list = queues.get(`${address}|${mint}`);
-    if (!list?.length) return 0;
-    let left = units;
-    let usd = 0;
-    while (left > 0 && list.length) {
-      const lot = list[0];
-      if (lot.units <= left) {
-        usd += lot.usd;
-        left -= lot.units;
-        list.shift();
-      } else {
-        const share = left / lot.units;
-        usd += lot.usd * share;
-        lot.units -= left;
-        lot.usd -= lot.usd * share;
-        left = 0;
-      }
-    }
-    return usd;
-  };
-
+  const kept = rows.filter(row => !churn.has(dedupeKey(row)));
   let bridgesUsd = 0;
   let exchangesUsd = 0;
   let bridgeCount = 0;
   let exchangeCount = 0;
-  for (const row of ordered) {
-    const units = Number(row.amount) || 0;
-    if (!(units > 0)) continue;
-    const time = row.block_time ?? 0;
-    const terminal = destinationGroup(row.to_address, labelFor, bridgeNameFor);
-    const fromSubject = row.from_address === wallet;
-    // Value returned to the subject is back where it started, not final: the
-    // lot it carried is spent, but nothing stopped anywhere.
-    if (row.to_address === wallet) {
-      if (!fromSubject) take(row.from_address, row.mint, units);
+  const peers = new Map();
+  const outbound = new Set();
+  for (const row of kept) {
+    if (row.from_address) outbound.add(row.from_address);
+    if (!isPriced(row) || row.direction === 'peer') continue;
+    const usd = usdOf(row);
+    if (row.direction === 'out') {
+      const group = destinationGroup(row.to_address, labelFor, bridgeNameFor);
+      if (group?.kind === 'bridge') { bridgesUsd += usd; bridgeCount += 1; continue; }
+      if (group?.kind === 'cex') { exchangesUsd += usd; exchangeCount += 1; continue; }
+      const entry = peers.get(row.to_address) ?? { sent: 0, received: 0 };
+      entry.sent += usd;
+      peers.set(row.to_address, entry);
       continue;
     }
-    const usd = fromSubject ? usdOf(row) : take(row.from_address, row.mint, units);
-    if (!(usd > 0)) continue;
-    if (terminal?.kind === 'bridge') { bridgesUsd += usd; bridgeCount += 1; }
-    else if (terminal?.kind === 'cex') { exchangesUsd += usd; exchangeCount += 1; }
-    else push(row.to_address, row.mint, units, usd, time);
+    // A refund from a bridge or an exchange is not netted against a deposit:
+    // those are counted as observed exits, leg by leg.
+    if (destinationGroup(row.from_address, labelFor, bridgeNameFor)) continue;
+    const entry = peers.get(row.from_address) ?? { sent: 0, received: 0 };
+    entry.received += usd;
+    peers.set(row.from_address, entry);
   }
 
-  let walletsUsd = 0;
-  for (const [key, list] of queues) {
-    const address = key.slice(0, key.lastIndexOf('|'));
-    const last = lastOutbound.get(address) ?? 0;
-    for (const lot of list) if (!(last > lot.t)) walletsUsd += lot.usd;
+  let counterpartiesUsd = 0;
+  let notTracedUsd = 0;
+  let notTracedCount = 0;
+  for (const [address, entry] of peers) {
+    const net = entry.sent - entry.received;
+    if (!(net > 0)) continue;
+    if (outbound.has(address)) counterpartiesUsd += net;
+    else { notTracedUsd += net; notTracedCount += 1; }
   }
 
-  let total = bridgesUsd + exchangesUsd + walletsUsd;
   let drained = 0;
-  for (const row of ordered) {
+  for (const row of kept) {
     if (!isPriced(row)) continue;
     if (row.direction === 'out') drained += usdOf(row);
     else if (row.direction === 'in') drained -= usdOf(row);
   }
   drained = Math.max(0, drained);
-  // A bridge or exchange deposit is an observed transfer, so the cap falls on
-  // the final-wallet residual, which is the figure that can double count. The
-  // exit figures therefore stay exact while the total stays honest.
-  const terminal = bridgesUsd + exchangesUsd;
-  if (terminal > drained && terminal > 0) {
-    const factor = drained / terminal;
-    bridgesUsd *= factor;
-    exchangesUsd *= factor;
-    walletsUsd = 0;
-  } else if (terminal + walletsUsd > drained) {
-    walletsUsd = Math.max(0, drained - terminal);
-  }
-  total = bridgesUsd + exchangesUsd + walletsUsd;
+  // The total can never exceed what the wallet drained; the cap falls on the
+  // netted remainder, the only part that can be counted twice.
+  const observed = bridgesUsd + exchangesUsd;
+  if (observed + counterpartiesUsd > drained) counterpartiesUsd = Math.max(0, drained - observed);
+
   return {
-    usd: round(total),
+    usd: round(bridgesUsd + exchangesUsd + counterpartiesUsd),
     bridgesUsd: round(bridgesUsd),
     exchangesUsd: round(exchangesUsd),
-    walletsUsd: round(walletsUsd),
+    counterpartiesUsd: round(counterpartiesUsd),
+    notTracedUsd: round(notTracedUsd),
+    notTracedCount,
     bridgeCount,
     exchangeCount,
   };
@@ -339,13 +339,11 @@ export function buildValueAnalytics({
   totals.exitedUsd = final.usd;
   totals.exitedBridgesUsd = final.bridgesUsd;
   totals.exitedExchangesUsd = final.exchangesUsd;
-  totals.exitedWalletsUsd = final.walletsUsd;
+  totals.exitedCounterpartiesUsd = final.counterpartiesUsd;
+  totals.exitedNotTracedUsd = final.notTracedUsd;
+  totals.exitedNotTracedCount = final.notTracedCount;
   totals.exitedBridgeCount = final.bridgeCount;
   totals.exitedExchangeCount = final.exchangeCount;
-  totals.finalUsd = final.usd;
-  totals.finalBridgesUsd = final.bridgesUsd;
-  totals.finalExchangesUsd = final.exchangesUsd;
-  totals.finalWalletsUsd = final.walletsUsd;
   const tokens = new Map();
   const wallets = new Map();
   const groups = new Map();
