@@ -179,7 +179,12 @@ async function resolveTokenMeta(entities, mint) {
   }
   if (!meta) meta = await metaplexTokenMeta(clean);
   if (!meta) {
-    if (hit?.symbol) return { symbol: hit.symbol, name: hit.name ?? '' };
+    if (hit?.symbol) {
+      // Still unnamed: keep the fallback and restart the retry window so the
+      // lookups are not repeated on every read.
+      await entities.TokenMeta.update(hit.id, { resolved_at: nowIso() });
+      return { symbol: hit.symbol, name: hit.name ?? '' };
+    }
     meta = { symbol: shortMint(clean), name: '', source: 'mint' };
   }
   const patch = { symbol: meta.symbol, name: meta.name, source: meta.source, resolved_at: nowIso() };
