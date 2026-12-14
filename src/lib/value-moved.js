@@ -20,7 +20,12 @@ export const listPricedTransfers = createServerFn().middleware([requireUser])
     investigationId: id,
     cursor: z.string().max(2048).optional(),
     confidence: z.enum(['all', 'exact', 'nearest', 'unpriced']).optional(),
-    sort: z.enum(['value', 'time']).optional(),
+    sort: z.enum(['value', 'time', 'token']).optional(),
+    token: z.string().max(64).optional(),
+    minUsd: z.number().min(0).max(1e12).optional(),
+    direction: z.enum(['all', 'in', 'out']).optional(),
+    hideRoundTrips: z.boolean().optional(),
+    addresses: z.array(z.string().max(120)).max(80).optional(),
   }))
   .handler(({ context, data }) => readPricedPage(context.getBase44(), { ...data, ownerId: context.user.id }));
 

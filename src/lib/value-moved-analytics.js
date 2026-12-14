@@ -1,0 +1,287 @@
+// Shared analytics over priced transfers: dedupe, round trips, subject totals,
+// time buckets, token mix, destinations and top wallets.
+// Pure functions, no I/O — the server and the UI read the same numbers.
+
+const ROUND_TRIP_SECONDS = 60;
+const BUCKET_TARGET = 160;
+const BUCKET_STEPS = [300, 900, 3600, 21600, 86400];
+
+export const usdOf = row => (row.confidence === 'unpriced' ? 0 : Number(row.value_usd) || 0);
+export const isPriced = row => row.confidence !== 'unpriced';
+
+const amountKey = row => Number(row.amount).toPrecision(12);
+const dedupeKey = row => [row.signature, row.mint, amountKey(row), row.from_address, row.to_address].join('|');
+
+export const transferKey = row => dedupeKey(row);
+
+const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+// One row per (signature, mint, amount, from, to), with the subject direction.
+// Round trips are an out leg and its return of the same token and amount in the
+// same transaction or within 60 seconds: flash loans and swap legs, not movement.
+export function prepareRows(rows, wallet) {
+  const seen = new Map();
+  for (const row of rows) {
+    const key = dedupeKey(row);
+    if (seen.has(key)) continue;
+    seen.set(key, {
+      ...row,
+      direction: row.from_address === wallet ? 'out' : row.to_address === wallet ? 'in' : 'peer',
+    });
+  }
+  const unique = [...seen.entries()];
+  const groups = new Map();
+  for (const [key, row] of unique) {
+    if (row.direction === 'peer') continue;
+    const groupKey = `${row.mint}|${amountKey(row)}`;
+    const list = groups.get(groupKey);
+    if (list) list.push([key, row]);
+    else groups.set(groupKey, [[key, row]]);
+  }
+  const roundTrips = new Set();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const outs = list.filter(([, row]) => row.direction === 'out');
+    const ins = list.filter(([, row]) => row.direction === 'in');
+    if (!outs.length || !ins.length) continue;
+    for (const [outKey, out] of outs) {
+      for (const [inKey, back] of ins) {
+        const sameTx = out.signature === back.signature;
+        const close = Math.abs((out.block_time ?? 0) - (back.block_time ?? 0)) <= ROUND_TRIP_SECONDS;
+        if (!sameTx && !close) continue;
+        roundTrips.add(outKey);
+        roundTrips.add(inKey);
+      }
+    }
+  }
+  return { rows: unique.map(([, row]) => row), roundTrips };
+}
+
+export function totalsOf(rows, roundTrips) {
+  let netOutUsd = 0;
+  let receivedUsd = 0;
+  let grossUsd = 0;
+  let roundTripUsd = 0;
+  let pricedCount = 0;
+  let unpricedCount = 0;
+  let outCount = 0;
+  let inCount = 0;
+  let roundTripCount = 0;
+  for (const row of rows) {
+    const priced = isPriced(row);
+    const usd = usdOf(row);
+    const roundTrip = roundTrips.has(dedupeKey(row));
+    if (priced) { pricedCount += 1; grossUsd += usd; } else unpricedCount += 1;
+    if (roundTrip) { roundTripCount += 1; roundTripUsd += usd; }
+    if (!priced || roundTrip) continue;
+    if (row.direction === 'out') { outCount += 1; netOutUsd += usd; }
+    if (row.direction === 'in') { inCount += 1; receivedUsd += usd; }
+  }
+  return {
+    netOutUsd: round(netOutUsd),
+    receivedUsd: round(receivedUsd),
+    grossUsd: round(grossUsd),
+    roundTripUsd: round(roundTripUsd),
+    roundTripCount,
+    pricedCount,
+    unpricedCount,
+    outCount,
+    inCount,
+    transferCount: rows.length,
+  };
+}
+
+function bucketize(flows, times) {
+  if (!times.length) return { seconds: BUCKET_STEPS[0], points: [] };
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  const span = Math.max(1, max - min);
+  const seconds = BUCKET_STEPS.find(step => span / step <= BUCKET_TARGET) ?? BUCKET_STEPS[BUCKET_STEPS.length - 1];
+  const start = Math.floor(min / seconds) * seconds;
+  const count = Math.floor((max - start) / seconds) + 1;
+  const points = Array.from({ length: count }, (_, index) => ({
+    t: start + index * seconds, in: 0, out: 0, bridge: 0, top: '', topUsd: 0,
+  }));
+  const tokens = points.map(() => new Map());
+  for (const flow of flows) {
+    const index = Math.floor((flow.t - start) / seconds);
+    const point = points[index];
+    if (!point) continue;
+    if (flow.direction === 'out') point.out += flow.usd;
+    else if (flow.direction === 'in') point.in += flow.usd;
+    if (flow.bridge && flow.direction === 'out') point.bridge += flow.usd;
+    const perToken = tokens[index];
+    perToken.set(flow.symbol, (perToken.get(flow.symbol) ?? 0) + flow.usd);
+  }
+  for (const [index, perToken] of tokens.entries()) {
+    for (const [symbol, usd] of perToken) {
+      if (usd > points[index].topUsd) { points[index].top = symbol; points[index].topUsd = usd; }
+    }
+  }
+  return {
+    seconds,
+    points: points.map(point => ({ t: point.t, in: round(point.in), out: round(point.out), bridge: round(point.bridge), top: point.top })),
+  };
+}
+
+function sparkline(points, read, cumulative = true) {
+  if (!points.length) return [];
+  const series = [];
+  let running = 0;
+  for (const point of points) {
+    const value = read(point);
+    running += value;
+    series.push(cumulative ? running : value);
+  }
+  const step = Math.max(1, Math.ceil(series.length / 40));
+  const sampled = series.filter((_, index) => index % step === 0);
+  const max = Math.max(...sampled, 1);
+  return sampled.map(value => round(value / max, 3));
+}
+
+function destinationGroup(address, labelFor, bridgeNameFor) {
+  const bridge = bridgeNameFor(address);
+  if (bridge) return { id: `bridge:${bridge}`, label: bridge, kind: 'bridge' };
+  const label = labelFor(address);
+  if (!label) return null;
+  if (label.category === 'bridge') return { id: `bridge:${label.entity}`, label: label.entity || 'Bridge', kind: 'bridge' };
+  if (label.category === 'cex_hot' || label.category === 'cex_deposit') {
+    return { id: `cex:${label.entity || 'cex'}`, label: label.entity || 'CEX', kind: 'cex' };
+  }
+  return null;
+}
+
+export function buildValueAnalytics({ rows, wallet, labelFor = () => null, bridgeNameFor = () => null }) {
+  const { rows: unique, roundTrips } = prepareRows(rows, wallet);
+  const totals = totalsOf(unique, roundTrips);
+  const tokens = new Map();
+  const wallets = new Map();
+  const groups = new Map();
+  const flows = [];
+  const times = [];
+  let largest = null;
+  let bridgesUsd = 0;
+  let exchangesUsd = 0;
+  let bridgeCount = 0;
+
+  for (const row of unique) {
+    if (!isPriced(row)) continue;
+    const usd = usdOf(row);
+    const roundTrip = roundTrips.has(dedupeKey(row));
+    const symbol = row.symbol || `${String(row.mint ?? '').slice(0, 4)}…`;
+    times.push(row.block_time ?? 0);
+    // A round trip is a leg and its return, not value that moved: it stays out
+    // of the token mix, the destinations, the top wallets and the chart.
+    if (roundTrip) continue;
+    // A transfer between two counterparties is context for the trace, not value
+    // the subject moved; it stays in the gross flow only.
+    if (row.direction === 'peer') continue;
+
+    const token = tokens.get(symbol) ?? { symbol, usd: 0, count: 0 };
+    token.usd += usd;
+    token.count += 1;
+    tokens.set(symbol, token);
+
+    const peer = row.direction === 'out' ? row.to_address : row.direction === 'in' ? row.from_address : null;
+    if (peer) {
+      const entry = wallets.get(peer) ?? { address: peer, outUsd: 0, inUsd: 0, count: 0 };
+      if (row.direction === 'out') entry.outUsd += usd; else entry.inUsd += usd;
+      entry.count += 1;
+      wallets.set(peer, entry);
+    }
+    if (!largest || usd > largest.usd) {
+      largest = {
+        usd: round(usd), symbol, time: row.block_time ?? 0,
+        address: row.direction === 'out' ? row.to_address : row.from_address,
+        direction: row.direction, signature: row.signature,
+      };
+    }
+    if (row.direction !== 'out') {
+      flows.push({ t: row.block_time ?? 0, direction: row.direction, usd, symbol, bridge: false });
+      continue;
+    }
+    const group = peer ? destinationGroup(peer, labelFor, bridgeNameFor) : null;
+    if (group?.kind === 'bridge') { bridgesUsd += usd; bridgeCount += 1; }
+    if (group?.kind === 'cex') exchangesUsd += usd;
+    if (group) {
+      const entry = groups.get(group.id) ?? { ...group, usd: 0, count: 0, addresses: [] };
+      entry.usd += usd;
+      entry.count += 1;
+      if (entry.addresses.length < 60) entry.addresses.push(peer);
+      groups.set(group.id, entry);
+    }
+    flows.push({ t: row.block_time ?? 0, direction: 'out', usd, symbol, bridge: group?.kind === 'bridge' });
+  }
+
+  // Destinations: labeled groups first, then the five largest plain wallets,
+  // and everything else folded into Other.
+  const labeled = [...groups.values()].sort((a, b) => b.usd - a.usd);
+  const plain = [...wallets.values()]
+    .filter(entry => entry.outUsd > 0 && !destinationGroup(entry.address, labelFor, bridgeNameFor))
+    .sort((a, b) => b.outUsd - a.outUsd);
+  const top = plain.slice(0, 5).map(entry => {
+    const label = labelFor(entry.address);
+    return {
+      id: `wallet:${entry.address}`,
+      label: label?.entity || shortAddress(entry.address),
+      kind: 'wallet',
+      usd: entry.outUsd,
+      count: entry.count,
+      addresses: [entry.address],
+    };
+  });
+  const rest = plain.slice(5);
+  const destinations = [...labeled, ...top];
+  if (rest.length) {
+    destinations.push({
+      id: 'other',
+      label: 'Other',
+      kind: 'other',
+      usd: rest.reduce((sum, entry) => sum + entry.outUsd, 0),
+      count: rest.reduce((sum, entry) => sum + entry.count, 0),
+      addresses: rest.slice(0, 60).map(entry => entry.address),
+    });
+  }
+
+  const buckets = bucketize(flows, times);
+  const sparklines = {
+    netOut: sparkline(buckets.points, point => point.out),
+    received: sparkline(buckets.points, point => point.in),
+    bridges: sparkline(buckets.points, point => point.bridge),
+    largest: sparkline(buckets.points, point => Math.max(point.out, point.in), false),
+  };
+
+  return {
+    totals,
+    largest,
+    bridgesUsd: round(bridgesUsd),
+    exchangesUsd: round(exchangesUsd),
+    bridgeCount,
+    buckets,
+    tokens: [...tokens.values()].sort((a, b) => b.usd - a.usd).map(token => ({ ...token, usd: round(token.usd) })),
+    topWallets: [...wallets.values()]
+      .sort((a, b) => (b.outUsd + b.inUsd) - (a.outUsd + a.inUsd))
+      .slice(0, 5)
+      .map(entry => ({
+        address: entry.address,
+        label: labelFor(entry.address)?.entity ?? '',
+        category: labelFor(entry.address)?.category ?? '',
+        outUsd: round(entry.outUsd),
+        inUsd: round(entry.inUsd),
+        count: entry.count,
+      })),
+    destinations: destinations.map(group => ({ ...group, usd: round(group.usd) })),
+    sparklines,
+  };
+}
+
+export function shortAddress(address) {
+  const text = String(address ?? '');
+  return text.length > 12 ? `${text.slice(0, 4)}…${text.slice(-4)}` : text;
+}
+
+// Never claim a complete price set unless it is complete.
+export function pricingStatus(priced, unpriced) {
+  if (!unpriced) return 'All transfers priced';
+  return `${priced} of ${priced + unpriced} priced · ${unpriced} unpriced (tiny, no market data)`;
+}

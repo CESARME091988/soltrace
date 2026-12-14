@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { exportValueMovedCsv, listPricedTransfers } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
@@ -12,19 +12,30 @@ import '@/components/trace/value-moved.css';
 
 const amountText = row => `${(Number(row.amount) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${row.symbol || tokenName(row.mint)}`;
 
-// Every priced transfer, paged and sorted on the server.
-export default function PricedTransfersTable({ investigationId }) {
+const FOOTERS = {
+  value: 'sorted by USD value, highest first',
+  time: 'sorted by time, newest first',
+  token: 'sorted by token, highest value first',
+};
+
+// Every priced transfer, paged and filtered on the server.
+export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup }) {
   const list = useServerFn(listPricedTransfers);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [confidence, setConfidence] = useState('all');
   const [sort, setSort] = useState('value');
+  const [token, setToken] = useState('all');
+  const [minUsd, setMinUsd] = useState('');
+  const [direction, setDirection] = useState('all');
+  const [hideRoundTrips, setHideRoundTrips] = useState(false);
   const [stack, setStack] = useState([]);
   const [busy, setBusy] = useState(false);
   const cursor = stack.length ? stack[stack.length - 1] : undefined;
+  const addresses = groupFilter?.addresses ?? null;
 
   const query = useQuery({
-    queryKey: ['priced-transfers', investigationId, confidence, sort, cursor ?? 'first'],
-    queryFn: () => list({ data: { investigationId, confidence, sort, cursor } }),
+    queryKey: ['priced-transfers', investigationId, confidence, sort, token, minUsd, direction, hideRoundTrips, groupFilter?.id ?? 'all', cursor ?? 'first'],
+    queryFn: () => list({ data: { investigationId, confidence, sort, token, minUsd: Number(minUsd) || 0, direction, hideRoundTrips, addresses: addresses ?? undefined, cursor } }),
     retry: false,
   });
 
@@ -41,34 +52,63 @@ export default function PricedTransfersTable({ investigationId }) {
     }
   }
 
-  function changeConfidence(value) {
-    setConfidence(value);
-    setStack([]);
-  }
-
-  function changeSort(value) {
-    setSort(value);
-    setStack([]);
+  // Any filter change starts again at the first page.
+  function change(setter) {
+    return event => {
+      setter(event.target.type === 'checkbox' ? event.target.checked : event.target.value);
+      setStack([]);
+    };
   }
 
   const rows = query.data?.items ?? [];
+  const tokens = query.data?.tokens ?? [];
 
   return <section aria-label="Priced transfers">
     <div className="vm-table-tools">
+      <label>Token
+        <select value={token} onChange={change(setToken)}>
+          <option value="all">All tokens</option>
+          {tokens.map(entry => <option key={entry.mint} value={entry.mint}>{entry.symbol} ({entry.count})</option>)}
+        </select>
+      </label>
+      <label>Min USD
+        <input type="number" min="0" step="100" placeholder="0" value={minUsd} onChange={change(setMinUsd)} />
+      </label>
+      <label>Direction
+        <select value={direction} onChange={change(setDirection)}>
+          <option value="all">In and out</option>
+          <option value="out">Outgoing</option>
+          <option value="in">Incoming</option>
+        </select>
+      </label>
       <label>Confidence
-        <select value={confidence} onChange={event => changeConfidence(event.target.value)}>
+        <select value={confidence} onChange={change(setConfidence)}>
           <option value="all">All</option>
           <option value="exact">Exact</option>
           <option value="nearest">Nearest</option>
           <option value="unpriced">Unpriced</option>
         </select>
       </label>
+      <label className="vm-check">
+        <input type="checkbox" checked={hideRoundTrips} onChange={change(setHideRoundTrips)} />
+        Hide round trips
+      </label>
       <div className="vm-sort" role="group" aria-label="Sort priced transfers">
-        <button type="button" className="st-btn-quiet" aria-pressed={sort === 'value'} onClick={() => changeSort('value')}>Sort by value</button>
-        <button type="button" className="st-btn-quiet" aria-pressed={sort === 'time'} onClick={() => changeSort('time')}>Sort by time</button>
+        {['value', 'time', 'token'].map(option => <button
+          key={option}
+          type="button"
+          className="st-btn-quiet"
+          aria-pressed={sort === option}
+          onClick={() => { setSort(option); setStack([]); }}
+        >By {option}</button>)}
       </div>
       <button type="button" className="st-btn-quiet" onClick={download} disabled={busy}><Download size={13} aria-hidden="true"/> {busy ? 'Building CSV…' : 'Export CSV'}</button>
     </div>
+
+    {groupFilter && <p className="vm-filter-chip">
+      <span>Destination: <b>{groupFilter.label}</b></span>
+      <button type="button" onClick={onClearGroup} aria-label="Clear destination filter"><X size={12} aria-hidden="true"/></button>
+    </p>}
 
     {query.isPending ? <p className="doc-line">Loading priced transfers…</p>
       : query.isError ? <p className="doc-line">Priced transfers could not be loaded.</p>
@@ -84,6 +124,7 @@ export default function PricedTransfersTable({ investigationId }) {
                 <th scope="col">USD value</th>
                 <th scope="col">Source</th>
                 <th scope="col">Confidence</th>
+                <th scope="col">Round trip</th>
                 <th scope="col">From</th>
                 <th scope="col">To</th>
                 <th scope="col">Transaction</th>
@@ -97,6 +138,7 @@ export default function PricedTransfersTable({ investigationId }) {
                   <td className="mono">{row.confidence === 'unpriced' ? '—' : formatUsd(row.value_usd)}</td>
                   <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
+                  <td>{row.round_trip ? <span className="vm-badge vm-badge--round">yes</span> : '—'}</td>
                   <td className="mono" title={row.from_address}>{short(row.from_address || '')}</td>
                   <td className="mono" title={row.to_address}>{short(row.to_address || '')}</td>
                   <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature}>Solscan ↗</a> : 'Unavailable'}</td>
@@ -106,13 +148,13 @@ export default function PricedTransfersTable({ investigationId }) {
           </div>}
 
     <div className="vm-pager">
-      <span>{rows.length} row{rows.length === 1 ? '' : 's'} on this page · newest first by {sort === 'value' ? 'value' : 'time'}</span>
+      <span>{query.data?.total ?? rows.length} row{(query.data?.total ?? rows.length) === 1 ? '' : 's'} · {FOOTERS[sort]}</span>
       <span className="vm-sort">
         <button type="button" className="st-btn-quiet" disabled={!stack.length} onClick={() => setStack(current => current.slice(0, -1))}><ChevronLeft size={13} aria-hidden="true"/> Prev</button>
         <button type="button" className="st-btn-quiet" disabled={!query.data?.has_more} onClick={() => setStack(current => [...current, query.data.next_cursor])}>Next <ChevronRight size={13} aria-hidden="true"/></button>
       </span>
     </div>
 
-    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time.</p>
+    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time. Round trips are an out leg and its return of the same token and amount in the same transaction or within 60 seconds.</p>
   </section>;
 }

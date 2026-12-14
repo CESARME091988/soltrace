@@ -87,6 +87,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [openId, setOpenId] = useState(null);
   const [lastOpened, setLastOpened] = useState(null);
   const [expanded, setExpanded] = useState(() => new Set(['summary']));
+  // A destination picked in the value sankey filters the priced transfers table.
+  const [valueFilter, setValueFilter] = useState(null);
   const grokBot = useGrokBot();
   // The feedback form offers this wallet as optional context while a trace is open.
   const { setTrace: setFeedbackTrace } = useFeedback();
@@ -229,12 +231,28 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // Keep an open handoff in step with the resolver: a destination that lands
   // after the dialog opened replaces the snapshot it started with.
   useEffect(() => { grokBot.refresh(grokContext); }, [grokContext, grokBot]);
+  // Opening a section from anywhere else in the document, without losing the
+  // full-page view when that is the one in use.
+  const focusSection = id => {
+    if (mode === 'full') document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else openSection(id);
+  };
+  const focusWallet = address => {
+    setPeer(address);
+    setFilament(null);
+    focusSection('counterparties');
+  };
+  const filterDestination = group => {
+    setValueFilter({ id: group.id, label: group.label, addresses: group.addresses });
+    focusSection('priced');
+  };
+
   const sections = [
     ...(investigationId ? [{
       id: 'value',
       title: 'Value moved',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
-      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly}/></div>,
+      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFocusWallet={focusWallet} onFilterDestination={filterDestination}/></div>,
     }] : []),
     {
       id: 'summary',
@@ -265,7 +283,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)}/></div>,
     }] : []),
     {
       id: 'timeline',

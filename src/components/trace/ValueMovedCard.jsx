@@ -3,17 +3,24 @@ import { useServerFn } from '@tanstack/react-start';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatUsd } from '@/lib/trace-insights';
-import { short, utc } from '@/lib/trace-model';
 import { PRICE_ATTRIBUTION, PRICE_NOTE } from '@/lib/value-moved-config';
+import { pricingStatus } from '@/lib/value-moved-analytics';
 import { exportValueMovedCsv, keepPricing, priceInvestigation } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
+import ValueKpis from '@/components/trace/ValueKpis';
+import ValueOverTime from '@/components/trace/ValueOverTime';
+import ValueSankey from '@/components/trace/ValueSankey';
+import TokenMix from '@/components/trace/TokenMix';
+import TopWallets from '@/components/trace/TopWallets';
+import ValueShareCard from '@/components/trace/ValueShareCard';
 import '@/components/trace/value-moved.css';
+import '@/components/trace/value-moved-visuals.css';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Summary card for priced transfers. The run is chunked server-side; one click
 // keeps calling the next batch until every transfer is priced.
-export default function ValueMovedCard({ investigationId, value, loading, onRefresh, disabled }) {
+export default function ValueMovedCard({ investigationId, value, loading, onRefresh, disabled, onFocusWallet, onFilterDestination }) {
   const price = useServerFn(priceInvestigation);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [running, setRunning] = useState(false);
@@ -25,6 +32,8 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   const [keeping, setKeeping] = useState(false);
   const cancelRef = useRef(false);
   const summary = value?.summary ?? null;
+  const analytics = value?.analytics ?? null;
+  const totals = analytics?.totals ?? null;
   // The stored figures were computed from a shorter trace.
   const stale = !!value?.stale;
   const total = progress?.total ?? 0;
@@ -117,6 +126,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
         {summary && !stale && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>}
         {running && <button type="button" className="vm-cancel" onClick={() => { cancelRef.current = true; }}>Cancel</button>}
         {summary && <button type="button" className="st-btn-quiet" onClick={download} disabled={running}>Export CSV</button>}
+        {totals && <ValueShareCard analytics={analytics} wallet={value?.wallet ?? ''} disabled={running}/>}
       </div>
     </div>
 
@@ -137,39 +147,38 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
     {paused && !running && <p className="vm-note vm-note--warn">Pricing paused, click to resume.</p>}
 
     {finished && !running && <p className="vm-note vm-note--ok">
-      All transfers priced · {formatUsd(finished.totalUsd)} moved · {finished.priced} priced{finished.unpriced > 0 ? ` · ${finished.unpriced} unpriced` : ''}.
+      {pricingStatus(finished.priced, finished.unpriced)} · {formatUsd(finished.totalUsd)} gross flow across all hops.
     </p>}
 
     {!summary && !running && !finished && <p className="vm-note">Price every transfer at the moment it moved using CoinGecko hourly data. Cached prices are reused, so a re-run makes far fewer requests.</p>}
 
-    {summary && <>
-      <div className="vm-total">
-        <strong>{formatUsd(summary.totalUsd)}</strong>
-        <span>Priced at transfer time</span>
-        <span>Priced {summary.pricedAt ? utc(Math.floor(Date.parse(summary.pricedAt) / 1000)) : 'time unavailable'}</span>
+    {totals && <>
+      <div className="vm-headline">
+        <div className="vm-headline-fig">
+          <span className="vm-headline-label">Net value out of subject</span>
+          <strong className="vm-headline-value">{formatUsd(totals.netOutUsd)}</strong>
+        </div>
+        <div className="vm-headline-fig">
+          <span className="vm-headline-label">Value received by subject</span>
+          <strong className="vm-headline-value" data-tone="in">{formatUsd(totals.receivedUsd)}</strong>
+        </div>
+        <span className="vm-gross" title="The sum of every transfer, counting the same funds once per hop along the traced path.">
+          Gross flow (all hops) {formatUsd(totals.grossUsd)}
+        </span>
       </div>
-      <div className="vm-counts">
-        <span className="vm-count">{summary.pricedCount} priced transfer{summary.pricedCount === 1 ? '' : 's'}</span>
-        {summary.unpricedCount > 0 && <span className="vm-count vm-count--warn">{summary.unpricedCount} transfer{summary.unpricedCount === 1 ? '' : 's'} unpriced</span>}
+      <p className="vm-status">
+        {pricingStatus(totals.pricedCount, totals.unpricedCount)}
+        {totals.roundTripCount > 0 && ` · ${totals.roundTripCount} round-trip legs excluded (${formatUsd(totals.roundTripUsd)})`}
+      </p>
+      <ValueKpis analytics={analytics}/>
+      <div className="vm-viz">
+        <ValueOverTime analytics={analytics}/>
+        <div className="vm-viz-split">
+          <ValueSankey analytics={analytics} onSelect={group => onFilterDestination?.(group)}/>
+          <TokenMix analytics={analytics}/>
+        </div>
       </div>
-      <div className="vm-grid">
-        {summary.perWallet?.length > 0 && <div className="vm-panel">
-          <h4>Top wallets by value moved</h4>
-          <ul>
-            {summary.perWallet.slice(0, 5).map(entry => <li key={entry.address}>
-              <span className="mono" title={entry.address}>{entry.cluster || short(entry.address)}</span>
-              <b>{formatUsd(entry.usd)}</b>
-            </li>)}
-          </ul>
-        </div>}
-        {(summary.toExchangesUsd > 0 || summary.toBridgesUsd > 0) && <div className="vm-panel">
-          <h4>Moved out</h4>
-          <ul>
-            {summary.toExchangesUsd > 0 && <li><span>Moved to exchanges</span><b>{formatUsd(summary.toExchangesUsd)}</b></li>}
-            {summary.toBridgesUsd > 0 && <li><span>Moved to bridges</span><b>{formatUsd(summary.toBridgesUsd)}</b></li>}
-          </ul>
-        </div>}
-      </div>
+      <TopWallets analytics={analytics} onFocus={onFocusWallet}/>
     </>}
 
     {message && !running && <p className="vm-note" role="status">{message}</p>}

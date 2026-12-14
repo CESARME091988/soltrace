@@ -12,7 +12,7 @@ import '@/components/trace/value-moved.css';
 // the EVM wallet that received the funds. Groups of five or more exits to the
 // same bridge, chain and address collapse into one edge with a count.
 export default function TraceCounterparties({ view, peers, bridged = [], labelFor, address, filament, onAddress, onFilament, onEvmWallet, priced }) {
-  const [showUsd, setShowUsd] = useState(true);
+  const [labelMode, setLabelMode] = useState('top');
   const graph = useMemo(() => {
     const base = walletFlowGraph(view.root, peers);
     const nodes = base.nodes.map(node => {
@@ -114,26 +114,42 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
     // Value moved rides as a second label line on each direct edge. Exact is a
     // solid filament, nearest dashed, unpriced dotted.
     const totals = priced?.edgeTotals;
+    const ranked = totals
+      ? Object.entries(totals).filter(([, entry]) => entry.usd != null).sort((a, b) => b[1].usd - a[1].usd)
+      : [];
+    const topIds = new Set(ranked.slice(0, 15).map(([key]) => `path:${key}`));
+    const maxUsd = ranked[0]?.[1].usd || 1;
     const valueLabels = {};
-    const decorated = totals && showUsd ? edges.map(item => {
-      const entry = item.id.startsWith('path:') ? totals[item.id.slice(5)] : null;
+    const decorated = edges.map(item => {
+      const entry = item.id.startsWith('path:') ? totals?.[item.id.slice(5)] : null;
       if (!entry) return item;
       const valueText = entry.usd == null ? 'unpriced' : formatUsd(entry.usd);
-      valueLabels[item.id] = valueText;
+      const labelled = labelMode === 'all' || (labelMode === 'top' && topIds.has(item.id));
+      if (labelled) valueLabels[item.id] = valueText;
       const dash = entry.confidence === 'nearest' ? '6 4' : entry.confidence === 'unpriced' ? '2 4' : null;
       return {
         ...item,
+        weight: entry.usd == null ? 0 : Math.min(1, entry.usd / maxUsd),
         style: { ...item.style, ...(dash ? { strokeDasharray: dash } : {}) },
         ariaLabel: `${item.ariaLabel}. Value moved ${valueText}, ${entry.confidence} price.`,
       };
-    }) : edges;
-    return { nodes, edges: decorated, valueLabels: totals && showUsd ? valueLabels : null };
-  }, [view.root, peers, bridged, labelFor, priced, showUsd]);
+    });
+    return { nodes, edges: decorated, valueLabels: Object.keys(valueLabels).length ? valueLabels : null };
+  }, [view.root, peers, bridged, labelFor, priced, labelMode]);
 
   if (!graph.edges.length) return <p className="doc-line">No direct transfers were found to map.</p>;
   return <div className="doc-graph">
     {priced?.summary && <div className="vm-graph-tools">
-      <button type="button" className="st-btn-quiet" aria-pressed={showUsd} onClick={() => setShowUsd(value => !value)}>Show USD</button>
+      <span className="vm-note">Labels</span>
+      <span className="vm-sort" role="group" aria-label="Value labels">
+        {[['top', 'Top 15'], ['all', 'All'], ['off', 'Off']].map(([value, label]) => <button
+          key={value}
+          type="button"
+          className="st-btn-quiet"
+          aria-pressed={labelMode === value}
+          onClick={() => setLabelMode(value)}
+        >{label}</button>)}
+      </span>
       <span className="vm-legend" aria-label="Price confidence">
         <span><i aria-hidden="true"/>exact</span>
         <span><i className="nearest" aria-hidden="true"/>nearest</span>
