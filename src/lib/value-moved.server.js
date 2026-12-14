@@ -430,6 +430,9 @@ async function summarize(entities, investigation, rows) {
     perWallet: [...perWallet.values()].sort((a, b) => b.usd - a.usd).slice(0, 8).map(entry => ({ ...entry, usd: round(entry.usd, 2) })),
     toExchangesUsd: round(toExchangesUsd, 2),
     toBridgesUsd: round(toBridgesUsd, 2),
+    // Which trace the figures were computed from, so a longer trace can offer
+    // a re-price instead of silently showing older numbers.
+    tracePages: investigation.pages_done ?? 0,
     pricedAt: nowIso(),
   };
 }
@@ -567,7 +570,11 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const investigation = found.items?.[0];
   if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null };
   const summary = investigation.valueMovedSummary ?? null;
-  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null };
+  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false };
+  // The trace grew past what the figures cover (a resumed run), and the owner
+  // has not yet accepted the older pricing.
+  const covered = summary.ackPages ?? summary.tracePages;
+  const stale = Number.isFinite(covered) ? (investigation.pages_done ?? 0) > covered : false;
 
   const rows = await readAllPriced(entities, investigationId, ownerId);
   const wallet = investigation.wallet;
@@ -608,7 +615,19 @@ export async function readValueMoved(base44, investigationId, ownerId) {
       confidence: !edge.priced ? 'unpriced' : edge.nearest ? 'nearest' : 'exact',
     };
   }
-  return { summary, chips, edgeTotals, counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
+  return { summary, chips, edgeTotals, stale, counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
+}
+
+// Keep the figures as they are for the current trace: the offer to re-price is
+// not shown again until the trace grows further.
+export async function keepValueMoved(base44, investigationId, ownerId) {
+  const entities = base44.asServiceRole.entities;
+  const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
+  const investigation = found.items?.[0];
+  if (!investigation?.valueMovedSummary) return { ok: false };
+  const summary = { ...investigation.valueMovedSummary, ackPages: investigation.pages_done ?? 0 };
+  await entities.Investigation.update(investigationId, { valueMovedSummary: summary });
+  return { ok: true };
 }
 
 export async function readPricedPage(base44, { investigationId, ownerId, cursor, confidence, sort }) {

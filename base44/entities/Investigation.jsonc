@@ -116,6 +116,12 @@
         "toBridgesUsd": {
           "type": "number"
         },
+        "tracePages": {
+          "type": "integer"
+        },
+        "ackPages": {
+          "type": "integer"
+        },
         "pricedAt": {
           "type": "string",
           "format": "date-time"

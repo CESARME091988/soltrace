@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { formatUsd } from '@/lib/trace-insights';
 import { short, utc } from '@/lib/trace-model';
 import { PRICE_ATTRIBUTION, PRICE_NOTE } from '@/lib/value-moved-config';
-import { exportValueMovedCsv, priceInvestigation } from '@/lib/value-moved';
+import { exportValueMovedCsv, keepPricing, priceInvestigation } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
 import '@/components/trace/value-moved.css';
 
@@ -22,8 +22,11 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [finished, setFinished] = useState(null);
+  const [keeping, setKeeping] = useState(false);
   const cancelRef = useRef(false);
   const summary = value?.summary ?? null;
+  // The stored figures were computed from a shorter trace.
+  const stale = !!value?.stale;
   const total = progress?.total ?? 0;
   const remaining = progress?.remaining ?? 0;
   const percent = total > 0 ? Math.min(100, Math.round(((total - remaining) / total) * 100)) : 0;
@@ -83,6 +86,19 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
     }
   }
 
+  async function keep() {
+    setKeeping(true);
+    try {
+      await keepPricing({ data: { investigationId } });
+      await onRefresh?.();
+      toast.success('Keeping the current pricing.');
+    } catch {
+      toast.error('The choice could not be saved.');
+    } finally {
+      setKeeping(false);
+    }
+  }
+
   async function download() {
     try {
       const result = await exportCsv({ data: { investigationId } });
@@ -97,13 +113,20 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
     <div className="vm-head">
       <h3>Value moved</h3>
       <div className="vm-actions">
-        {summary
-          ? <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>
-          : <button type="button" className="action" onClick={run} disabled={running || disabled || loading}>{running ? 'Pricing…' : 'Price transfers'}</button>}
+        {!summary && <button type="button" className="action" onClick={run} disabled={running || disabled || loading}>{running ? 'Pricing…' : 'Price transfers'}</button>}
+        {summary && !stale && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>}
         {running && <button type="button" className="vm-cancel" onClick={() => { cancelRef.current = true; }}>Cancel</button>}
         {summary && <button type="button" className="st-btn-quiet" onClick={download} disabled={running}>Export CSV</button>}
       </div>
     </div>
+
+    {summary && stale && !running && <div className="vm-stale">
+      <p>This trace has more data than the pricing covers. Re-price to include it, or keep the current figures.</p>
+      <div className="vm-actions">
+        <button type="button" className="action" onClick={run} disabled={disabled || keeping}>Re-price</button>
+        <button type="button" className="st-btn-quiet" onClick={keep} disabled={keeping}>{keeping ? 'Keeping…' : 'Keep current pricing'}</button>
+      </div>
+    </div>}
 
     {running && <div className="vm-progress" role="status">
       <span><Loader2 size={13} aria-hidden="true" className="inline animate-spin"/> {total > 0 ? `Priced ${total - remaining} of ${total} transfers` : 'Reading the investigation…'}</span>

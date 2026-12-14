@@ -193,6 +193,22 @@
 
 .vm-cancel:hover { color: var(--st-danger, #f05268); }
 
+.vm-stale {
+  display: grid;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid rgba(245, 185, 66, 0.4);
+  border-radius: 10px;
+  background: rgba(245, 185, 66, 0.07);
+}
+
+.vm-stale p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--st-text-2);
+}
+
 .vm-note--ok { color: #7dffa8; }
 
 .vm-note--warn { color: #f5b942; }

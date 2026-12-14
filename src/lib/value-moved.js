@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth-middleware';
-import { buildCsv, readPricedPage, readValueMoved, runPricing } from '@/lib/value-moved.server';
+import { buildCsv, keepValueMoved, readPricedPage, readValueMoved, runPricing } from '@/lib/value-moved.server';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -27,3 +27,9 @@ export const listPricedTransfers = createServerFn().middleware([requireUser])
 export const exportValueMovedCsv = createServerFn().middleware([requireUser])
   .validator(z.object({ investigationId: id }))
   .handler(({ context, data }) => buildCsv(context.getBase44(), data.investigationId, context.user.id));
+
+// Accept the stored figures for the trace as it stands, so the offer to
+// re-price does not return until the trace grows again.
+export const keepPricing = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator(z.object({ investigationId: id }))
+  .handler(({ context, data }) => keepValueMoved(context.getBase44(), data.investigationId, context.user.id));
