@@ -269,6 +269,11 @@
   gap: 6px;
 }
 
+/* A whole priced row is a focus target: it opens the money flow on the wallet
+   on the other side of the transfer. */
+.vm-row { cursor: pointer; }
+.vm-row:hover { background: rgba(20, 232, 181, 0.06); }
+
 .vm-pager {
   display: flex;
   flex-wrap: wrap;

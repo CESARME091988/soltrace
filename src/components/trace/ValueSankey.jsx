@@ -65,7 +65,7 @@ export default function ValueSankey({ analytics, onSelect, thumbnail = false }) 
   return <section className="vm-panel-card">
     <header className="vm-panel-head">
       <h4>Where the value went</h4>
-      <span className="vm-note">{thumbnail ? 'USD by destination' : 'Select a band to filter the table'}</span>
+      <span className="vm-note">{thumbnail ? 'USD by destination' : 'Select a band to focus that wallet in the money flow'}</span>
     </header>
     <svg className="vm-sankey" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Outgoing value by destination, ${formatUsd(total)} in total`}>
       <rect x={X0 - NODE_W} y={TOP} width={NODE_W} height={cursor - GAP - TOP} rx="3" fill="#14e8b5" opacity="0.55" />

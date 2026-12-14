@@ -19,7 +19,7 @@ const FOOTERS = {
 };
 
 // Every priced transfer, paged and filtered on the server.
-export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup, onFocusWallet }) {
+export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup, onFocusWallet, wallet }) {
   const list = useServerFn(listPricedTransfers);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [confidence, setConfidence] = useState('all');
@@ -132,7 +132,12 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
                 <th scope="col">Transaction</th>
               </tr></thead>
               <tbody>
-                {rows.map(row => <tr key={row.id}>
+                {rows.map(row => {
+                  // The row opens the money flow on the wallet on the other side
+                  // of the transfer, the same way a top wallet card does.
+                  const peer = row.from_address === wallet ? row.to_address : row.from_address;
+                  return <tr key={row.id} className="vm-row" onClick={() => peer && onFocusWallet?.(peer)}
+                    title={peer ? `Focus ${peer} in the money flow` : undefined}>
                   <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{utc(row.block_time).replace(' UTC', '')}</time> : 'Time unavailable'}</td>
                   <td>{row.symbol || tokenName(row.mint)}</td>
                   <td className="mono">{amountText(row)}</td>
@@ -142,13 +147,14 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
                   <td>{row.round_trip ? <span className="vm-badge vm-badge--round">yes</span> : '—'}</td>
                   <td className="mono" title={`${row.from_address || ''} · focus on graph`}>
-                    <button type="button" className="vm-addr" onClick={() => onFocusWallet?.(row.from_address)}>{short(row.from_address || '')}</button>
+                    <button type="button" className="vm-addr" onClick={event => { event.stopPropagation(); onFocusWallet?.(row.from_address); }}>{short(row.from_address || '')}</button>
                   </td>
                   <td className="mono" title={`${row.to_address || ''} · focus on graph`}>
-                    <button type="button" className="vm-addr" onClick={() => onFocusWallet?.(row.to_address)}>{short(row.to_address || '')}</button>
+                    <button type="button" className="vm-addr" onClick={event => { event.stopPropagation(); onFocusWallet?.(row.to_address); }}>{short(row.to_address || '')}</button>
                   </td>
-                  <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature}>Solscan ↗</a> : 'Unavailable'}</td>
-                </tr>)}
+                  <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>
+                </tr>;
+                })}
               </tbody>
             </table>
           </div>}

@@ -126,25 +126,35 @@ async function cgGet(entities, path, params) {
 // Symbol and name for a mint: CoinGecko onchain token info first, then the
 // on-chain metadata behind the mint (Helius asset), then a short mint. Cached in
 // TokenMeta so a mint is looked up once.
-async function onchainTokenMeta(mint) {
+async function heliusRpc(method, params) {
   const key = secrets.get('HELIUS_API_KEY');
   if (!key) return null;
   try {
     const response = await fetch(`https://mainnet.helius-rpc.com/?api-key=${key}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 'token-meta', method: 'getAsset', params: { id: mint } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'token-meta', method, params }),
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return null;
-    const data = await response.json();
-    const meta = data?.result?.content?.metadata;
-    const symbol = String(meta?.symbol ?? '').trim();
-    if (!symbol) return null;
-    return { symbol: symbol.toUpperCase().slice(0, 24), name: String(meta?.name ?? '').trim().slice(0, 64), source: 'onchain' };
+    return await response.json();
   } catch {
     return null;
   }
+}
+
+// Symbol and name read from the token's Metaplex metadata account: the asset
+// record first, then the DAS token metadata method for a bare mint.
+async function metaplexTokenMeta(mint) {
+  const asset = await heliusRpc('getAsset', { id: mint });
+  const meta = asset?.result?.content?.metadata;
+  const symbol = String(meta?.symbol ?? '').trim();
+  if (symbol) return { symbol: symbol.toUpperCase().slice(0, 24), name: String(meta?.name ?? '').trim().slice(0, 64), source: 'onchain' };
+  const list = await heliusRpc('getTokenMetadata', [mint]);
+  const first = Array.isArray(list?.result) ? list.result[0] : null;
+  const second = String(first?.symbol ?? '').trim();
+  if (second) return { symbol: second.toUpperCase().slice(0, 24), name: String(first?.name ?? '').trim().slice(0, 64), source: 'onchain' };
+  return null;
 }
 
 async function resolveTokenMeta(entities, mint) {
@@ -152,7 +162,11 @@ async function resolveTokenMeta(entities, mint) {
   if (SOL_MINTS.has(clean)) return { symbol: 'SOL', name: 'Solana' };
   const cached = await entities.TokenMeta.filter({ mint: clean }, { limit: 1 });
   const hit = cached.items?.[0];
-  if (hit?.symbol) return { symbol: hit.symbol, name: hit.name ?? '' };
+  // A mint cached as its own short address is looked up again after a while:
+  // metadata is often published after a token first trades.
+  const fallbackFresh = hit?.source === 'mint' && hit.resolved_at
+    && Date.now() - Date.parse(hit.resolved_at) < 6 * 3600000;
+  if (hit?.symbol && (hit.source !== 'mint' || fallbackFresh)) return { symbol: hit.symbol, name: hit.name ?? '' };
   let meta = null;
   try {
     const data = await cgGet(entities, `/onchain/networks/solana/tokens/${encodeURIComponent(clean)}`, {});
@@ -163,10 +177,37 @@ async function resolveTokenMeta(entities, mint) {
   } catch (error) {
     if (error instanceof RateLimitError) throw error;
   }
-  if (!meta) meta = await onchainTokenMeta(clean);
-  if (!meta) meta = { symbol: shortMint(clean), name: '', source: 'mint' };
-  await entities.TokenMeta.create({ mint: clean, symbol: meta.symbol, name: meta.name, source: meta.source, resolved_at: nowIso() });
+  if (!meta) meta = await metaplexTokenMeta(clean);
+  if (!meta) {
+    if (hit?.symbol) return { symbol: hit.symbol, name: hit.name ?? '' };
+    meta = { symbol: shortMint(clean), name: '', source: 'mint' };
+  }
+  const patch = { symbol: meta.symbol, name: meta.name, source: meta.source, resolved_at: nowIso() };
+  if (hit) await entities.TokenMeta.update(hit.id, patch);
+  else await entities.TokenMeta.create({ mint: clean, ...patch });
   return meta;
+}
+
+// Rows priced before their token had a name carry the short mint as the symbol.
+// Their metadata is resolved here (and cached) so the donut, the table, the
+// filters, the graph edges and the CSV all read the same symbol and name.
+const SHORT_MINT = /^[A-Za-z0-9]{4}…[A-Za-z0-9]{4}$/;
+const unnamed = row => !row.symbol || SHORT_MINT.test(String(row.symbol)) || !row.token_name;
+
+async function hydrateTokenMeta(entities, rows) {
+  const mints = new Set();
+  for (const row of rows) if (row.mint && unnamed(row)) mints.add(row.mint);
+  if (!mints.size) return rows;
+  const metas = new Map();
+  for (const mint of [...mints].slice(0, 8)) {
+    try { metas.set(mint, await resolveTokenMeta(entities, mint)); } catch { /* keep what the row has */ }
+  }
+  if (!metas.size) return rows;
+  return rows.map(row => {
+    const meta = metas.get(row.mint);
+    if (!meta?.symbol) return row;
+    return { ...row, symbol: meta.symbol, token_name: meta.name || row.token_name };
+  });
 }
 
 // ── price cache ────────────────────────────────────────────
@@ -663,7 +704,7 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const covered = summary.ackPages ?? summary.tracePages;
   const stale = Number.isFinite(covered) ? (investigation.pages_done ?? 0) > covered : false;
 
-  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const wallet = investigation.wallet;
   const chips = {};
   const edges = {};
@@ -737,7 +778,7 @@ export async function readPricedPage(base44, {
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
   const investigation = found.items?.[0];
   if (!investigation) return { items: [], next_cursor: null, has_more: false, tokens: [], total: 0 };
-  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const prepared = prepareRows(rows, investigation.wallet);
   const unique = prepared.rows.map(withSolSymbol);
   const roundTrips = prepared.roundTrips;
@@ -789,14 +830,14 @@ export async function buildCsv(base44, investigationId, ownerId) {
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
   const investigation = found.items?.[0];
   if (!investigation) return { csv: '', count: 0 };
-  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const prepared = prepareRows(rows, investigation.wallet);
   const unique = prepared.rows.map(withSolSymbol);
   const roundTrips = prepared.roundTrips;
   unique.sort((a, b) => (a.block_time - b.block_time) || String(a.signature).localeCompare(String(b.signature)) || (a.hop_index - b.hop_index));
   const totals = totalsOf(unique, roundTrips);
   const labels = await labelLookup(entities);
-  const finalUsd = traceToFinal(
+  const final = traceToFinal(
     unique,
     roundTrips,
     investigation.wallet,
@@ -828,7 +869,10 @@ export async function buildCsv(base44, investigationId, ownerId) {
   const summary = [
     'summary',
     `net_drained_usd,${totals.netDrainedUsd}`,
-    `reached_final_wallets_usd,${finalUsd}`,
+    `reached_final_wallets_usd,${final.usd}`,
+    `reached_final_bridges_usd,${final.bridgesUsd}`,
+    `reached_final_cex_usd,${final.exchangesUsd}`,
+    `reached_final_plain_wallets_usd,${final.walletsUsd}`,
     `net_value_out_usd,${totals.netOutUsd}`,
     `value_received_usd,${totals.receivedUsd}`,
     `gross_flow_all_hops_usd,${totals.grossUsd}`,
@@ -851,7 +895,7 @@ export async function readMoneyFlow(base44, investigationId, ownerId) {
   const entities = base44.asServiceRole.entities;
   const investigation = await readInvestigationFor(entities, investigationId, ownerId);
   if (!investigation) return null;
-  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const labels = await labelLookup(entities);
   return buildMoneyFlow(rows.map(withSolSymbol), {
     wallet: investigation.wallet,
@@ -865,7 +909,7 @@ export async function readWalletTransfers(base44, investigationId, ownerId, addr
   const entities = base44.asServiceRole.entities;
   const investigation = await readInvestigationFor(entities, investigationId, ownerId);
   if (!investigation) return { items: [] };
-  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const prepared = prepareRows(rows, investigation.wallet);
   const items = prepared.rows
     .map(withSolSymbol)

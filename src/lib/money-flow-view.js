@@ -3,7 +3,7 @@
 // column. Pure geometry — the canvas only draws what this returns.
 import { tokenTone } from '@/lib/money-flow';
 
-export const COLUMNS = ['Sources', 'Subject', 'Hop 1', 'Hop 2', 'Final destinations'];
+export const COLUMNS = ['SOURCES', 'SUBJECT', 'HOP 1', 'HOP 2', 'FINAL'];
 
 const COL_W = 236;
 const ROW_H = 86;
@@ -108,7 +108,7 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
     buckets[aggregate.column].push({
       id: aggregate.id,
       address: '',
-      label: `Other (${aggregate.wallets.size} wallets, ${compactEdge(aggregate.usd)})`,
+      label: `Other (${aggregate.wallets.size} wallet${aggregate.wallets.size === 1 ? '' : 's'}, ${compactEdge(aggregate.usd)})`,
       role: 'other',
       other: true,
       totalUsd: aggregate.usd,
@@ -169,8 +169,8 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
     });
   }
 
-  // Only the ten biggest flows carry a label; the rest read on hover.
-  const labelled = new Set([...edgesOut].sort((a, b) => b.usd - a.usd).slice(0, 10).map(edge => edge.id));
+  // Only the eight biggest flows carry a label; the rest read on hover.
+  const labelled = new Set([...edgesOut].sort((a, b) => b.usd - a.usd).slice(0, 8).map(edge => edge.id));
   for (const edge of edgesOut) {
     const main = edge.tokens?.[0];
     const parts = [compactEdge(edge.usd), `${edge.count} transfer${edge.count === 1 ? '' : 's'}`, main?.symbol ?? edge.symbol];
@@ -197,6 +197,33 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
     minUsd,
     maxUsd,
   };
+}
+
+// How many wallet nodes a value floor would leave on the canvas: the subject
+// plus every wallet address on an edge at or above the floor.
+export function countWalletNodes(flow, minUsd) {
+  if (!flow?.nodes?.length) return 0;
+  const kind = new Map(flow.nodes.map(node => [node.id, node.kind]));
+  const ids = new Set([flow.wallet]);
+  for (const edge of flow.edges) {
+    if (edge.program || edge.usd < minUsd) continue;
+    for (const id of [edge.source, edge.target]) if (kind.get(id) === 'wallet') ids.add(id);
+  }
+  for (const edge of flow.swaps ?? []) {
+    if (edge.usd < minUsd) continue;
+    for (const id of [edge.source, edge.target]) if (kind.get(id) === 'wallet') ids.add(id);
+  }
+  return ids.size;
+}
+
+// The default floor: the lowest one that keeps the graph at or under the node
+// budget, so a busy wallet opens on a readable graph instead of a hairball.
+export function autoFloorIndex(flow, floors, maxNodes = 12) {
+  if (!flow?.nodes?.length) return Math.min(3, floors.length - 1);
+  for (let index = 0; index < floors.length; index += 1) {
+    if (countWalletNodes(flow, floors[index]) <= maxNodes) return index;
+  }
+  return floors.length - 1;
 }
 
 function compactEdge(value) {

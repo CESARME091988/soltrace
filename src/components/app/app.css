@@ -757,6 +757,10 @@
 .st-doc-tools button:hover:not(:disabled) { background: rgba(20, 232, 181, 0.1); color: var(--st-emerald); }
 .st-doc-tools button:disabled { opacity: 0.35; cursor: not-allowed; }
 
+/* The toolbar floats above the document, so the document keeps a gutter under
+   it: the last card is never covered by it. */
+.st-main[data-doc-tools="true"] .st-doc { padding-bottom: 76px; }
+
 @media (max-width: 760px) {
   .st-doc-tools { left: 10px; right: 10px; bottom: 10px; }
   .st-doc-tools button span { display: none; }

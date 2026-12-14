@@ -31,7 +31,7 @@ export default function AppShell({ children }) {
   return <div className="st-app">
     <GlobalTopBar module={module} onOpenCommand={() => setCommandOpen(true)} onOpenGrokBot={grokBot.openGuide} onOpenFeedback={() => feedback.open()} />
     {module && <ModuleNavigation module={module} />}
-    <main className="st-main">
+    <main className="st-main" data-doc-tools={documentView ? 'true' : undefined}>
       <div className="st-doc ws">{children}</div>
       {documentView && <DocumentToolbar />}
     </main>

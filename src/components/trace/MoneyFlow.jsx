@@ -4,7 +4,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { Download, Maximize2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
-import { buildFlowView, focusSets, pathFocus } from '@/lib/money-flow-view';
+import { autoFloorIndex, buildFlowView, focusSets, pathFocus } from '@/lib/money-flow-view';
 import { ROLE_LABEL, ROLE_TONE, compactUsd } from '@/lib/money-flow';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
 import { exportSvgPng } from '@/lib/money-flow-png';
@@ -31,7 +31,9 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
   });
   const flow = query.data ?? null;
   const [view, setView] = useState('money');
-  const [floorIndex, setFloorIndex] = useState(3);
+  // null until the reader moves the slider: the floor is then picked so the
+  // graph opens with at most twelve wallets on it.
+  const [floorIndex, setFloorIndex] = useState(null);
   const [showPrograms, setShowPrograms] = useState(false);
   const [animate, setAnimate] = useState(true);
   const [vertical, setVertical] = useState(false);
@@ -42,11 +44,18 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
   const [fitKey, setFitKey] = useState(0);
   const svgRef = useRef(null);
   const hostRef = useRef(null);
-  const minUsd = FLOORS[floorIndex];
+  const autoIndex = useMemo(() => autoFloorIndex(flow, FLOORS), [flow]);
+  const activeFloor = floorIndex ?? autoIndex;
+  const minUsd = FLOORS[activeFloor];
 
-  // "Focus on graph" from a card or a table row arrives here.
+  const visibleRef = useRef(null);
+
+  // "Focus on graph" from a card, a band or a table row arrives here.
   useEffect(() => {
     if (!focusRequest?.address) return;
+    // A wallet under the current value floor is shown by widening the floor
+    // first, so focus always lands on a node that is on the canvas.
+    if (visibleRef.current && !visibleRef.current.has(focusRequest.address)) setFloorIndex(0);
     setView('money');
     setPathId(null);
     setFocusAddress(focusRequest.address);
@@ -73,6 +82,9 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
   }, []);
 
   const flowView = useMemo(() => buildFlowView(flow, { minUsd, showPrograms, vertical }), [flow, minUsd, showPrograms, vertical]);
+  useEffect(() => {
+    visibleRef.current = new Set((flowView?.nodes ?? []).map(node => node.id));
+  }, [flowView]);
   const focus = useMemo(() => {
     if (pathId) return pathFocus(flowView, flow?.paths?.find(path => path.id === pathId));
     return focusSets(flowView, focusAddress);
@@ -117,9 +129,9 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
 
     {view === 'network' ? <div className="mf-network">{networkGraph}</div> : <>
       <div className="mf-toolbar">
-        <label className="mf-floor">
+        <label className="mf-floor" title="Transfers below this value are rolled into the Other node of their column. The starting value is picked so at most 12 wallets show.">
           <span>Min value</span>
-          <input type="range" min="0" max={FLOORS.length - 1} step="1" value={floorIndex}
+          <input type="range" min="0" max={FLOORS.length - 1} step="1" value={activeFloor}
             aria-label="Minimum transfer value shown" onChange={event => setFloorIndex(Number(event.target.value))}/>
           <b>{minUsd ? compactUsd(minUsd) : 'All'}</b>
         </label>

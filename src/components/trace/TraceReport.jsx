@@ -244,9 +244,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     setFilament(null);
     focusSection('counterparties');
   };
+  // Picking a band also focuses that wallet in the money flow, so the section
+  // stays where it is and the graph opens on the wallet.
   const filterDestination = group => {
     setValueFilter({ id: group.id, label: group.label, addresses: group.addresses });
-    focusSection('priced');
   };
   const focusMoneyFlow = address => {
     if (!address) return;
@@ -300,7 +301,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root}/></div>,
     }] : []),
     {
       id: 'timeline',

@@ -165,7 +165,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
           <span className="vm-headline-label">Net drained</span>
           <strong className="vm-headline-value">{formatUsd(totals.netDrainedUsd)}</strong>
         </div>
-        <div className="vm-headline-fig" title="USD that stopped in a wallet with no further outbound transfer in the trace, or at a bridge or labeled CEX. Each unit of value is counted once, followed hop by hop, oldest first.">
+        <div className="vm-headline-fig" title={`Bridges ${formatUsd(totals.finalBridgesUsd ?? 0)} · CEX ${formatUsd(totals.finalExchangesUsd ?? 0)} · Final wallets ${formatUsd(totals.finalWalletsUsd ?? 0)}. Only value that stopped in a wallet with no later outbound transfer, at a bridge, or at a labeled exchange. Each unit is followed hop by hop, oldest first, and the total never exceeds net drained.`}>
           <span className="vm-headline-label">Reached final wallets</span>
           <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.finalUsd)}</strong>
         </div>
@@ -184,7 +184,11 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
       <div className="vm-viz">
         <ValueOverTime analytics={analytics}/>
         <div className="vm-viz-split">
-          <ValueSankey analytics={analytics} onSelect={group => onFilterDestination?.(group)}/>
+          <ValueSankey analytics={analytics} onSelect={group => {
+            onFilterDestination?.(group);
+            const address = group.addresses?.[0];
+            if (address) focusWallet(address);
+          }}/>
           <TokenMix analytics={analytics}/>
         </div>
       </div>

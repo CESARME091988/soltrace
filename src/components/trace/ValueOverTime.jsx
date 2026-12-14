@@ -81,26 +81,33 @@ export default function ValueOverTime({ analytics }) {
         const x = LEFT + index * slot;
         const inH = height(point.in) * PLOT_H;
         const outH = height(point.out) * PLOT_H;
+        const filled = point.in > 0 || point.out > 0;
         return <g key={point.t} className="vm-chart-bucket" data-active={index === hover}>
           {index === hover && <rect className="vm-chart-guide" x={x} y={TOP} width={slot} height={PLOT_H}/>}
           {point.in > 0 && <rect x={x + slot / 2 - barW - 0.5} y={TOP + PLOT_H - inH} width={barW} height={Math.max(1, inH)} rx="1" fill="#14e8b5" opacity="0.85"/>}
           {point.out > 0 && <rect x={x + slot / 2 + 0.5} y={TOP + PLOT_H - outH} width={barW} height={Math.max(1, outH)} rx="1" fill="#f05268" opacity="0.85"/>}
           {point.bridge > 0 && <circle cx={x + slot / 2} cy={TOP + 4} r="2.2" fill="#9945ff"/>}
-          <rect className="vm-chart-hit" x={x} y={TOP} width={Math.max(1, slot)} height={PLOT_H}
-            onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(null)}/>
+          {/* Only a bucket that holds a transfer answers the pointer, so the
+              readout never claims a bucket nobody hovered. */}
+          {filled && <rect className="vm-chart-hit" x={x} y={TOP} width={Math.max(1, slot)} height={PLOT_H}
+            onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(current => (current === index ? null : current))}/>}
         </g>;
       })}
-      {points.map((point, index) => (index % labelEvery === 0 || index === points.length - 1)
-        ? <text key={`t${point.t}`} className="vm-chart-tick" x={LEFT + index * slot + slot / 2} y={H - 8} textAnchor="middle">{axisTime(point.t, step)}</text>
-        : null)}
+      {points.map((point, index) => {
+        if (index % labelEvery !== 0 && index !== points.length - 1) return null;
+        const last = index === points.length - 1;
+        return <text key={`t${point.t}`} className="vm-chart-tick" y={H - 8}
+          x={last ? LEFT + PLOT_W : index === 0 ? LEFT : LEFT + index * slot + slot / 2}
+          textAnchor={last ? 'end' : index === 0 ? 'start' : 'middle'}>{axisTime(point.t, step)}</text>;
+      })}
     </svg>
     <div className="vm-tl-readout">
-      {active ? <>
+      {active && <>
         <span>{stamp(active.t)}</span>
         <span>In {formatUsd(active.in)}</span>
         <span>Out {formatUsd(active.out)}</span>
-        <span>{active.top ? `Top token ${active.top}` : 'No transfer in this bucket'}</span>
-      </> : <span>Hover a bar for the time, USD and top token.</span>}
+        {active.top && <span>Top token {active.top}</span>}
+      </>}
     </div>
   </section>;
 }

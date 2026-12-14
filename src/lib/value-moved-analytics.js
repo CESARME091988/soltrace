@@ -157,9 +157,10 @@ function destinationGroup(address, labelFor, bridgeNameFor) {
 
 // Where the subject's value finally stopped. Funds are followed hop by hop in
 // time order, oldest units first (FIFO per token), so value that arrives and is
-// forwarded again is never counted twice. A hop ends the trail at a bridge or a
-// labeled CEX; whatever is still sitting in a wallet at the end of the trace
-// stopped there because no further outbound transfer carried it away.
+// forwarded again is never counted twice. A trail ends at a bridge or a labeled
+// CEX; a wallet counts only when no later outbound transfer carried the value
+// on, and value that comes back to the subject stops nothing. The total is
+// capped at what the subject actually drained.
 export function traceToFinal(rows, roundTrips, wallet, labelFor, bridgeNameFor) {
   const ordered = rows
     .filter(row => !roundTrips.has(dedupeKey(row)))
@@ -167,12 +168,24 @@ export function traceToFinal(rows, roundTrips, wallet, labelFor, bridgeNameFor) 
     .sort((a, b) => (a.block_time ?? 0) - (b.block_time ?? 0)
       || String(a.signature).localeCompare(String(b.signature))
       || (a.hop_index ?? 0) - (b.hop_index ?? 0));
+
+  // The last outbound transfer of every wallet. A lot that arrived before it was
+  // carried on, so that wallet is an intermediary rather than a resting place.
+  const lastOutbound = new Map();
+  for (const row of ordered) {
+    const from = row.from_address;
+    if (!from) continue;
+    const time = row.block_time ?? 0;
+    if (time > (lastOutbound.get(from) ?? 0)) lastOutbound.set(from, time);
+  }
+
   const queues = new Map();
-  const push = (address, mint, units, usd) => {
-    if (!(units > 0)) return;
+  const push = (address, mint, units, usd, time) => {
+    if (!(units > 0) || !address || address === wallet) return;
     const key = `${address}|${mint}`;
+    const lot = { units, usd, t: time };
     const list = queues.get(key);
-    if (list) list.push({ units, usd }); else queues.set(key, [{ units, usd }]);
+    if (list) list.push(lot); else queues.set(key, [lot]);
   };
   // Takes `units` of the address's token oldest first and returns the USD they carried.
   const take = (address, mint, units) => {
@@ -196,28 +209,67 @@ export function traceToFinal(rows, roundTrips, wallet, labelFor, bridgeNameFor) 
     }
     return usd;
   };
-  let finalUsd = 0;
+
+  let bridgesUsd = 0;
+  let exchangesUsd = 0;
   for (const row of ordered) {
     const units = Number(row.amount) || 0;
     if (!(units > 0)) continue;
+    const time = row.block_time ?? 0;
     const terminal = destinationGroup(row.to_address, labelFor, bridgeNameFor);
-    if (row.from_address === wallet) {
-      const usd = usdOf(row);
-      if (terminal) finalUsd += usd; else push(row.to_address, row.mint, units, usd);
+    const fromSubject = row.from_address === wallet;
+    // Value returned to the subject is back where it started, not final: the
+    // lot it carried is spent, but nothing stopped anywhere.
+    if (row.to_address === wallet) {
+      if (!fromSubject) take(row.from_address, row.mint, units);
       continue;
     }
-    const carried = take(row.from_address, row.mint, units);
-    if (!(carried > 0)) continue;
-    if (terminal) finalUsd += carried; else push(row.to_address, row.mint, units, carried);
+    const usd = fromSubject ? usdOf(row) : take(row.from_address, row.mint, units);
+    if (!(usd > 0)) continue;
+    if (terminal?.kind === 'bridge') bridgesUsd += usd;
+    else if (terminal?.kind === 'cex') exchangesUsd += usd;
+    else push(row.to_address, row.mint, units, usd, time);
   }
-  for (const list of queues.values()) for (const lot of list) finalUsd += lot.usd;
-  return round(finalUsd);
+
+  let walletsUsd = 0;
+  for (const [key, list] of queues) {
+    const address = key.slice(0, key.lastIndexOf('|'));
+    const last = lastOutbound.get(address) ?? 0;
+    for (const lot of list) if (!(last > lot.t)) walletsUsd += lot.usd;
+  }
+
+  let total = bridgesUsd + exchangesUsd + walletsUsd;
+  let drained = 0;
+  for (const row of ordered) {
+    if (!isPriced(row)) continue;
+    if (row.direction === 'out') drained += usdOf(row);
+    else if (row.direction === 'in') drained -= usdOf(row);
+  }
+  drained = Math.max(0, drained);
+  if (total > drained && total > 0) {
+    // The cap keeps the figure honest: it can never exceed what left the subject.
+    const factor = drained / total;
+    bridgesUsd *= factor;
+    exchangesUsd *= factor;
+    walletsUsd *= factor;
+    total = drained;
+  }
+  return {
+    usd: round(total),
+    bridgesUsd: round(bridgesUsd),
+    exchangesUsd: round(exchangesUsd),
+    walletsUsd: round(walletsUsd),
+  };
 }
 
 export function buildValueAnalytics({ rows, wallet, labelFor = () => null, bridgeNameFor = () => null }) {
   const { rows: unique, roundTrips } = prepareRows(rows, wallet);
   const totals = totalsOf(unique, roundTrips);
-  totals.finalUsd = traceToFinal(unique, roundTrips, wallet, labelFor, bridgeNameFor);
+  const final = traceToFinal(unique, roundTrips, wallet, labelFor, bridgeNameFor);
+  totals.finalUsd = final.usd;
+  totals.finalBridgesUsd = final.bridgesUsd;
+  totals.finalExchangesUsd = final.exchangesUsd;
+  totals.finalWalletsUsd = final.walletsUsd;
   const tokens = new Map();
   const wallets = new Map();
   const groups = new Map();

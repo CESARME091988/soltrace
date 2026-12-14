@@ -4,6 +4,15 @@ import { ROLE_TONE, compactUsd } from '@/lib/money-flow';
 const MONO = '"JetBrains Mono", ui-monospace, monospace';
 const UI = 'Inter, Arial, sans-serif';
 
+// Each node reads as a positive amount with the direction it moved: sources
+// sent, everything downstream received. No negative figures anywhere.
+const nodeLines = node => {
+  if (node.other) return [`${node.wallets} wallet${node.wallets === 1 ? '' : 's'}`, compactUsd(node.usd)];
+  if (node.role === 'subject') return [`↑ sent ${compactUsd(node.outUsd)}`, `↓ received ${compactUsd(node.inUsd)}`];
+  if (node.column === 0) return [`↑ sent ${compactUsd(node.outUsd)}`];
+  return [`↓ received ${compactUsd(node.inUsd)}`];
+};
+
 // The money flow canvas: one edge per wallet pair, thickness by USD on a log
 // scale, particles running in the money direction, and a focus mode that keeps
 // one wallet and the path back to the subject at full strength.
@@ -85,6 +94,15 @@ export default function MoneyFlowCanvas({ view, focus, animate, cursor, centerOn
       </marker>
     </defs>
     <g transform={`translate(${zoom.tx},${zoom.ty}) scale(${zoom.k})`}>
+      {(view.columns ?? []).map(column => <g key={column.label}>
+        {view.vertical ? <>
+          <line x1={0} x2={view.bounds.width} y1={column.at} y2={column.at} stroke="#263449" strokeOpacity="0.5" strokeDasharray="3 5"/>
+          <text x={10} y={column.at - 6} fill="#64748b" fontSize="9.5" fontFamily={UI} letterSpacing="1.2">{column.label}</text>
+        </> : <>
+          <line x1={column.at} x2={column.at} y1={24} y2={view.bounds.height - 16} stroke="#263449" strokeOpacity="0.45" strokeDasharray="3 5"/>
+          <text x={column.at} y={16} textAnchor="middle" fill="#64748b" fontSize="9.5" fontFamily={UI} letterSpacing="1.2">{column.label}</text>
+        </>}
+      </g>)}
       {edges.map(edge => {
         const active = hover === edge.id;
         return <g key={edge.id} opacity={dim(focus?.edgeIds ?? new Set(), edge.id)}>
@@ -112,7 +130,8 @@ export default function MoneyFlowCanvas({ view, focus, animate, cursor, centerOn
             <text x={node.x + node.r + 6} y={node.y - node.r - 1} textAnchor="middle" fill="#b79bff" fontSize="8" fontFamily={MONO}>{node.loopCount}</text>
           </g>}
           <text x={node.x} y={node.y + node.r + 13} textAnchor="middle" fill="#f1f5f9" fontSize="10.5" fontFamily={MONO}>{node.label}</text>
-          <text x={node.x} y={node.y + node.r + 25} textAnchor="middle" fill="#94a3b8" fontSize="9.5" fontFamily={MONO}>{compactUsd(node.netUsd)}</text>
+          {nodeLines(node).map((line, index) => <text key={line} x={node.x} y={node.y + node.r + 25 + index * 11}
+            textAnchor="middle" fill="#94a3b8" fontSize="9.5" fontFamily={MONO}>{line}</text>)}
         </g>;
       })}
       {edges.filter(edge => edge.showLabel || hover === edge.id).map(edge => {
