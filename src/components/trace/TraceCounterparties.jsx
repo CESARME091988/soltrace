@@ -138,7 +138,7 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
   }, [view.root, peers, bridged, labelFor, priced, labelMode]);
 
   if (!graph.edges.length) return <p className="doc-line">No direct transfers were found to map.</p>;
-  return <div className="doc-graph">
+  return <div className="doc-graph vm-graph">
     {priced?.summary && <div className="vm-graph-tools">
       <span className="vm-note">Labels</span>
       <span className="vm-sort" role="group" aria-label="Value labels">

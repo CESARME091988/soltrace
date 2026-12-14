@@ -1,0 +1,50 @@
+{
+  "name": "TokenMeta",
+  "type": "object",
+  "properties": {
+    "mint": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "symbol": {
+      "type": "string",
+      "maxLength": 24
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "coingecko",
+        "onchain",
+        "mint"
+      ],
+      "enumColors": [
+        "green",
+        "blue",
+        "gray"
+      ]
+    },
+    "resolved_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "mint",
+    "symbol",
+    "source"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

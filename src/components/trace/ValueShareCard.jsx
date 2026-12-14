@@ -49,12 +49,12 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
           </div>
           <div className="vm-share-figures">
             <div>
-              <span>Net value out</span>
-              <b>{formatUsd(totals.netOutUsd)}</b>
+              <span>Net drained</span>
+              <b data-tone="drain">{formatUsd(totals.netDrainedUsd)}</b>
             </div>
             <div>
-              <span>Value received</span>
-              <b>{formatUsd(totals.receivedUsd)}</b>
+              <span>Reached final wallets</span>
+              <b data-tone="final">{formatUsd(totals.finalUsd)}</b>
             </div>
           </div>
         </div>

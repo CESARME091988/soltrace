@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -37,6 +37,8 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
     queryKey: ['priced-transfers', investigationId, confidence, sort, token, minUsd, direction, hideRoundTrips, groupFilter?.id ?? 'all', cursor ?? 'first'],
     queryFn: () => list({ data: { investigationId, confidence, sort, token, minUsd: Number(minUsd) || 0, direction, hideRoundTrips, addresses: addresses ?? undefined, cursor } }),
     retry: false,
+    // The rows on screen stay while the next filter's results load.
+    placeholderData: keepPreviousData,
   });
 
   async function download() {
@@ -68,7 +70,7 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
       <label>Token
         <select value={token} onChange={change(setToken)}>
           <option value="all">All tokens</option>
-          {tokens.map(entry => <option key={entry.mint} value={entry.mint}>{entry.symbol} ({entry.count})</option>)}
+          {tokens.map(entry => <option key={entry.symbol} value={entry.symbol}>{entry.symbol} ({entry.count})</option>)}
         </select>
       </label>
       <label>Min USD
@@ -112,7 +114,7 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
 
     {query.isPending ? <p className="doc-line">Loading priced transfers…</p>
       : query.isError ? <p className="doc-line">Priced transfers could not be loaded.</p>
-        : !rows.length ? <p className="doc-line">No priced transfers match this filter.</p>
+        : !rows.length && !query.isFetching ? <p className="doc-line">No priced transfers match this filter.</p>
           : <div className="doc-table-wrap">
             <table className="doc-table">
               <caption className="sr-only">Priced transfers</caption>
@@ -148,7 +150,7 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
           </div>}
 
     <div className="vm-pager">
-      <span>{query.data?.total ?? rows.length} row{(query.data?.total ?? rows.length) === 1 ? '' : 's'} · {FOOTERS[sort]}</span>
+      <span>{query.data?.total ?? rows.length} row{(query.data?.total ?? rows.length) === 1 ? '' : 's'} · {FOOTERS[sort]}{query.isFetching && !query.isPending ? ' · updating…' : ''}</span>
       <span className="vm-sort">
         <button type="button" className="st-btn-quiet" disabled={!stack.length} onClick={() => setStack(current => current.slice(0, -1))}><ChevronLeft size={13} aria-hidden="true"/> Prev</button>
         <button type="button" className="st-btn-quiet" disabled={!query.data?.has_more} onClick={() => setStack(current => [...current, query.data.next_cursor])}>Next <ChevronRight size={13} aria-hidden="true"/></button>

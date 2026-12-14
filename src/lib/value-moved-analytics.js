@@ -10,7 +10,10 @@ export const usdOf = row => (row.confidence === 'unpriced' ? 0 : Number(row.valu
 export const isPriced = row => row.confidence !== 'unpriced';
 
 const amountKey = row => Number(row.amount).toPrecision(12);
-const dedupeKey = row => [row.signature, row.mint, amountKey(row), row.from_address, row.to_address].join('|');
+// hop_index is the transfer's instruction position inside its transaction, so two
+// identical amounts moved by different instructions of one transaction are two
+// separate transfers, not one.
+const dedupeKey = row => [row.signature, row.hop_index ?? 0, row.mint, amountKey(row), row.from_address, row.to_address].join('|');
 
 export const transferKey = row => dedupeKey(row);
 
@@ -80,6 +83,7 @@ export function totalsOf(rows, roundTrips) {
   return {
     netOutUsd: round(netOutUsd),
     receivedUsd: round(receivedUsd),
+    netDrainedUsd: round(netOutUsd - receivedUsd),
     grossUsd: round(grossUsd),
     roundTripUsd: round(roundTripUsd),
     roundTripCount,
@@ -151,9 +155,69 @@ function destinationGroup(address, labelFor, bridgeNameFor) {
   return null;
 }
 
+// Where the subject's value finally stopped. Funds are followed hop by hop in
+// time order, oldest units first (FIFO per token), so value that arrives and is
+// forwarded again is never counted twice. A hop ends the trail at a bridge or a
+// labeled CEX; whatever is still sitting in a wallet at the end of the trace
+// stopped there because no further outbound transfer carried it away.
+export function traceToFinal(rows, roundTrips, wallet, labelFor, bridgeNameFor) {
+  const ordered = rows
+    .filter(row => !roundTrips.has(dedupeKey(row)))
+    .slice()
+    .sort((a, b) => (a.block_time ?? 0) - (b.block_time ?? 0)
+      || String(a.signature).localeCompare(String(b.signature))
+      || (a.hop_index ?? 0) - (b.hop_index ?? 0));
+  const queues = new Map();
+  const push = (address, mint, units, usd) => {
+    if (!(units > 0)) return;
+    const key = `${address}|${mint}`;
+    const list = queues.get(key);
+    if (list) list.push({ units, usd }); else queues.set(key, [{ units, usd }]);
+  };
+  // Takes `units` of the address's token oldest first and returns the USD they carried.
+  const take = (address, mint, units) => {
+    const list = queues.get(`${address}|${mint}`);
+    if (!list?.length) return 0;
+    let left = units;
+    let usd = 0;
+    while (left > 0 && list.length) {
+      const lot = list[0];
+      if (lot.units <= left) {
+        usd += lot.usd;
+        left -= lot.units;
+        list.shift();
+      } else {
+        const share = left / lot.units;
+        usd += lot.usd * share;
+        lot.units -= left;
+        lot.usd -= lot.usd * share;
+        left = 0;
+      }
+    }
+    return usd;
+  };
+  let finalUsd = 0;
+  for (const row of ordered) {
+    const units = Number(row.amount) || 0;
+    if (!(units > 0)) continue;
+    const terminal = destinationGroup(row.to_address, labelFor, bridgeNameFor);
+    if (row.from_address === wallet) {
+      const usd = usdOf(row);
+      if (terminal) finalUsd += usd; else push(row.to_address, row.mint, units, usd);
+      continue;
+    }
+    const carried = take(row.from_address, row.mint, units);
+    if (!(carried > 0)) continue;
+    if (terminal) finalUsd += carried; else push(row.to_address, row.mint, units, carried);
+  }
+  for (const list of queues.values()) for (const lot of list) finalUsd += lot.usd;
+  return round(finalUsd);
+}
+
 export function buildValueAnalytics({ rows, wallet, labelFor = () => null, bridgeNameFor = () => null }) {
   const { rows: unique, roundTrips } = prepareRows(rows, wallet);
   const totals = totalsOf(unique, roundTrips);
+  totals.finalUsd = traceToFinal(unique, roundTrips, wallet, labelFor, bridgeNameFor);
   const tokens = new Map();
   const wallets = new Map();
   const groups = new Map();
@@ -177,7 +241,8 @@ export function buildValueAnalytics({ rows, wallet, labelFor = () => null, bridg
     // the subject moved; it stays in the gross flow only.
     if (row.direction === 'peer') continue;
 
-    const token = tokens.get(symbol) ?? { symbol, usd: 0, count: 0 };
+    const token = tokens.get(symbol) ?? { symbol, name: row.token_name || '', usd: 0, count: 0 };
+    if (!token.name && row.token_name) token.name = row.token_name;
     token.usd += usd;
     token.count += 1;
     tokens.set(symbol, token);

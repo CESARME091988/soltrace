@@ -154,13 +154,13 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
 
     {totals && <>
       <div className="vm-headline">
-        <div className="vm-headline-fig">
-          <span className="vm-headline-label">Net value out of subject</span>
-          <strong className="vm-headline-value">{formatUsd(totals.netOutUsd)}</strong>
+        <div className="vm-headline-fig" data-main="true" title="Value that left the subject wallet minus value it received, round trips excluded.">
+          <span className="vm-headline-label">Net drained</span>
+          <strong className="vm-headline-value">{formatUsd(totals.netDrainedUsd)}</strong>
         </div>
-        <div className="vm-headline-fig">
-          <span className="vm-headline-label">Value received by subject</span>
-          <strong className="vm-headline-value" data-tone="in">{formatUsd(totals.receivedUsd)}</strong>
+        <div className="vm-headline-fig" title="USD that stopped in a wallet with no further outbound transfer in the trace, or at a bridge or labeled CEX. Each unit of value is counted once, followed hop by hop, oldest first.">
+          <span className="vm-headline-label">Reached final wallets</span>
+          <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.finalUsd)}</strong>
         </div>
         <span className="vm-gross" title="The sum of every transfer, counting the same funds once per hop along the traced path.">
           Gross flow (all hops) {formatUsd(totals.grossUsd)}

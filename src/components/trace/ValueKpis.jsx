@@ -24,25 +24,29 @@ export default function ValueKpis({ analytics }) {
       id: 'netOut', tone: 'out', label: 'Net value out',
       value: formatUsd(totals.netOutUsd),
       note: `${totals.outCount} outgoing · round trips excluded`,
+      tip: 'Value that left the subject wallet, round trips excluded. Net drained subtracts value received.',
     },
     {
       id: 'received', tone: 'in', label: 'Value received',
       value: formatUsd(totals.receivedUsd),
       note: `${totals.inCount} incoming · round trips excluded`,
+      tip: 'Value that arrived at the subject wallet from a counterparty, round trips excluded.',
     },
     {
       id: 'bridges', tone: 'bridge', label: 'Moved to bridges / CEX',
       value: formatUsd(bridgesUsd + exchangesUsd),
       note: `${formatUsd(bridgesUsd)} bridges · ${formatUsd(exchangesUsd)} exchanges`,
+      tip: 'Outgoing value whose destination is a known bridge program or a labeled exchange wallet.',
     },
     {
       id: 'largest', tone: 'gold', label: 'Largest single transfer',
       value: largest ? formatUsd(largest.usd) : '—',
       note: largest ? `${largest.symbol} · ${stamp(largest.time)}` : 'No priced transfer',
+      tip: 'The single priced transfer with the highest USD value at the time it moved.',
     },
   ];
   return <div className="vm-kpis">
-    {tiles.map(tile => <article key={tile.id} className="vm-kpi" data-tone={tile.tone}>
+    {tiles.map(tile => <article key={tile.id} className="vm-kpi" data-tone={tile.tone} title={tile.tip}>
       <span className="vm-kpi-label">{tile.label}</span>
       <strong className="vm-kpi-value">{tile.value}</strong>
       <span className="vm-kpi-note">{tile.note}</span>

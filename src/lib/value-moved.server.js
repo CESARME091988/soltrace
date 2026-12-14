@@ -11,7 +11,7 @@ import { labelIndex } from '@/lib/entity-labels';
 import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
-import { buildValueAnalytics, prepareRows, totalsOf, transferKey, usdOf } from '@/lib/value-moved-analytics';
+import { buildValueAnalytics, prepareRows, totalsOf, traceToFinal, transferKey, usdOf } from '@/lib/value-moved-analytics';
 
 const SOL = 'SOL';
 const WRAPPED_SOL = 'So11111111111111111111111111111111111111112';
@@ -37,6 +37,9 @@ class RateLimitError extends Error {
 class NoPriceData extends Error {}
 
 const nowIso = () => new Date().toISOString();
+const shortMint = mint => (String(mint ?? '').length > 8 ? `${String(mint).slice(0, 4)}…${String(mint).slice(-4)}` : String(mint ?? ''));
+// Wrapped SOL and native SOL are the same asset to a reader of the trace.
+const withSolSymbol = row => (SOL_MINTS.has(row.mint) && row.symbol !== 'SOL' ? { ...row, symbol: 'SOL' } : row);
 const bucket = seconds => Math.floor(seconds / HOUR) * HOUR;
 const round = (value, digits) => {
   if (!Number.isFinite(value)) return 0;
@@ -116,6 +119,53 @@ async function cgGet(entities, path, params) {
   if (response.status === 401 || response.status === 403) throw new NoPriceData('price source unavailable');
   if (!response.ok) throw new NoPriceData('price source unavailable');
   return response.json();
+}
+
+// ── token metadata ─────────────────────────────────────────
+// Symbol and name for a mint: CoinGecko onchain token info first, then the
+// on-chain metadata behind the mint (Helius asset), then a short mint. Cached in
+// TokenMeta so a mint is looked up once.
+async function onchainTokenMeta(mint) {
+  const key = secrets.get('HELIUS_API_KEY');
+  if (!key) return null;
+  try {
+    const response = await fetch(`https://mainnet.helius-rpc.com/?api-key=${key}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'token-meta', method: 'getAsset', params: { id: mint } }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const meta = data?.result?.content?.metadata;
+    const symbol = String(meta?.symbol ?? '').trim();
+    if (!symbol) return null;
+    return { symbol: symbol.toUpperCase().slice(0, 24), name: String(meta?.name ?? '').trim().slice(0, 64), source: 'onchain' };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveTokenMeta(entities, mint) {
+  const clean = String(mint ?? '');
+  if (SOL_MINTS.has(clean)) return { symbol: 'SOL', name: 'Solana' };
+  const cached = await entities.TokenMeta.filter({ mint: clean }, { limit: 1 });
+  const hit = cached.items?.[0];
+  if (hit?.symbol) return { symbol: hit.symbol, name: hit.name ?? '' };
+  let meta = null;
+  try {
+    const data = await cgGet(entities, `/onchain/networks/solana/tokens/${encodeURIComponent(clean)}`, {});
+    const attrs = data?.data?.attributes;
+    if (attrs?.symbol) {
+      meta = { symbol: String(attrs.symbol).toUpperCase().slice(0, 24), name: String(attrs.name ?? '').slice(0, 64), source: 'coingecko' };
+    }
+  } catch (error) {
+    if (error instanceof RateLimitError) throw error;
+  }
+  if (!meta) meta = await onchainTokenMeta(clean);
+  if (!meta) meta = { symbol: shortMint(clean), name: '', source: 'mint' };
+  await entities.TokenMeta.create({ mint: clean, symbol: meta.symbol, name: meta.name, source: meta.source, resolved_at: nowIso() });
+  return meta;
 }
 
 // ── price cache ────────────────────────────────────────────
@@ -471,7 +521,7 @@ async function summarize(entities, investigation, rows) {
   };
 }
 
-const toRecord = (item, row, investigationId, ownerId, runId) => ({
+const toRecord = (item, row, investigationId, ownerId, runId, meta) => ({
   investigation_id: investigationId,
   owner_id: ownerId,
   run_id: runId,
@@ -479,7 +529,8 @@ const toRecord = (item, row, investigationId, ownerId, runId) => ({
   hop_index: item.hopIndex,
   block_time: item.blockTime,
   mint: item.mint,
-  symbol: item.symbol ?? '',
+  symbol: meta?.symbol || item.symbol || '',
+  token_name: meta?.name ?? '',
   amount: item.amount,
   price_usd: row.priceUsd ?? 0,
   value_usd: row.valueUsd ?? 0,
@@ -543,8 +594,9 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
     for (const [mint, list] of groups) {
       if (mintsDone >= MAX_MINTS_PER_CALL || outOfTime()) break;
       try {
+        const meta = await resolveTokenMeta(entities, mint);
         const results = await priceMint(entities, mint, list);
-        const records = results.map(result => toRecord(result.item, result, investigationId, ownerId, id));
+        const records = results.map(result => toRecord(result.item, result, investigationId, ownerId, id, meta));
         for (let i = 0; i < records.length; i += 100) await entities.PricedTransfer.bulkCreate(records.slice(i, i + 100));
         for (const record of records) {
           stored.add(`${record.signature}:${record.hop_index}`);
@@ -655,7 +707,7 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   // The stored summary keeps its own (gross) meaning for older traces.
   const labels = await labelLookup(entities);
   const analytics = buildValueAnalytics({
-    rows,
+    rows: rows.map(withSolSymbol),
     wallet,
     labelFor: address => labels.get(address) ?? null,
     bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
@@ -685,19 +737,23 @@ export async function readPricedPage(base44, {
   const investigation = found.items?.[0];
   if (!investigation) return { items: [], next_cursor: null, has_more: false, tokens: [], total: 0 };
   const rows = await readAllPriced(entities, investigationId, ownerId);
-  const { rows: unique, roundTrips } = prepareRows(rows, investigation.wallet);
-  const allowed = Array.isArray(addresses) && addresses.length ? new Set(addresses) : null;
-  const min = Number(minUsd) || 0;
+  const prepared = prepareRows(rows, investigation.wallet);
+  const unique = prepared.rows.map(withSolSymbol);
+  const roundTrips = prepared.roundTrips;
+  const allowed = Array.isArray(addresses) && addresses.length ? new Set(addresses) : null;  const min = Number(minUsd) || 0;
   const tokens = new Map();
   const filtered = [];
   for (const row of unique) {
-    const entry = tokens.get(row.mint) ?? { mint: row.mint, symbol: row.symbol || `${String(row.mint ?? '').slice(0, 4)}…`, count: 0 };
+    // The filter lists one entry per symbol, so wrapped SOL and native SOL are
+    // the same choice; the mint stays on every row.
+    const key = row.symbol || shortMint(row.mint);
+    const entry = tokens.get(key) ?? { mint: row.mint, symbol: key, count: 0 };
     entry.count += 1;
-    tokens.set(row.mint, entry);
+    tokens.set(key, entry);
     const roundTrip = roundTrips.has(transferKey(row));
     if (hideRoundTrips && roundTrip) continue;
     if (confidence && confidence !== 'all' && row.confidence !== confidence) continue;
-    if (token && token !== 'all' && row.mint !== token) continue;
+    if (token && token !== 'all' && key !== token) continue;
     if (direction && direction !== 'all' && row.direction !== direction) continue;
     if (min > 0 && usdOf(row) < min) continue;
     if (allowed && !(allowed.has(row.from_address) || allowed.has(row.to_address))) continue;
@@ -733,17 +789,28 @@ export async function buildCsv(base44, investigationId, ownerId) {
   const investigation = found.items?.[0];
   if (!investigation) return { csv: '', count: 0 };
   const rows = await readAllPriced(entities, investigationId, ownerId);
-  const { rows: unique, roundTrips } = prepareRows(rows, investigation.wallet);
+  const prepared = prepareRows(rows, investigation.wallet);
+  const unique = prepared.rows.map(withSolSymbol);
+  const roundTrips = prepared.roundTrips;
   unique.sort((a, b) => (a.block_time - b.block_time) || String(a.signature).localeCompare(String(b.signature)) || (a.hop_index - b.hop_index));
   const totals = totalsOf(unique, roundTrips);
-  const header = 'utc_time,signature,hop,token_symbol,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,round_trip';
+  const labels = await labelLookup(entities);
+  const finalUsd = traceToFinal(
+    unique,
+    roundTrips,
+    investigation.wallet,
+    address => labels.get(address) ?? null,
+    address => bridgeNameByProgram.get(address) ?? null,
+  );
+  const header = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,round_trip';
   const lines = unique.map(row => {
     const unpricedRow = row.confidence === 'unpriced';
     return [
       row.block_time ? new Date(row.block_time * 1000).toISOString() : '',
       row.signature,
       row.hop_index,
-      row.symbol ?? '',
+      row.symbol || shortMint(row.mint),
+      row.token_name ?? '',
       row.mint,
       row.amount,
       unpricedRow ? '' : row.price_usd,
@@ -759,6 +826,8 @@ export async function buildCsv(base44, investigationId, ownerId) {
   });
   const summary = [
     'summary',
+    `net_drained_usd,${totals.netDrainedUsd}`,
+    `reached_final_wallets_usd,${finalUsd}`,
     `net_value_out_usd,${totals.netOutUsd}`,
     `value_received_usd,${totals.receivedUsd}`,
     `gross_flow_all_hops_usd,${totals.grossUsd}`,

@@ -30,6 +30,10 @@
       "type": "string",
       "maxLength": 24
     },
+    "token_name": {
+      "type": "string",
+      "maxLength": 64
+    },
     "amount": {
       "type": "number"
     },

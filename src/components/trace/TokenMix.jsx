@@ -41,7 +41,7 @@ export default function TokenMix({ analytics }) {
         />)}
       </svg>
       <ul className="vm-donut-legend">
-        {arcs.map(arc => <li key={arc.slice.symbol}>
+        {arcs.map(arc => <li key={arc.slice.symbol} title={arc.slice.name ? `${arc.slice.name} (${arc.slice.symbol})` : arc.slice.symbol}>
           <i style={{ background: arc.color }} aria-hidden="true" />
           <span>{arc.slice.symbol}</span>
           <b>{formatUsd(arc.slice.usd)}</b>

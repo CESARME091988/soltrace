@@ -515,7 +515,8 @@
 .st-app .st-doc .investigation-document {
   width: min(1120px, 100%);
   margin: 0 auto;
-  padding: 22px 20px 56px;
+  /* Room at the end for the floating graph toolbar, so it never covers a card. */
+  padding: 22px 20px 92px;
   gap: 14px;
 }
 .st-app .st-doc .doc-identity,

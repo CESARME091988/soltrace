@@ -29,6 +29,8 @@
   color: #f05268;
 }
 .vm-headline-value[data-tone="in"] { color: #14e8b5; }
+.vm-headline-value[data-tone="final"] { color: #b79bff; }
+.vm-headline-fig[data-main="true"] .vm-headline-value { font-size: clamp(30px, 4.4vw, 44px); }
 .vm-gross {
   margin-left: auto;
   font-size: 11px;
@@ -140,6 +142,25 @@
 .vm-sankey-label { fill: #f1f5f9; font-size: 12px; font-weight: 600; }
 .vm-sankey-usd { fill: #94a3b8; font-size: 10.5px; font-family: var(--font-mono); }
 
+/* ── value chart ─────────────────────────────────────────── */
+.vm-chart { display: block; width: 100%; height: auto; }
+.vm-chart-grid { stroke: rgba(148, 163, 184, 0.14); stroke-width: 1; }
+.vm-chart-axis { stroke: rgba(148, 163, 184, 0.32); stroke-width: 1; }
+.vm-chart-tick { fill: #94a3b8; font-size: 10px; font-family: var(--font-mono); }
+.vm-chart-hit { fill: transparent; cursor: crosshair; }
+.vm-chart-guide { fill: rgba(255, 255, 255, 0.05); pointer-events: none; }
+.vm-scale { display: inline-flex; gap: 4px; margin-left: auto; }
+.vm-panel-card .st-btn-quiet[aria-pressed="true"],
+.vm-table-tools .st-btn-quiet[aria-pressed="true"],
+.vm-graph-tools .st-btn-quiet[aria-pressed="true"] {
+  border-color: rgba(20, 232, 181, 0.5);
+  background: rgba(20, 232, 181, 0.12);
+  color: #14e8b5;
+}
+
+/* ── sankey leader lines ─────────────────────────────────── */
+.vm-sankey-leader { fill: none; stroke: rgba(148, 163, 184, 0.5); stroke-width: 1; }
+
 /* ── token donut ─────────────────────────────────────────── */
 .vm-donut-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .vm-donut { width: 128px; height: 128px; flex: none; }
@@ -180,9 +201,9 @@
   color: #14e8b5;
   background: rgba(20, 232, 181, 0.08);
 }
-.vm-wallet-figs { display: flex; gap: 14px; margin: 0; }
+.vm-wallet-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; margin: 0; align-items: end; }
 .vm-wallet-figs dt { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--st-text-3, #94a3b8); }
-.vm-wallet-figs dd { margin: 2px 0 0; font-family: var(--font-mono); font-size: 12px; color: var(--st-text, #f1f5f9); }
+.vm-wallet-figs dd { margin: 2px 0 0; font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap; color: var(--st-text, #f1f5f9); }
 .vm-wallet-actions { display: flex; gap: 6px; margin-top: auto; }
 .vm-wallet-actions .st-btn-quiet { height: 28px; padding: 0 9px; font-size: 11px; }
 
@@ -244,6 +265,8 @@
 .vm-share-figures div { display: flex; flex-direction: column; gap: 4px; }
 .vm-share-figures span { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8; }
 .vm-share-figures b { font-family: "JetBrains Mono", monospace; font-size: 30px; color: #14e8b5; }
+.vm-share-figures b[data-tone="drain"] { color: #f05268; }
+.vm-share-figures b[data-tone="final"] { color: #b79bff; }
 .vm-share-grid { display: grid; grid-template-columns: 660px 1fr; gap: 24px; flex: 1; min-height: 0; }
 .vm-share-sankey { min-width: 0; }
 .vm-share-sankey .vm-panel-card { background: #0b1120; border-color: #263449; height: 100%; }
