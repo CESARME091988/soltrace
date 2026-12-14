@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import GlobalTopBar from '@/components/app/GlobalTopBar';
+import TokenBanner from '@/components/app/TokenBanner';
 import ModuleNavigation from '@/components/app/ModuleNavigation';
 import CommandPalette from '@/components/app/CommandPalette';
 import DocumentToolbar from '@/components/app/DocumentToolbar';
@@ -29,6 +30,7 @@ export default function AppShell({ children }) {
   }, [pathname, hash]);
 
   return <div className="st-app">
+    <TokenBanner />
     <GlobalTopBar module={module} onOpenCommand={() => setCommandOpen(true)} onOpenGrokBot={grokBot.openGuide} onOpenFeedback={() => feedback.open()} />
     {module && <ModuleNavigation module={module} />}
     <main className="st-main" data-doc-tools={documentView ? 'true' : undefined}>
