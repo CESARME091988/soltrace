@@ -33,6 +33,8 @@ Investigations are private to the person who runs them.
 
 ## New for the hackathon: Value Moved
 
+Value Moved was built from Dec 1, 2026, during the CoinGecko Long Tail Hackathon, on top of the existing SolTrace tool.
+
 A trace tells you *which* wallets were involved. **Value Moved** tells you *how much value moved, where and when*. Every traced transfer is priced in USD at its historical time using the **CoinGecko API**, with the price source and a confidence level shown per row. Rows with no price data are marked **unpriced** and are never guessed.
 
 ### Features
@@ -117,31 +119,15 @@ Hylo's own report describes about **$5.2M** net bridged out, which sits in the s
 
 <img src="docs/screenshots/money-flow-top-paths.png" alt="Money Flow map with Top paths, durations and replay, with churn hidden" width="760">
 
-**Priced transfers: price, source and confidence on every row**
+## Try it
 
-<img src="docs/screenshots/priced-transfers.png" alt="Priced transfers table with price, CoinGecko source and exact confidence badges" width="760">
+The fastest way to evaluate SolTrace is the hosted app at [sol-trace.app](https://sol-trace.app). It needs no setup, no wallet connect and no account to trace a wallet. Open any investigation and scroll to **Value Moved**.
 
-## Tech and run locally
-
-SolTrace is a web app. Pricing runs in server-side functions, so the CoinGecko key stays off the client.
-
-```bash
-# 1. Install dependencies
-npm install
-
-# 2. Add your CoinGecko Demo API key
-cp .env.example .env
-# edit .env and set COINGECKO_API_KEY
-
-# 3. Start the dev server
-npm run dev
-```
-
-Get a free Demo key at <https://www.coingecko.com/en/developers/dashboard>. Never commit a real key. The hosted app at [sol-trace.app](https://sol-trace.app) needs no setup.
+Pricing runs in server-side functions, so the CoinGecko key never reaches the browser. To run your own deployment, set this environment variable (see `.env.example`):
 
 | Variable | Purpose |
 |---|---|
-| `COINGECKO_API_KEY` | CoinGecko Demo API key, used server-side only |
+| `COINGECKO_API_KEY` | CoinGecko Demo API key, used server-side only. Get a free one at <https://www.coingecko.com/en/developers/dashboard>. Never commit a real key. |
 
 ## Roadmap
 
