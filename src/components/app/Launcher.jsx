@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, Fingerprint, Radar, ShieldCheck, Sparkles } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { Fingerprint, ShieldCheck, Sparkles } from 'lucide-react';
 import AppModuleIcon from '@/components/app/AppModuleIcon';
 import { visibleModules } from '@/components/app/modules';
 import { cases } from '@/components/workspace/tree-data';
@@ -9,14 +8,6 @@ import { useAuth } from '@/lib/AuthContext';
 
 export default function Launcher() {
   const { user, isLoadingAuth } = useAuth();
-  const navigate = useNavigate();
-  const [address, setAddress] = useState('');
-
-  function submit(event) {
-    event.preventDefault();
-    const value = address.trim();
-    void navigate({ to: '/trace', search: value ? { address: value } : {} });
-  }
 
   return <>
     <div className="st-home">
@@ -25,23 +16,6 @@ export default function Launcher() {
           <p className="st-eyebrow">SolTrace workspace</p>
           <h1>Solana intelligence, <span>organized</span>.</h1>
           <p className="st-lede">Trace finalized wallet flows, inspect counterparties on an interactive network, and build a case you can save, publish or export. Full investigations are free for every signed-in investigator.</p>
-
-          <form className="st-launch" role="search" onSubmit={submit}>
-            <div className="st-launch-field">
-              <Radar size={17} aria-hidden="true" />
-              <input
-                value={address}
-                onChange={event => setAddress(event.target.value)}
-                placeholder="Paste a Solana wallet address to begin"
-                aria-label="Solana wallet address"
-                spellCheck={false}
-                autoCapitalize="none"
-                autoComplete="off"
-                maxLength={100}
-              />
-            </div>
-            <button type="submit" className="st-btn-primary">Start investigation <ArrowRight size={15} aria-hidden="true" /></button>
-          </form>
 
           <div className="st-hero-notes">
             <span><ShieldCheck size={13} aria-hidden="true" /> Free full access</span>
