@@ -12,6 +12,7 @@ import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
 import { buildValueAnalytics, prepareRows, totalsOf, traceToFinal, transferKey, usdOf } from '@/lib/value-moved-analytics';
+import { buildMoneyFlow } from '@/lib/money-flow';
 
 const SOL = 'SOL';
 const WRAPPED_SOL = 'So11111111111111111111111111111111111111112';
@@ -837,4 +838,52 @@ export async function buildCsv(base44, investigationId, ownerId) {
     `unpriced_transfers,${totals.unpricedCount}`,
   ];
   return { csv: [header, ...lines, '', ...summary].join('\n'), count: unique.length };
+}
+
+// ── money flow ─────────────────────────────────────────────
+// The wallet graph behind the money flow view, built from the same priced rows.
+async function readInvestigationFor(entities, investigationId, ownerId) {
+  const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
+  return found.items?.[0] ?? null;
+}
+
+export async function readMoneyFlow(base44, investigationId, ownerId) {
+  const entities = base44.asServiceRole.entities;
+  const investigation = await readInvestigationFor(entities, investigationId, ownerId);
+  if (!investigation) return null;
+  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const labels = await labelLookup(entities);
+  return buildMoneyFlow(rows.map(withSolSymbol), {
+    wallet: investigation.wallet,
+    labelFor: address => labels.get(address) ?? null,
+    bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
+  });
+}
+
+// One wallet's transfers for the focus panel, newest first.
+export async function readWalletTransfers(base44, investigationId, ownerId, address) {
+  const entities = base44.asServiceRole.entities;
+  const investigation = await readInvestigationFor(entities, investigationId, ownerId);
+  if (!investigation) return { items: [] };
+  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const prepared = prepareRows(rows, investigation.wallet);
+  const items = prepared.rows
+    .map(withSolSymbol)
+    .filter(row => row.from_address === address || row.to_address === address)
+    .map(row => ({
+      id: `${row.signature}|${row.hop_index}|${row.mint}`,
+      time: row.block_time ?? 0,
+      direction: row.from_address === address ? 'out' : 'in',
+      symbol: row.symbol || 'SOL',
+      amount: row.amount,
+      usd: row.confidence === 'unpriced' ? null : Number(row.value_usd) || 0,
+      confidence: row.confidence,
+      signature: row.signature,
+      from: row.from_address,
+      to: row.to_address,
+      roundTrip: prepared.roundTrips.has(transferKey(row)),
+    }))
+    .sort((a, b) => b.time - a.time)
+    .slice(0, 60);
+  return { items };
 }

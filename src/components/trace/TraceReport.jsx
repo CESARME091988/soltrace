@@ -89,6 +89,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [expanded, setExpanded] = useState(() => new Set(['summary']));
   // A destination picked in the value sankey filters the priced transfers table.
   const [valueFilter, setValueFilter] = useState(null);
+  // A wallet picked in the priced table focuses the money flow graph.
+  const [moneyFocus, setMoneyFocus] = useState(null);
   const grokBot = useGrokBot();
   // The feedback form offers this wallet as optional context while a trace is open.
   const { setTrace: setFeedbackTrace } = useFeedback();
@@ -246,13 +248,28 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     setValueFilter({ id: group.id, label: group.label, addresses: group.addresses });
     focusSection('priced');
   };
+  const focusMoneyFlow = address => {
+    if (!address) return;
+    setMoneyFocus({ address, at: Date.now() });
+    focusSection('value');
+  };
+  const pinWallet = node => {
+    if (!node?.address || !investigationId) return;
+    const pins = activeCase?.pins ?? [];
+    if (pins.some(pin => pin.address === node.address)) {
+      toast.success('That wallet is already pinned.');
+      return;
+    }
+    handleSave({ pins: [...pins, { address: node.address, role: 'unknown', note: '' }] });
+  };
 
   const sections = [
     ...(investigationId ? [{
       id: 'value',
       title: 'Value moved',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
-      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFocusWallet={focusWallet} onFilterDestination={filterDestination}/></div>,
+      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined}
+        networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced}/> : null}/></div>,
     }] : []),
     {
       id: 'summary',
@@ -283,7 +300,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow}/></div>,
     }] : []),
     {
       id: 'timeline',

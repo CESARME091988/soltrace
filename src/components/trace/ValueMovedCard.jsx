@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,6 +13,7 @@ import ValueSankey from '@/components/trace/ValueSankey';
 import TokenMix from '@/components/trace/TokenMix';
 import TopWallets from '@/components/trace/TopWallets';
 import ValueShareCard from '@/components/trace/ValueShareCard';
+import MoneyFlow from '@/components/trace/MoneyFlow';
 import '@/components/trace/value-moved.css';
 import '@/components/trace/value-moved-visuals.css';
 
@@ -20,7 +21,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Summary card for priced transfers. The run is chunked server-side; one click
 // keeps calling the next batch until every transfer is priced.
-export default function ValueMovedCard({ investigationId, value, loading, onRefresh, disabled, onFocusWallet, onFilterDestination }) {
+export default function ValueMovedCard({ investigationId, value, loading, onRefresh, disabled, onFilterDestination, networkGraph, focusRequest, onTrace, onPinWallet }) {
   const price = useServerFn(priceInvestigation);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [running, setRunning] = useState(false);
@@ -30,7 +31,13 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   const [error, setError] = useState('');
   const [finished, setFinished] = useState(null);
   const [keeping, setKeeping] = useState(false);
+  // A wallet picked anywhere in the panel (a card, a table row) focuses the graph.
+  const [moneyFocus, setMoneyFocus] = useState(null);
   const cancelRef = useRef(false);
+  useEffect(() => {
+    if (focusRequest?.address) setMoneyFocus({ ...focusRequest });
+  }, [focusRequest?.at, focusRequest?.address]);
+  const focusWallet = address => setMoneyFocus({ address, at: Date.now() });
   const summary = value?.summary ?? null;
   const analytics = value?.analytics ?? null;
   const totals = analytics?.totals ?? null;
@@ -170,6 +177,9 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
         {pricingStatus(totals.pricedCount, totals.unpricedCount)}
         {totals.roundTripCount > 0 && ` · ${totals.roundTripCount} round-trip legs excluded (${formatUsd(totals.roundTripUsd)})`}
       </p>
+      <MoneyFlow investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
+        version={summary?.pricedAt ?? ''}
+        networkGraph={networkGraph} onTrace={onTrace} onPinWallet={onPinWallet} disabled={disabled}/>
       <ValueKpis analytics={analytics}/>
       <div className="vm-viz">
         <ValueOverTime analytics={analytics}/>
@@ -178,7 +188,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
           <TokenMix analytics={analytics}/>
         </div>
       </div>
-      <TopWallets analytics={analytics} onFocus={onFocusWallet}/>
+      <TopWallets analytics={analytics} onFocus={focusWallet}/>
     </>}
 
     {message && !running && <p className="vm-note" role="status">{message}</p>}

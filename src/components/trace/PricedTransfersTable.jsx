@@ -19,7 +19,7 @@ const FOOTERS = {
 };
 
 // Every priced transfer, paged and filtered on the server.
-export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup }) {
+export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup, onFocusWallet }) {
   const list = useServerFn(listPricedTransfers);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [confidence, setConfidence] = useState('all');
@@ -141,8 +141,12 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
                   <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
                   <td>{row.round_trip ? <span className="vm-badge vm-badge--round">yes</span> : '—'}</td>
-                  <td className="mono" title={row.from_address}>{short(row.from_address || '')}</td>
-                  <td className="mono" title={row.to_address}>{short(row.to_address || '')}</td>
+                  <td className="mono" title={`${row.from_address || ''} · focus on graph`}>
+                    <button type="button" className="vm-addr" onClick={() => onFocusWallet?.(row.from_address)}>{short(row.from_address || '')}</button>
+                  </td>
+                  <td className="mono" title={`${row.to_address || ''} · focus on graph`}>
+                    <button type="button" className="vm-addr" onClick={() => onFocusWallet?.(row.to_address)}>{short(row.to_address || '')}</button>
+                  </td>
                   <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature}>Solscan ↗</a> : 'Unavailable'}</td>
                 </tr>)}
               </tbody>
