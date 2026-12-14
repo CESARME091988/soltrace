@@ -11,7 +11,7 @@ import { labelIndex } from '@/lib/entity-labels';
 import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
-import { buildValueAnalytics, prepareRows, totalsOf, traceToFinal, transferKey, usdOf } from '@/lib/value-moved-analytics';
+import { buildValueAnalytics, prepareRows, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
 import { buildMoneyFlow } from '@/lib/money-flow';
 
 const SOL = 'SOL';
@@ -529,6 +529,12 @@ async function labelLookup(entities) {
 const bridgeAddresses = new Set(bridges.flatMap(bridge => bridge.programs ?? []));
 const bridgeNameByProgram = new Map(bridges.flatMap(bridge => (bridge.programs ?? []).map(program => [program, bridge.name])));
 
+// A leg that lands at a bridge or a labeled exchange is an exit, never churn.
+const exitPredicate = labels => exitFinder(
+  address => labels.get(address) ?? null,
+  address => bridgeNameByProgram.get(address) ?? null,
+);
+
 async function summarize(entities, investigation, rows) {
   const wallet = investigation.wallet;
   const labels = await labelLookup(entities);
@@ -789,7 +795,7 @@ export async function readPricedPage(base44, {
   const investigation = found.items?.[0];
   if (!investigation) return { items: [], next_cursor: null, has_more: false, tokens: [], total: 0 };
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
-  const prepared = prepareRows(rows, investigation.wallet);
+  const prepared = prepareRows(rows, investigation.wallet, exitPredicate(await labelLookup(entities)));
   const unique = prepared.rows.map(withSolSymbol);
   const { churn } = prepared;
   const allowed = Array.isArray(addresses) && addresses.length ? new Set(addresses) : null;  const min = Number(minUsd) || 0;
@@ -841,12 +847,12 @@ export async function buildCsv(base44, investigationId, ownerId) {
   const investigation = found.items?.[0];
   if (!investigation) return { csv: '', count: 0 };
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
-  const prepared = prepareRows(rows, investigation.wallet);
+  const labels = await labelLookup(entities);
+  const prepared = prepareRows(rows, investigation.wallet, exitPredicate(labels));
   const unique = prepared.rows.map(withSolSymbol);
   const { churn, churnInfo } = prepared;
   unique.sort((a, b) => (a.block_time - b.block_time) || String(a.signature).localeCompare(String(b.signature)) || (a.hop_index - b.hop_index));
   const totals = totalsOf(unique, churn);
-  const labels = await labelLookup(entities);
   const final = traceToFinal(
     unique,
     churn,
@@ -924,7 +930,7 @@ export async function readWalletTransfers(base44, investigationId, ownerId, addr
   const investigation = await readInvestigationFor(entities, investigationId, ownerId);
   if (!investigation) return { items: [] };
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
-  const prepared = prepareRows(rows, investigation.wallet);
+  const prepared = prepareRows(rows, investigation.wallet, exitPredicate(await labelLookup(entities)));
   const items = prepared.rows
     .map(withSolSymbol)
     .filter(row => row.from_address === address || row.to_address === address)

@@ -19,13 +19,22 @@ export const transferKey = row => dedupeKey(row);
 
 const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
+// A bridge or a labeled exchange is where value exits, so a leg that lands
+// there is never churn, whatever else happened in its transaction.
+export const exitFinder = (labelFor, bridgeNameFor) => address => {
+  if (!address) return false;
+  if (bridgeNameFor?.(address)) return true;
+  const label = labelFor?.(address);
+  return label?.category === 'bridge' || label?.category === 'cex_hot' || label?.category === 'cex_deposit';
+};
+
 // One row per (signature, mint, amount, from, to), with the subject direction.
 //
 // Churn is a leg and its return of the same token and amount: the same
 // transaction (a flash loan borrowed and repaid, or a cycle through a pool), or
 // the same counterparty within 60 seconds. Churn is the same funds cycling
 // through the wallet, not value that moved.
-export function prepareRows(rows, wallet) {
+export function prepareRows(rows, wallet, exitOf = () => false) {
   const seen = new Map();
   for (const row of rows) {
     const key = dedupeKey(row);
@@ -47,8 +56,8 @@ export function prepareRows(rows, wallet) {
   const churn = new Set();
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    const outs = list.filter(([, row]) => row.direction === 'out');
-    const ins = list.filter(([, row]) => row.direction === 'in');
+    const outs = list.filter(([, row]) => row.direction === 'out' && !exitOf(row.to_address));
+    const ins = list.filter(([, row]) => row.direction === 'in' && !exitOf(row.from_address));
     if (!outs.length || !ins.length) continue;
     for (const [outKey, out] of outs) {
       for (const [inKey, back] of ins) {
@@ -297,14 +306,19 @@ export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
     else if (row.direction === 'in') drained -= usdOf(row);
   }
   drained = Math.max(0, drained);
-  if (total > drained && total > 0) {
-    // The cap keeps the figure honest: it can never exceed what left the subject.
-    const factor = drained / total;
+  // A bridge or exchange deposit is an observed transfer, so the cap falls on
+  // the final-wallet residual, which is the figure that can double count. The
+  // exit figures therefore stay exact while the total stays honest.
+  const terminal = bridgesUsd + exchangesUsd;
+  if (terminal > drained && terminal > 0) {
+    const factor = drained / terminal;
     bridgesUsd *= factor;
     exchangesUsd *= factor;
-    walletsUsd *= factor;
-    total = drained;
+    walletsUsd = 0;
+  } else if (terminal + walletsUsd > drained) {
+    walletsUsd = Math.max(0, drained - terminal);
   }
+  total = bridgesUsd + exchangesUsd + walletsUsd;
   return {
     usd: round(total),
     bridgesUsd: round(bridgesUsd),
@@ -318,7 +332,7 @@ export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
 export function buildValueAnalytics({
   rows, wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false,
 }) {
-  const { rows: unique, churn, churnInfo: churnStats } = prepareRows(rows, wallet);
+  const { rows: unique, churn, churnInfo: churnStats } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor));
   const totals = totalsOf(unique, churn);
   const final = traceToFinal(unique, churn, wallet, labelFor, bridgeNameFor);
   // "Actually exited" is always churn-free, whatever the view is showing.

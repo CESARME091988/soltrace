@@ -1,7 +1,7 @@
 // Money Flow: the priced transfers reduced to one edge per wallet pair and
 // direction, with programs and mints recognised so they never become nodes.
 // Pure — the server builds the model, the UI only lays it out.
-import { prepareRows, isPriced, usdOf, shortAddress, transferKey } from '@/lib/value-moved-analytics';
+import { prepareRows, isPriced, usdOf, shortAddress, transferKey, exitFinder } from '@/lib/value-moved-analytics';
 
 // Not wallets: instruction programs and the mints themselves. A swap through one
 // of these is drawn as an icon on the edge between the two wallets it moved
@@ -97,7 +97,7 @@ function classify(address, mints) {
 export function buildMoneyFlow(rows, {
   wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false,
 }) {
-  const { rows: unique, churn, churnInfo } = prepareRows(rows, wallet);
+  const { rows: unique, churn, churnInfo } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor));
   const mints = new Set();
   for (const row of unique) if (row.mint) mints.add(row.mint);
 
