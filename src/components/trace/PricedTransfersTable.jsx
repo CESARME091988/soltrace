@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useServerFn } from '@tanstack/react-start';
+import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { toast } from 'sonner';
+import { exportValueMovedCsv, listPricedTransfers } from '@/lib/value-moved';
+import { downloadCsv } from '@/lib/value-moved-client';
+import { PRICE_ATTRIBUTION, PRICE_SOURCE_LABELS } from '@/lib/value-moved-config';
+import { formatUsd } from '@/lib/trace-insights';
+import { short, tokenName, utc } from '@/lib/trace-model';
+import '@/components/trace/value-moved.css';
+
+const amountText = row => `${(Number(row.amount) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${row.symbol || tokenName(row.mint)}`;
+
+// Every priced transfer, paged and sorted on the server.
+export default function PricedTransfersTable({ investigationId }) {
+  const list = useServerFn(listPricedTransfers);
+  const exportCsv = useServerFn(exportValueMovedCsv);
+  const [confidence, setConfidence] = useState('all');
+  const [sort, setSort] = useState('value');
+  const [stack, setStack] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const cursor = stack.length ? stack[stack.length - 1] : undefined;
+
+  const query = useQuery({
+    queryKey: ['priced-transfers', investigationId, confidence, sort, cursor ?? 'first'],
+    queryFn: () => list({ data: { investigationId, confidence, sort, cursor } }),
+    retry: false,
+  });
+
+  async function download() {
+    setBusy(true);
+    try {
+      const result = await exportCsv({ data: { investigationId } });
+      downloadCsv(result.csv);
+      toast.success(`Exported ${result.count} transfers.`);
+    } catch {
+      toast.error('The CSV could not be built.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function changeConfidence(value) {
+    setConfidence(value);
+    setStack([]);
+  }
+
+  function changeSort(value) {
+    setSort(value);
+    setStack([]);
+  }
+
+  const rows = query.data?.items ?? [];
+
+  return <section aria-label="Priced transfers">
+    <div className="vm-table-tools">
+      <label>Confidence
+        <select value={confidence} onChange={event => changeConfidence(event.target.value)}>
+          <option value="all">All</option>
+          <option value="exact">Exact</option>
+          <option value="nearest">Nearest</option>
+          <option value="unpriced">Unpriced</option>
+        </select>
+      </label>
+      <div className="vm-sort" role="group" aria-label="Sort priced transfers">
+        <button type="button" className="st-btn-quiet" aria-pressed={sort === 'value'} onClick={() => changeSort('value')}>Sort by value</button>
+        <button type="button" className="st-btn-quiet" aria-pressed={sort === 'time'} onClick={() => changeSort('time')}>Sort by time</button>
+      </div>
+      <button type="button" className="st-btn-quiet" onClick={download} disabled={busy}><Download size={13} aria-hidden="true"/> {busy ? 'Building CSV…' : 'Export CSV'}</button>
+    </div>
+
+    {query.isPending ? <p className="doc-line">Loading priced transfers…</p>
+      : query.isError ? <p className="doc-line">Priced transfers could not be loaded.</p>
+        : !rows.length ? <p className="doc-line">No priced transfers match this filter.</p>
+          : <div className="doc-table-wrap">
+            <table className="doc-table">
+              <caption className="sr-only">Priced transfers</caption>
+              <thead><tr>
+                <th scope="col">Time</th>
+                <th scope="col">Token</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Price</th>
+                <th scope="col">USD value</th>
+                <th scope="col">Source</th>
+                <th scope="col">Confidence</th>
+                <th scope="col">From</th>
+                <th scope="col">To</th>
+                <th scope="col">Transaction</th>
+              </tr></thead>
+              <tbody>
+                {rows.map(row => <tr key={row.id}>
+                  <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{utc(row.block_time).replace(' UTC', '')}</time> : 'Time unavailable'}</td>
+                  <td>{row.symbol || tokenName(row.mint)}</td>
+                  <td className="mono">{amountText(row)}</td>
+                  <td className="mono">{row.confidence === 'unpriced' ? '—' : formatUsd(row.price_usd)}</td>
+                  <td className="mono">{row.confidence === 'unpriced' ? '—' : formatUsd(row.value_usd)}</td>
+                  <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
+                  <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
+                  <td className="mono" title={row.from_address}>{short(row.from_address || '')}</td>
+                  <td className="mono" title={row.to_address}>{short(row.to_address || '')}</td>
+                  <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature}>Solscan ↗</a> : 'Unavailable'}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>}
+
+    <div className="vm-pager">
+      <span>{rows.length} row{rows.length === 1 ? '' : 's'} on this page · newest first by {sort === 'value' ? 'value' : 'time'}</span>
+      <span className="vm-sort">
+        <button type="button" className="st-btn-quiet" disabled={!stack.length} onClick={() => setStack(current => current.slice(0, -1))}><ChevronLeft size={13} aria-hidden="true"/> Prev</button>
+        <button type="button" className="st-btn-quiet" disabled={!query.data?.has_more} onClick={() => setStack(current => [...current, query.data.next_cursor])}>Next <ChevronRight size={13} aria-hidden="true"/></button>
+      </span>
+    </div>
+
+    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time.</p>
+  </section>;
+}

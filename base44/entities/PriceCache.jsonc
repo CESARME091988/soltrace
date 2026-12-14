@@ -1,0 +1,73 @@
+{
+  "name": "PriceCache",
+  "type": "object",
+  "properties": {
+    "mint": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "bucketStart": {
+      "type": "integer"
+    },
+    "priceUsd": {
+      "type": "number"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "coin_history",
+        "pool_ohlcv",
+        "current"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "gray"
+      ]
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "exact",
+        "nearest",
+        "unpriced"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "gray"
+      ]
+    },
+    "pointTime": {
+      "type": "integer"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "mint",
+    "bucketStart",
+    "source",
+    "confidence"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": false,
+    "update": false,
+    "delete": false
+  }
+}

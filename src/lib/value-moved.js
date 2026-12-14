@@ -1,0 +1,29 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { requireUser } from '@/lib/auth-middleware';
+import { buildCsv, readPricedPage, readValueMoved, runPricing } from '@/lib/value-moved.server';
+
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
+// Owner only: the engine resolves the investigation by owner before reading a
+// single page or spending a price call.
+export const priceInvestigation = createServerFn({ method: 'POST' }).middleware([requireUser])
+  .validator(z.object({ investigationId: id, runId: z.string().max(64).optional() }))
+  .handler(({ context, data }) => runPricing(context.getBase44(), { ...data, ownerId: context.user.id }));
+
+export const getValueMoved = createServerFn().middleware([requireUser])
+  .validator(z.object({ investigationId: id }))
+  .handler(({ context, data }) => readValueMoved(context.getBase44(), data.investigationId, context.user.id));
+
+export const listPricedTransfers = createServerFn().middleware([requireUser])
+  .validator(z.object({
+    investigationId: id,
+    cursor: z.string().max(2048).optional(),
+    confidence: z.enum(['all', 'exact', 'nearest', 'unpriced']).optional(),
+    sort: z.enum(['value', 'time']).optional(),
+  }))
+  .handler(({ context, data }) => readPricedPage(context.getBase44(), { ...data, ownerId: context.user.id }));
+
+export const exportValueMovedCsv = createServerFn().middleware([requireUser])
+  .validator(z.object({ investigationId: id }))
+  .handler(({ context, data }) => buildCsv(context.getBase44(), data.investigationId, context.user.id));

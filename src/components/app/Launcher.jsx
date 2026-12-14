@@ -71,7 +71,7 @@ export default function Launcher() {
     </div>
 
     <p className="st-footnote st-home-foot">
-      SolTrace reads finalized Solana transactions through Helius. An association in a transaction does not establish ownership of a wallet, and reported case figures are not live balances.
+      SolTrace reads finalized Solana transactions through Helius. An association in a transaction does not establish ownership of a wallet, and reported case figures are not live balances. Historical USD values are informational only. <a href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">Price data by CoinGecko</a>.
     </p>
   </>;
 }

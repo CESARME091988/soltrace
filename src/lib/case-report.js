@@ -53,7 +53,7 @@ const hopRow = (item, destinations) => ({
   time: item.time,
 });
 
-export function buildCaseReport({ view, findings, caseFile, labels, insights, destinations, balances, crossChain }) {
+export function buildCaseReport({ view, findings, caseFile, labels, insights, destinations, balances, crossChain, valueMoved }) {
   const flows = flowIndex(view.rows);
   const volume = new Map();
   for (const entry of insights.timeline) volume.set(entry.counterparty, (volume.get(entry.counterparty) ?? 0) + (entry.usd ?? 0));
@@ -146,6 +146,17 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     destinationWallets,
     evmMovement,
     evmMuted: mutedCount > 0 ? `${mutedCount} transfer${mutedCount === 1 ? '' : 's'} on the destination chains were hidden as likely address poisoning or fake tokens.` : '',
+    // Absent until the investigation is priced, so an unpriced report is unchanged.
+    valueMoved: valueMoved?.pricedCount ? {
+      totalUsd: valueMoved.totalUsd,
+      pricedCount: valueMoved.pricedCount,
+      unpricedCount: valueMoved.unpricedCount,
+      pricedAt: valueMoved.pricedAt,
+      toExchangesUsd: valueMoved.toExchangesUsd,
+      toBridgesUsd: valueMoved.toBridgesUsd,
+      topWallets: (valueMoved.perWallet ?? []).slice(0, 5).map(entry => ({ name: entry.cluster || short(entry.address), usd: entry.usd })),
+      attribution: 'Price data by CoinGecko — https://www.coingecko.com/',
+    } : null,
     events: insights.events.map(event => ({ at: event.at, chain: event.chain, note: event.note, usd: event.amount_usd == null ? '' : formatUsd(event.amount_usd) })),
     notes: caseFile?.notes ?? [],
     balances: balances ? Object.entries(balances).filter(([key]) => ['SOL', 'USDC', 'USDT'].includes(key)).map(([key, value]) => `${key}: ${formatUnits(String(value), key === 'SOL' ? 9 : 6)}`) : [],
@@ -179,6 +190,16 @@ export function reportMarkdown(report) {
   if (report.window) lines.push(`**${report.window}**  `);
   lines.push('');
   lines.push('## Summary', '', report.summary, '');
+  if (report.valueMoved) {
+    const moved = report.valueMoved;
+    lines.push('## Value moved', '');
+    lines.push(`**Total value moved:** ${formatUsd(moved.totalUsd)} · ${moved.pricedCount} priced transfer${moved.pricedCount === 1 ? '' : 's'} · ${moved.unpricedCount} unpriced  `);
+    lines.push(`**Priced at transfer time:** ${moved.pricedAt ? new Date(moved.pricedAt).toISOString() : 'time unavailable'}  `);
+    for (const wallet of moved.topWallets) lines.push(`- ${wallet.name} · ${formatUsd(wallet.usd)}`);
+    if (moved.toExchangesUsd > 0) lines.push(`- Moved to exchanges · ${formatUsd(moved.toExchangesUsd)}`);
+    if (moved.toBridgesUsd > 0) lines.push(`- Moved to bridges · ${formatUsd(moved.toBridgesUsd)}`);
+    lines.push('', `_${moved.attribution}_`, '');
+  }
   lines.push('## Key wallets', '');
   for (const wallet of report.keyWallets) {
     lines.push(`- **${wallet.name}**${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} · out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · \`${wallet.address}\``);
@@ -262,6 +283,17 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
 
   heading('Summary');
   line(report.summary, 10, 'normal', 14);
+
+  if (report.valueMoved) {
+    const moved = report.valueMoved;
+    heading('Value moved');
+    line(`Total value moved ${formatUsd(moved.totalUsd)} · ${moved.pricedCount} priced transfer${moved.pricedCount === 1 ? '' : 's'} · ${moved.unpricedCount} unpriced`, 9, 'normal', 12);
+    line(`Priced at transfer time · ${moved.pricedAt ? new Date(moved.pricedAt).toISOString() : 'time unavailable'}`, 9, 'normal', 12);
+    for (const wallet of moved.topWallets) line(`• ${wallet.name} · ${formatUsd(wallet.usd)}`, 9, 'normal', 12);
+    if (moved.toExchangesUsd > 0) line(`• Moved to exchanges · ${formatUsd(moved.toExchangesUsd)}`, 9, 'normal', 12);
+    if (moved.toBridgesUsd > 0) line(`• Moved to bridges · ${formatUsd(moved.toBridgesUsd)}`, 9, 'normal', 12);
+    line('Price data by CoinGecko · https://www.coingecko.com/', 9, 'normal', 12);
+  }
 
   heading('Key wallets');
   for (const wallet of report.keyWallets) line(`• ${wallet.name}${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} / out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · ${wallet.address}`, 9, 'normal', 12);
@@ -390,11 +422,18 @@ export function summaryCardDataUrl(report) {
 
   ctx.fillStyle = '#7f8ea3';
   ctx.font = '13px Inter, Arial, sans-serif';
-  ctx.fillText(`${report.keyWallets.length} key wallets · ${report.stats.notes} notes · ${report.stats.poisoning} poisoning attempts`, 64, 606);
+  const footerStats = [`${report.keyWallets.length} key wallets`, `${report.stats.notes} notes`, `${report.stats.poisoning} poisoning attempts`];
+  if (report.valueMoved) footerStats.unshift(`Value moved ${formatUsd(report.valueMoved.totalUsd)}`);
+  ctx.fillText(footerStats.join(' · '), 64, 606);
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '15px Inter, Arial, sans-serif';
   ctx.fillText(report.disclaimer, 64, 626);
+  if (report.valueMoved) {
+    ctx.fillStyle = '#7f8ea3';
+    ctx.font = '12px Inter, Arial, sans-serif';
+    ctx.fillText('Price data by CoinGecko · coingecko.com', 64, 648);
+  }
   ctx.textAlign = 'right';
   ctx.fillStyle = '#14e8b5';
   ctx.fillText('sol-trace.app', 1136, 626);

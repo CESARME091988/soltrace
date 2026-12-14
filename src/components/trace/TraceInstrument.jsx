@@ -3,8 +3,8 @@ import NeuronGraph from '@/components/neuron/NeuronGraph';
 import TraceEdgePanel from '@/components/trace/TraceEdgePanel';
 import Address from '@/components/Address';
 import {traceInstrument} from '@/lib/trace-instrument';
-export default function TraceInstrument({base,view,root=view.root,className='neuron-inline',label='Transfer network',onWallet,onRoute,selectedNode,selectedEdge}){
- const graph=useMemo(()=>traceInstrument(base,root,view.rows),[base,root,view.rows]);
+export default function TraceInstrument({base,view,root=view.root,className='neuron-inline',label='Transfer network',onWallet,onRoute,selectedNode,selectedEdge,valueLabels=null}){
+ const graph=useMemo(()=>traceInstrument(base,root,view.rows,valueLabels),[base,root,view.rows,valueLabels]);
  const [scope,set]=useState(null);
  function pick(e,n){if(n.data.type==='wallet'&&onWallet){set(null);onWallet(e,n);return;}const members=new Set(n.data.members??[n.data.address??n.id]);set({id:n.id,node:n,records:n.data.records??view.rows.flatMap(t=>t.transfers.filter(f=>members.has(f.a)||members.has(f.b)).map(f=>({...f,t})))});}
  function route(e,edge){if(onRoute&&!edge.relation){set(null);onRoute(e,edge);return;}set({edge:edge.id,context:edge.relation,records:edge.data.transfers});}

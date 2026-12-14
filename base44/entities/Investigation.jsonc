@@ -73,6 +73,54 @@
     "start_before": {
       "type": "string",
       "maxLength": 90
+    },
+    "valueMovedSummary": {
+      "type": "object",
+      "properties": {
+        "totalUsd": {
+          "type": "number"
+        },
+        "pricedCount": {
+          "type": "integer"
+        },
+        "unpricedCount": {
+          "type": "integer"
+        },
+        "perWallet": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "usd": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "cluster": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "address",
+              "usd"
+            ]
+          }
+        },
+        "toExchangesUsd": {
+          "type": "number"
+        },
+        "toBridgesUsd": {
+          "type": "number"
+        },
+        "pricedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
     }
   },
   "required": [

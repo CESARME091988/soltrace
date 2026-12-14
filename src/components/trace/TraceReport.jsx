@@ -30,6 +30,9 @@ import useBridgeEnrichment from '@/hooks/useBridgeEnrichment';
 import { counterpartyForwarding } from '@/lib/trace-forwarding';
 import { buildCaseReport } from '@/lib/case-report';
 import { getCaseData, saveCaseFile, addCaseEvent, deleteCaseEvent } from '@/lib/case-data';
+import { getValueMoved } from '@/lib/value-moved';
+import ValueMovedCard from '@/components/trace/ValueMovedCard';
+import PricedTransfersTable from '@/components/trace/PricedTransfersTable';
 import { addPrivateLabel, deletePrivateLabel } from '@/lib/labels';
 import { getSolPrice } from '@/lib/prices';
 import '@/components/trace/insights.css';
@@ -60,6 +63,14 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const queryClient = useQueryClient();
   const solPrice = useQuery({ queryKey: ['sol-price'], queryFn: () => getSolPrice(), staleTime: 600000, retry: false });
   const caseQuery = useQuery({ queryKey: ['case-data', investigationId], queryFn: () => getCaseData({ data: { investigationId } }), enabled: !!investigationId, staleTime: 30000, retry: false });
+  // Value moved stays absent (and the document unchanged) until an investigation is priced.
+  const valueQuery = useQuery({ queryKey: ['value-moved', investigationId], queryFn: () => getValueMoved({ data: { investigationId } }), enabled: !!investigationId, staleTime: 15000, retry: false });
+  const priced = valueQuery.data ?? null;
+  const priceFor = useMemo(() => {
+    const chips = priced?.chips;
+    if (!chips) return null;
+    return row => chips[`${row.signature}|${row.from}|${row.to}`] ?? null;
+  }, [priced]);
   const saveCase = useServerFn(saveCaseFile);
   const addEvent = useServerFn(addCaseEvent);
   const removeEvent = useServerFn(deleteCaseEvent);
@@ -159,7 +170,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     destinations,
     balances: balances.data,
     crossChain: { hops: linkedBridged, wallets: crossChainState.wallets },
-  }), [clean, full, activeCase, labels, linkedBridged, bridgedIn, deposits, entries, largest, events, destinations, balances.data, poisoned, crossChainState.wallets]);
+    valueMoved: priced?.summary ?? null,
+  }), [clean, full, activeCase, labels, linkedBridged, bridgedIn, deposits, entries, largest, events, destinations, balances.data, poisoned, crossChainState.wallets, priced]);
 
   async function handleSave(patch) {
     setSaving(true);
@@ -210,6 +222,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // after the dialog opened replaces the snapshot it started with.
   useEffect(() => { grokBot.refresh(grokContext); }, [grokContext, grokBot]);
   const sections = [
+    ...(investigationId ? [{
+      id: 'value',
+      title: 'Value moved',
+      note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
+      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly}/></div>,
+    }] : []),
     {
       id: 'summary',
       title: 'Investigation summary',
@@ -233,20 +251,26 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'counterparties',
       title: 'Counterparties',
       note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
-      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet}/>,
+      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced}/>,
+    }] : []),
+    ...(investigationId && priced?.summary ? [{
+      id: 'priced',
+      title: 'Priced transfers',
+      note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
+      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId}/></div>,
     }] : []),
     {
       id: 'timeline',
       title: 'Timeline',
       note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
-      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy}/></div>,
+      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root}/></div>,
     },
     {
       id: 'transfers',
       title: 'Transfers',
       note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
       body: <div className="doc-body">
-        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned}/>
+        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor}/>
         {partial && !busy && !readOnly && <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>

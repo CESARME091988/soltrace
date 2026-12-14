@@ -1,0 +1,609 @@
+// Value Moved pricing engine. Runs only on the server: the CoinGecko demo key
+// is read from the secret COINGECKO_API_KEY and never leaves this module.
+//
+// Only public mint addresses and time ranges are sent to CoinGecko. Wallet
+// addresses, notes, labels and case data never leave the app.
+import { secrets } from 'base44:runtime';
+import { valueMoved } from '@/lib/value-moved-config';
+import { poisoning } from '@/lib/trace-insights';
+import { decodeInvestigationPages } from '@/lib/investigation-journal';
+import { labelIndex } from '@/lib/entity-labels';
+import { bridges } from '@/lib/bridges';
+import { tokenSymbol } from '@/lib/trace-model';
+
+const SOL = 'SOL';
+const HOUR = valueMoved.bucketSeconds;
+const DAY = 86400;
+const RATE_NOTE = 'rate limited, try again';
+const NO_DATA = 'no price data from CoinGecko for this token at that time';
+const OLD_NOTE = 'older than Demo history';
+const BUDGET_MESSAGE = 'Price data limit reached for this month; cached prices are still shown.';
+const UNPRICED_TTL = 6 * 3600000;
+// Per invocation: a small batch keeps every call well inside the request budget.
+const MINT_BATCH = 6;
+const MINT_ITEMS = 250;
+
+class RateLimitError extends Error {}
+class NoPriceData extends Error {}
+
+const nowIso = () => new Date().toISOString();
+const bucket = seconds => Math.floor(seconds / HOUR) * HOUR;
+const round = (value, digits) => {
+  if (!Number.isFinite(value)) return 0;
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+};
+
+function humanAmount(units, decimals) {
+  const digits = Number.isInteger(decimals) && decimals >= 0 && decimals <= 18 ? decimals : 0;
+  const text = BigInt(units).toString().padStart(digits + 1, '0');
+  const whole = digits ? text.slice(0, -digits) : text;
+  const fraction = digits ? text.slice(-digits) : '';
+  const value = Number(`${whole}.${fraction || '0'}`);
+  return Number.isFinite(value) ? value : 0;
+}
+
+const gapText = seconds => {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+};
+
+// ── shared throttle: maxCallsPerMinute across every run in this worker ──
+const callLog = [];
+async function throttle() {
+  for (;;) {
+    const now = Date.now();
+    while (callLog.length && now - callLog[0] > 60000) callLog.shift();
+    if (callLog.length < valueMoved.maxCallsPerMinute) {
+      callLog.push(now);
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 60000 - (now - callLog[0]) + 60));
+  }
+}
+
+const monthKey = () => new Date().toISOString().slice(0, 7);
+
+async function readApiCalls(entities) {
+  const page = await entities.ApiUsage.filter({ month: monthKey() }, { limit: 1 });
+  return page.items?.[0]?.calls ?? 0;
+}
+
+// Every CoinGecko request counts, including errors.
+async function countApiCall(entities) {
+  const month = monthKey();
+  const page = await entities.ApiUsage.filter({ month }, { limit: 1 });
+  const row = page.items?.[0];
+  if (row) await entities.ApiUsage.update(row.id, { calls: (row.calls ?? 0) + 1 });
+  else await entities.ApiUsage.create({ month, calls: 1 });
+}
+
+async function cgGet(entities, path, params) {
+  const key = secrets.get('COINGECKO_API_KEY');
+  if (!key) throw new NoPriceData('price source unavailable');
+  let lastError = null;
+  for (let attempt = 0; attempt <= valueMoved.retry429; attempt += 1) {
+    await throttle();
+    await countApiCall(entities);
+    const url = new URL(valueMoved.baseUrl + path);
+    for (const [name, value] of Object.entries(params ?? {})) if (value != null) url.searchParams.set(name, String(value));
+    const response = await fetch(url.toString(), {
+      headers: { accept: 'application/json', 'x-cg-demo-api-key': key },
+    });
+    if (response.status === 429) {
+      lastError = new RateLimitError('rate limited');
+      if (attempt === valueMoved.retry429) throw lastError;
+      const header = Number(response.headers.get('retry-after'));
+      const wait = Number.isFinite(header) && header > 0 ? header * 1000 : 5000 * 2 ** attempt;
+      await new Promise(resolve => setTimeout(resolve, Math.min(wait, 60000)));
+      continue;
+    }
+    if (response.status === 404 || response.status === 400 || response.status === 422) throw new NoPriceData(NO_DATA);
+    if (response.status === 401 || response.status === 403) throw new NoPriceData('price source unavailable');
+    if (!response.ok) throw new NoPriceData('price source unavailable');
+    return response.json();
+  }
+  throw lastError ?? new NoPriceData(NO_DATA);
+}
+
+// ── price cache ────────────────────────────────────────────
+async function readCacheRows(entities, mint, from, to) {
+  const map = new Map();
+  let cursor;
+  do {
+    const page = await entities.PriceCache.filter({ mint, bucketStart: { $gte: from, $lte: to } }, { limit: 500, cursor });
+    for (const row of page.items ?? []) if (!map.has(row.bucketStart)) map.set(row.bucketStart, row);
+    cursor = page.has_more ? page.next_cursor : undefined;
+  } while (cursor);
+  return map;
+}
+
+async function writeCacheRows(entities, rows) {
+  for (let i = 0; i < rows.length; i += 100) await entities.PriceCache.bulkCreate(rows.slice(i, i + 100));
+}
+
+const cacheRow = (mint, seconds, priceUsd, source, confidence, pointTime, extra = {}) => ({
+  mint,
+  bucketStart: bucket(seconds),
+  priceUsd,
+  source,
+  confidence,
+  pointTime,
+  createdAt: nowIso(),
+  ...extra,
+});
+
+const unpricedCache = (mint, seconds, note) => ({
+  mint,
+  bucketStart: bucket(seconds),
+  priceUsd: 0,
+  source: 'coin_history',
+  confidence: 'unpriced',
+  pointTime: 0,
+  note,
+  expires_at: new Date(Date.now() + UNPRICED_TTL).toISOString(),
+  createdAt: nowIso(),
+});
+
+// ── matching ───────────────────────────────────────────────
+const normalizePoints = prices => (Array.isArray(prices) ? prices : [])
+  .filter(point => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]) && point[1] > 0)
+  .map(point => ({ t: Math.round(point[0] / 1000), p: point[1] }))
+  .sort((a, b) => a.t - b.t);
+
+function nearestPoint(points, time) {
+  if (!points.length) return null;
+  let best = points[0];
+  for (const point of points) if (Math.abs(point.t - time) < Math.abs(best.t - time)) best = point;
+  return best;
+}
+
+function medianGap(points) {
+  if (points.length < 2) return 0;
+  const gaps = [];
+  for (let i = 1; i < points.length; i += 1) gaps.push(points[i].t - points[i - 1].t);
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+const sameUtcDay = (a, b) => new Date(a * 1000).toISOString().slice(0, 10) === new Date(b * 1000).toISOString().slice(0, 10);
+
+const priced = (item, point, source, confidence, note) => ({
+  item,
+  priceUsd: round(point.p, 12),
+  valueUsd: round(item.amount * point.p, 6),
+  source,
+  confidence,
+  note,
+  pointTime: point.t,
+});
+
+const unpriced = (item, note) => ({ item, priceUsd: 0, valueUsd: 0, source: 'coin_history', confidence: 'unpriced', note, pointTime: 0 });
+
+// ── pool candle fallback ───────────────────────────────────
+async function priceFromPools(entities, mint, items, writes) {
+  if (mint === SOL) return { results: items.map(item => unpriced(item, NO_DATA)), writes };
+  let poolAddress = '';
+  try {
+    const data = await cgGet(entities, `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/pools`, { page: 1 });
+    const first = data?.data?.[0];
+    poolAddress = first?.attributes?.address ?? String(first?.id ?? '').split('_').pop() ?? '';
+  } catch (error) {
+    if (error instanceof RateLimitError) return { results: items.map(item => unpriced(item, RATE_NOTE)), writes };
+    poolAddress = '';
+  }
+  if (!poolAddress) return { results: items.map(item => unpriced(item, NO_DATA)), writes };
+
+  const times = items.map(item => item.blockTime);
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  const span = Math.min(1000, Math.ceil((last - first) / HOUR) + 3);
+  let candles = [];
+  try {
+    const data = await cgGet(entities, `/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/hour`, {
+      aggregate: 1,
+      before_timestamp: last + HOUR,
+      limit: span,
+      include_empty_intervals: false,
+    });
+    const list = data?.data?.attributes?.ohlcv_list;
+    candles = (Array.isArray(list) ? list : [])
+      .filter(candle => Array.isArray(candle) && Number.isFinite(candle[0]) && Number.isFinite(candle[4]) && candle[4] > 0)
+      .map(candle => ({ t: Math.round(candle[0]), p: candle[4] }))
+      .sort((a, b) => a.t - b.t);
+  } catch (error) {
+    if (error instanceof RateLimitError) return { results: items.map(item => unpriced(item, RATE_NOTE)), writes };
+    candles = [];
+  }
+  if (!candles.length) return { results: items.map(item => unpriced(item, NO_DATA)), writes };
+
+  const byHour = new Map(candles.map(candle => [bucket(candle.t), candle]));
+  for (const candle of candles) writes.push(cacheRow(mint, candle.t, candle.p, 'pool_ohlcv', 'exact', candle.t));
+  const results = items.map(item => {
+    const inside = byHour.get(bucket(item.blockTime));
+    if (inside) return priced(item, inside, 'pool_ohlcv', 'exact', '');
+    const near = nearestPoint(candles, item.blockTime);
+    if (near && Math.abs(near.t - item.blockTime) <= 6 * HOUR) {
+      return priced(item, near, 'pool_ohlcv', 'nearest', `nearest candle ${gapText(Math.abs(near.t - item.blockTime))} away`);
+    }
+    return unpriced(item, NO_DATA);
+  });
+  return { results, writes };
+}
+
+// ── one mint: cached points first, then one ranged history call ──
+async function priceFresh(entities, mint, items, writes) {
+  const times = items.map(item => item.blockTime);
+  const from = Math.floor(Math.min(...times) - HOUR);
+  const to = Math.ceil(Math.max(...times) + HOUR);
+  let points = [];
+  try {
+    const data = mint === SOL
+      ? await cgGet(entities, '/coins/solana/market_chart/range', { vs_currency: 'usd', from, to })
+      : await cgGet(entities, `/coins/solana/contract/${encodeURIComponent(mint)}/market_chart/range`, { vs_currency: 'usd', from, to });
+    points = normalizePoints(data?.prices);
+  } catch (error) {
+    if (error instanceof RateLimitError) return { results: items.map(item => unpriced(item, RATE_NOTE)), writes };
+    points = [];
+  }
+
+  if (!points.length) return priceFromPools(entities, mint, items, writes);
+
+  for (const point of points) writes.push(cacheRow(mint, point.t, point.p, 'coin_history', 'exact', point.t));
+  const daily = medianGap(points) > 72000;
+  const results = [];
+  const remaining = [];
+  for (const item of items) {
+    const near = nearestPoint(points, item.blockTime);
+    if (!near) { remaining.push(item); continue; }
+    const gap = Math.abs(near.t - item.blockTime);
+    if (gap <= HOUR) { results.push(priced(item, near, 'coin_history', 'exact', '')); continue; }
+    if (daily && sameUtcDay(near.t, item.blockTime)) { results.push(priced(item, near, 'coin_history', 'exact', '')); continue; }
+    if (gap <= 7 * DAY) { results.push(priced(item, near, 'coin_history', 'nearest', `nearest point ${gapText(gap)} away`)); continue; }
+    remaining.push(item);
+  }
+  if (remaining.length) {
+    const fallback = await priceFromPools(entities, mint, remaining, writes);
+    results.push(...fallback.results);
+  }
+  return { results, writes };
+}
+
+async function priceMint(entities, mint, items, { offline }) {
+  const results = [];
+  const writes = [];
+  const from = bucket(Math.min(...items.map(item => item.blockTime)));
+  const to = bucket(Math.max(...items.map(item => item.blockTime)));
+  const cache = await readCacheRows(entities, mint, from, to);
+  const misses = [];
+  for (const item of items) {
+    const row = cache.get(bucket(item.blockTime));
+    if (row && row.confidence !== 'unpriced') {
+      results.push({ item, priceUsd: row.priceUsd ?? 0, valueUsd: round(item.amount * (row.priceUsd ?? 0), 6), source: row.source ?? 'coin_history', confidence: row.confidence, note: row.note ?? '', pointTime: row.pointTime ?? 0 });
+      continue;
+    }
+    if (row && row.confidence === 'unpriced' && row.expires_at && Date.parse(row.expires_at) > Date.now()) {
+      results.push(unpriced(item, row.note || NO_DATA));
+      continue;
+    }
+    misses.push(item);
+  }
+  if (!misses.length) return results;
+
+  if (offline) {
+    for (const item of misses) results.push(unpriced(item, BUDGET_MESSAGE));
+    return results;
+  }
+
+  const cutoff = Math.floor(Date.now() / 1000) - valueMoved.maxHistoryDays * DAY;
+  const old = misses.filter(item => item.blockTime < cutoff);
+  const fresh = misses.filter(item => item.blockTime >= cutoff);
+  for (const item of old) results.push(unpriced(item, OLD_NOTE));
+  if (fresh.length) {
+    const outcome = await priceFresh(entities, mint, fresh, writes);
+    results.push(...outcome.results);
+    writes.push(...outcome.writes);
+  }
+
+  const known = new Set(cache.keys());
+  const freshWrites = [];
+  for (const row of writes) {
+    if (known.has(row.bucketStart)) continue;
+    known.add(row.bucketStart);
+    freshWrites.push(row);
+  }
+  // Unpriced buckets are cached for six hours so a failure is not retried in a
+  // loop; a matched point is also cached under the transfer's own hour, so a
+  // re-price answers from the cache instead of calling out again.
+  for (const row of results) {
+    const start = bucket(row.item.blockTime);
+    if (known.has(start)) continue;
+    known.add(start);
+    freshWrites.push(row.confidence === 'unpriced'
+      ? unpricedCache(mint, row.item.blockTime, row.note)
+      : cacheRow(mint, row.item.blockTime, row.priceUsd, row.source, row.confidence, row.pointTime, { note: row.note }));
+  }
+  if (freshWrites.length) await writeCacheRows(entities, freshWrites);
+  return results;
+}
+
+// ── investigation transfers ────────────────────────────────
+async function readInvestigationPages(entities, investigationId) {
+  const parts = [];
+  let cursor;
+  do {
+    const page = await entities.InvestigationPage.filter({ investigation_id: investigationId }, { sort: 'page_index', limit: 10, cursor });
+    parts.push(...(page.items ?? []));
+    cursor = page.has_more ? page.next_cursor : undefined;
+  } while (cursor);
+  return decodeInvestigationPages(parts);
+}
+
+async function collectItems(entities, investigation) {
+  const pages = await readInvestigationPages(entities, investigation.id);
+  const rows = pages.flatMap(page => page.rows ?? []).filter(row => row && row.sig && Array.isArray(row.transfers));
+  const { hidden } = poisoning({ root: investigation.wallet, rows });
+  const items = new Map();
+  for (const row of rows) {
+    if (row.failed || !row.time || hidden.has(row.sig)) continue;
+    const transfers = Array.isArray(row.transfers) ? row.transfers : [];
+    transfers.forEach((flow, index) => {
+      if (!flow || flow.a === flow.b) return;
+      let units;
+      try { units = BigInt(flow.units); } catch { return; }
+      if (units <= 0n) return;
+      const amount = humanAmount(units, flow.decimals);
+      if (!(amount > 0)) return;
+      const key = `${row.sig}:${index}`;
+      if (items.has(key)) return;
+      const mint = flow.token === SOL ? SOL : String(flow.token ?? '');
+      if (!mint) return;
+      items.set(key, {
+        key,
+        signature: row.sig,
+        hopIndex: index,
+        blockTime: row.time,
+        mint,
+        symbol: mint === SOL ? 'SOL' : tokenSymbol(mint),
+        amount,
+        from: flow.a,
+        to: flow.b,
+      });
+    });
+  }
+  return [...items.values()].slice(0, valueMoved.maxTransfersPerRun);
+}
+
+async function readAllPriced(entities, investigationId, ownerId) {
+  const rows = [];
+  let cursor;
+  do {
+    const page = await entities.PricedTransfer.filter({ investigation_id: investigationId, owner_id: ownerId }, { limit: 500, cursor });
+    rows.push(...(page.items ?? []));
+    cursor = page.has_more ? page.next_cursor : undefined;
+  } while (cursor);
+  return rows;
+}
+
+async function labelLookup(entities) {
+  const [publicLabels, privateLabels] = await Promise.all([
+    entities.EntityLabel.filter({ chain: 'solana' }, { limit: 500 }),
+    entities.PrivateLabel.filter({ chain: 'solana' }, { limit: 500 }),
+  ]);
+  return labelIndex(publicLabels.items ?? [], privateLabels.items ?? []);
+}
+
+const bridgeAddresses = new Set(bridges.flatMap(bridge => bridge.programs ?? []));
+
+async function summarize(entities, investigation, rows) {
+  const wallet = investigation.wallet;
+  const labels = await labelLookup(entities);
+  const perWallet = new Map();
+  let totalUsd = 0;
+  let pricedCount = 0;
+  let unpricedCount = 0;
+  let toExchangesUsd = 0;
+  let toBridgesUsd = 0;
+  for (const row of rows) {
+    if (row.confidence === 'unpriced') { unpricedCount += 1; continue; }
+    const value = Number(row.value_usd) || 0;
+    totalUsd += value;
+    pricedCount += 1;
+    const peer = row.from_address === wallet ? row.to_address : row.from_address;
+    if (!peer) continue;
+    const entry = perWallet.get(peer) ?? { address: peer, usd: 0, count: 0, cluster: labels.get(peer)?.entity ?? '' };
+    entry.usd += value;
+    entry.count += 1;
+    perWallet.set(peer, entry);
+    const outgoing = row.from_address === wallet;
+    const label = labels.get(peer);
+    if (outgoing && (label?.category === 'cex_hot' || label?.category === 'cex_deposit')) toExchangesUsd += value;
+    if (outgoing && (label?.category === 'bridge' || bridgeAddresses.has(peer))) toBridgesUsd += value;
+  }
+  return {
+    totalUsd: round(totalUsd, 2),
+    pricedCount,
+    unpricedCount,
+    perWallet: [...perWallet.values()].sort((a, b) => b.usd - a.usd).slice(0, 8).map(entry => ({ ...entry, usd: round(entry.usd, 2) })),
+    toExchangesUsd: round(toExchangesUsd, 2),
+    toBridgesUsd: round(toBridgesUsd, 2),
+    pricedAt: nowIso(),
+  };
+}
+
+const toRecord = (item, row, investigationId, ownerId, runId) => ({
+  investigation_id: investigationId,
+  owner_id: ownerId,
+  run_id: runId,
+  signature: item.signature,
+  hop_index: item.hopIndex,
+  block_time: item.blockTime,
+  mint: item.mint,
+  symbol: item.symbol ?? '',
+  amount: item.amount,
+  price_usd: row.priceUsd ?? 0,
+  value_usd: row.valueUsd ?? 0,
+  point_time: row.pointTime ?? 0,
+  source: row.source ?? 'coin_history',
+  confidence: row.confidence,
+  note: (row.note ?? '').slice(0, 160),
+  from_address: item.from,
+  to_address: item.to,
+});
+
+// One invocation prices at most a few mints; the client calls again with the
+// returned runId until done, so progress survives a long run.
+export async function runPricing(base44, { investigationId, ownerId, runId }) {
+  const entities = base44.asServiceRole.entities;
+  const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
+  const investigation = found.items?.[0];
+  if (!investigation) return { error: 'not_found' };
+
+  const budgetExhausted = (await readApiCalls(entities)) >= valueMoved.monthlyCallBudget;
+  const id = runId ?? crypto.randomUUID();
+  if (!runId) await entities.PricedTransfer.deleteMany({ investigation_id: investigationId, owner_id: ownerId });
+
+  const stored = new Set();
+  let cursor;
+  do {
+    const page = await entities.PricedTransfer.filter({ investigation_id: investigationId, owner_id: ownerId, run_id: id }, { limit: 500, cursor });
+    for (const row of page.items ?? []) stored.add(`${row.signature}:${row.hop_index}`);
+    cursor = page.has_more ? page.next_cursor : undefined;
+  } while (cursor);
+
+  const items = await collectItems(entities, investigation);
+  const pending = items.filter(item => !stored.has(item.key));
+
+  if (pending.length) {
+    const groups = new Map();
+    for (const item of pending) {
+      if (!groups.has(item.mint)) groups.set(item.mint, []);
+      const list = groups.get(item.mint);
+      if (list.length < MINT_ITEMS) list.push(item);
+    }
+    for (const [mint, list] of [...groups.entries()].slice(0, MINT_BATCH)) {
+      const results = await priceMint(entities, mint, list, { offline: budgetExhausted });
+      const records = results.map(result => toRecord(result.item, result, investigationId, ownerId, id));
+      for (let i = 0; i < records.length; i += 100) await entities.PricedTransfer.bulkCreate(records.slice(i, i + 100));
+      for (const record of records) stored.add(`${record.signature}:${record.hop_index}`);
+    }
+  }
+
+  const done = items.every(item => stored.has(item.key));
+  if (!done) {
+    return {
+      runId: id,
+      done: false,
+      stored: stored.size,
+      total: items.length,
+      message: budgetExhausted ? BUDGET_MESSAGE : '',
+    };
+  }
+
+  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const summary = await summarize(entities, investigation, rows);
+  await entities.Investigation.update(investigationId, { valueMovedSummary: summary });
+  return {
+    runId: id,
+    done: true,
+    stored: rows.length,
+    total: items.length,
+    summary,
+    message: budgetExhausted ? BUDGET_MESSAGE : '',
+  };
+}
+
+export async function readValueMoved(base44, investigationId, ownerId) {
+  const entities = base44.asServiceRole.entities;
+  const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
+  const investigation = found.items?.[0];
+  if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null };
+  const summary = investigation.valueMovedSummary ?? null;
+  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null };
+
+  const rows = await readAllPriced(entities, investigationId, ownerId);
+  const wallet = investigation.wallet;
+  const chips = {};
+  const edges = {};
+  let pricedCount = 0;
+  let unpricedCount = 0;
+  for (const row of rows) {
+    const unpricedRow = row.confidence === 'unpriced';
+    chips[`${row.signature}|${row.from_address}|${row.to_address}`] = {
+      v: unpricedRow ? null : Number(row.value_usd) || 0,
+      c: row.confidence,
+      p: unpricedRow ? null : Number(row.price_usd) || 0,
+      s: row.source ?? '',
+      t: row.point_time ?? 0,
+      n: row.note ?? '',
+    };
+    const peer = row.from_address === wallet ? row.to_address : row.from_address;
+    if (peer) {
+      const direction = row.from_address === wallet ? 'out' : 'in';
+      const key = `${direction}:${peer}`;
+      const edge = edges[key] ?? { usd: 0, priced: false, nearest: false };
+      if (unpricedRow) {
+        edges[key] = edge;
+      } else {
+        edge.usd += Number(row.value_usd) || 0;
+        edge.priced = true;
+        if (row.confidence === 'nearest') edge.nearest = true;
+        edges[key] = edge;
+      }
+    }
+    if (unpricedRow) unpricedCount += 1; else pricedCount += 1;
+  }
+  const edgeTotals = {};
+  for (const [key, edge] of Object.entries(edges)) {
+    edgeTotals[key] = {
+      usd: edge.priced ? round(edge.usd, 2) : null,
+      confidence: !edge.priced ? 'unpriced' : edge.nearest ? 'nearest' : 'exact',
+    };
+  }
+  return { summary, chips, edgeTotals, counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
+}
+
+export async function readPricedPage(base44, { investigationId, ownerId, cursor, confidence, sort }) {
+  const entities = base44.asServiceRole.entities;
+  const query = {
+    investigation_id: investigationId,
+    owner_id: ownerId,
+    ...(confidence && confidence !== 'all' ? { confidence } : {}),
+  };
+  const page = await entities.PricedTransfer.filter(query, { sort: sort === 'time' ? '-block_time' : '-value_usd', limit: 50, cursor });
+  return { items: page.items ?? [], next_cursor: page.next_cursor ?? null, has_more: !!page.has_more };
+}
+
+const csvCell = value => {
+  const text = value == null ? '' : String(value);
+  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
+
+export async function buildCsv(base44, investigationId, ownerId) {
+  const entities = base44.asServiceRole.entities;
+  const rows = await readAllPriced(entities, investigationId, ownerId);
+  rows.sort((a, b) => (a.block_time - b.block_time) || String(a.signature).localeCompare(String(b.signature)) || (a.hop_index - b.hop_index));
+  const header = 'utc_time,signature,hop,token_symbol,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to';
+  const lines = rows.map(row => {
+    const unpricedRow = row.confidence === 'unpriced';
+    return [
+      row.block_time ? new Date(row.block_time * 1000).toISOString() : '',
+      row.signature,
+      row.hop_index,
+      row.symbol ?? '',
+      row.mint,
+      row.amount,
+      unpricedRow ? '' : row.price_usd,
+      unpricedRow ? '' : row.value_usd,
+      row.source ?? '',
+      row.confidence,
+      row.note ?? '',
+      row.from_address ?? '',
+      row.to_address ?? '',
+    ].map(csvCell).join(',');
+  });
+  return { csv: [header, ...lines].join('\n'), count: rows.length };
+}

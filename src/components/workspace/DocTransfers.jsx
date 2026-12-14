@@ -3,10 +3,11 @@ import { columns, tableRows } from '@/lib/transfer-table';
 import { formatUnits } from '@/components/Amount';
 import { short, tokenName, utc } from '@/lib/trace-model';
 import LabelBadge from '@/components/trace/LabelBadge';
+import PriceChip from '@/components/trace/PriceChip';
 
 const directions = [['in', 'In'], ['out', 'Out']];
 
-export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor }) {
+export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor }) {
   const [shown, setShown] = useState(defaults);
   const [limit, setLimit] = useState(40);
   const [query,setQuery] = useState('');
@@ -37,7 +38,7 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
               <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) && <LabelBadge label={labelFor(row.from)}/>}</td>
               <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) && <LabelBadge label={labelFor(row.to)}/>}</td>
               <td>{tokenName(row.token)}</td>
-              <td className="mono">{formatUnits(row.units, row.decimals)}</td>
+              <td className="mono">{formatUnits(row.units, row.decimals)}{priceFor?.(row) ? <PriceChip entry={priceFor(row)}/> : null}</td>
               <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>
             </tr>)}
           </tbody>

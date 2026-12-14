@@ -8,6 +8,7 @@ import { formatUsd, amountText } from '@/lib/trace-insights';
 import { short, tokenName } from '@/lib/trace-model';
 import { hopChain, hopAddress } from '@/lib/bridge-hops';
 import { explorerTxUrl } from '@/lib/cross-chain-config';
+import PriceChip from '@/components/trace/PriceChip';
 
 const localDate = seconds => new Date(seconds * 1000).toLocaleDateString('en-CA');
 const localTime = seconds => new Date(seconds * 1000).toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -17,7 +18,7 @@ const emptyEvent = { chain: 'ethereum', at: '', amount_usd: '', token: '', addre
 // A trace can hold thousands of flows; the document stays readable by paging the list.
 const PAGE_SIZE = 50;
 
-export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy }) {
+export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy, chips = null, root = '' }) {
   const [chain, setChain] = useState('all');
   const [minUsd, setMinUsd] = useState('');
   const [token, setToken] = useState('all');
@@ -123,6 +124,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
         <div className="tl-what">
           <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
           <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
+          {chips && <PriceChip entry={chips[`${row.entry.signature}|${row.entry.inbound ? row.entry.counterparty : root}|${row.entry.inbound ? root : row.entry.counterparty}`]}/>}
           <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
           <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
         </div>

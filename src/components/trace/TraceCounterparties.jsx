@@ -1,14 +1,18 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { MarkerType } from '@xyflow/react';
 import TraceInstrument from '@/components/trace/TraceInstrument';
 import { walletFlowGraph } from '@/lib/trace-flow-map';
 import { validWallet } from '@/lib/trace-model';
 import { categoryTone } from '@/lib/entity-labels';
+import { formatUsd } from '@/lib/trace-insights';
+import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
+import '@/components/trace/value-moved.css';
 
 // Counterparty network with the bridge exits and, when a destination resolves,
 // the EVM wallet that received the funds. Groups of five or more exits to the
 // same bridge, chain and address collapse into one edge with a count.
-export default function TraceCounterparties({ view, peers, bridged = [], labelFor, address, filament, onAddress, onFilament, onEvmWallet }) {
+export default function TraceCounterparties({ view, peers, bridged = [], labelFor, address, filament, onAddress, onFilament, onEvmWallet, priced }) {
+  const [showUsd, setShowUsd] = useState(true);
   const graph = useMemo(() => {
     const base = walletFlowGraph(view.root, peers);
     const nodes = base.nodes.map(node => {
@@ -107,12 +111,37 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
         ariaLabel: `${label}${likely ? '. Destination confidence: likely or unverified.' : ''}`,
       });
     }
-    return { nodes, edges };
-  }, [view.root, peers, bridged, labelFor]);
+    // Value moved rides as a second label line on each direct edge. Exact is a
+    // solid filament, nearest dashed, unpriced dotted.
+    const totals = priced?.edgeTotals;
+    const valueLabels = {};
+    const decorated = totals && showUsd ? edges.map(item => {
+      const entry = item.id.startsWith('path:') ? totals[item.id.slice(5)] : null;
+      if (!entry) return item;
+      const valueText = entry.usd == null ? 'unpriced' : formatUsd(entry.usd);
+      valueLabels[item.id] = valueText;
+      const dash = entry.confidence === 'nearest' ? '6 4' : entry.confidence === 'unpriced' ? '2 4' : null;
+      return {
+        ...item,
+        style: { ...item.style, ...(dash ? { strokeDasharray: dash } : {}) },
+        ariaLabel: `${item.ariaLabel}. Value moved ${valueText}, ${entry.confidence} price.`,
+      };
+    }) : edges;
+    return { nodes, edges: decorated, valueLabels: totals && showUsd ? valueLabels : null };
+  }, [view.root, peers, bridged, labelFor, priced, showUsd]);
 
   if (!graph.edges.length) return <p className="doc-line">No direct transfers were found to map.</p>;
   return <div className="doc-graph">
-    <TraceInstrument base={graph} view={view} label="Counterparty network" className="neuron-inline"
+    {priced?.summary && <div className="vm-graph-tools">
+      <button type="button" className="st-btn-quiet" aria-pressed={showUsd} onClick={() => setShowUsd(value => !value)}>Show USD</button>
+      <span className="vm-legend" aria-label="Price confidence">
+        <span><i aria-hidden="true"/>exact</span>
+        <span><i className="nearest" aria-hidden="true"/>nearest</span>
+        <span><i className="unpriced" aria-hidden="true"/>unpriced</span>
+      </span>
+      <a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a>
+    </div>}
+    <TraceInstrument base={graph} view={view} label="Counterparty network" className="neuron-inline" valueLabels={graph.valueLabels}
       selectedNode={address} selectedEdge={filament}
       onWallet={(event, node) => {
         if (node.id.startsWith('evm:')) {
