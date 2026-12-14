@@ -13,7 +13,7 @@
 
 ### [Open the live app: sol-trace.app](https://sol-trace.app)
 
-Demo video: YouTube link coming soon
+Demo video: [Watch the 2-minute demo on YouTube](https://youtu.be/vKX6-wGVyC4)
 
 <img src="docs/screenshots/actually-exited-card.png" alt="SolTrace Value Moved share card: Actually exited $6,017,076 via bridges" width="860">
 
