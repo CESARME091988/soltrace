@@ -176,6 +176,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
     {error && <p className="vm-note" role="alert">{error}</p>}
 
     <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a></p>
+    {value?.sources?.includes('coinbase_history') && <p className="vm-attribution"><a href="https://www.coinbase.com/" target="_blank" rel="noopener noreferrer">Older SOL prices by Coinbase Exchange</a></p>}
     <p className="vm-note">{PRICE_NOTE}</p>
   </section>;
 }

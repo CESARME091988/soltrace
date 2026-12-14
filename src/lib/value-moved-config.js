@@ -21,5 +21,6 @@ export const PRICE_NOTE = 'Prices are historical data points from CoinGecko and 
 export const PRICE_SOURCE_LABELS = {
   coin_history: 'CoinGecko market history',
   pool_ohlcv: 'CoinGecko pool candles',
+  coinbase_history: 'Coinbase Exchange candles',
   current: 'CoinGecko current price',
 };

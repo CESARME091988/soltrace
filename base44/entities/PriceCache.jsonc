@@ -17,11 +17,13 @@
       "enum": [
         "coin_history",
         "pool_ohlcv",
+        "coinbase_history",
         "current"
       ],
       "enumColors": [
         "blue",
         "purple",
+        "pink",
         "gray"
       ]
     },

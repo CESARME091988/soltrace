@@ -10,8 +10,11 @@ import { decodeInvestigationPages } from '@/lib/investigation-journal';
 import { labelIndex } from '@/lib/entity-labels';
 import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
+import { coinbaseSolPoints } from '@/lib/sol-history.server';
 
 const SOL = 'SOL';
+const WRAPPED_SOL = 'So11111111111111111111111111111111111111112';
+const SOL_MINTS = new Set([SOL, WRAPPED_SOL]);
 const HOUR = valueMoved.bucketSeconds;
 const DAY = 86400;
 const NO_DATA = 'no price data from CoinGecko for this token at that time';
@@ -239,6 +242,24 @@ async function priceFromPools(entities, mint, items, writes) {
   return { results, writes };
 }
 
+// Nearest returned point wins: within the hour (or the same UTC day for daily
+// data) it is exact, otherwise it is a stated gap up to a week.
+function matchPoints(items, points, source) {
+  const daily = medianGap(points) > 72000;
+  const results = [];
+  const remaining = [];
+  for (const item of items) {
+    const near = nearestPoint(points, item.blockTime);
+    if (!near) { remaining.push(item); continue; }
+    const gap = Math.abs(near.t - item.blockTime);
+    if (gap <= HOUR) { results.push(priced(item, near, source, 'exact', '')); continue; }
+    if (daily && sameUtcDay(near.t, item.blockTime)) { results.push(priced(item, near, source, 'exact', '')); continue; }
+    if (gap <= 7 * DAY) { results.push(priced(item, near, source, 'nearest', `nearest point ${gapText(gap)} away`)); continue; }
+    remaining.push(item);
+  }
+  return { results, remaining };
+}
+
 // ── one mint: cached points first, then one ranged history call ──
 async function priceFresh(entities, mint, items, writes) {
   const times = items.map(item => item.blockTime);
@@ -246,7 +267,7 @@ async function priceFresh(entities, mint, items, writes) {
   const to = Math.ceil(Math.max(...times) + HOUR);
   let points = [];
   try {
-    const data = mint === SOL
+    const data = SOL_MINTS.has(mint)
       ? await cgGet(entities, '/coins/solana/market_chart/range', { vs_currency: 'usd', from, to })
       : await cgGet(entities, `/coins/solana/contract/${encodeURIComponent(mint)}/market_chart/range`, { vs_currency: 'usd', from, to });
     points = normalizePoints(data?.prices);
@@ -258,23 +279,30 @@ async function priceFresh(entities, mint, items, writes) {
   if (!points.length) return priceFromPools(entities, mint, items, writes);
 
   for (const point of points) writes.push(cacheRow(mint, point.t, point.p, 'coin_history', 'exact', point.t));
-  const daily = medianGap(points) > 72000;
-  const results = [];
-  const remaining = [];
-  for (const item of items) {
-    const near = nearestPoint(points, item.blockTime);
-    if (!near) { remaining.push(item); continue; }
-    const gap = Math.abs(near.t - item.blockTime);
-    if (gap <= HOUR) { results.push(priced(item, near, 'coin_history', 'exact', '')); continue; }
-    if (daily && sameUtcDay(near.t, item.blockTime)) { results.push(priced(item, near, 'coin_history', 'exact', '')); continue; }
-    if (gap <= 7 * DAY) { results.push(priced(item, near, 'coin_history', 'nearest', `nearest point ${gapText(gap)} away`)); continue; }
-    remaining.push(item);
-  }
+  const { results, remaining } = matchPoints(items, points, 'coin_history');
   if (remaining.length) {
     const fallback = await priceFromPools(entities, mint, remaining, writes);
     results.push(...fallback.results);
   }
   return { results, writes };
+}
+
+// Older than the CoinGecko window: SOL is priced from Coinbase's full history,
+// which is what the value of an older trace is usually carried by.
+async function priceOldSol(mint, items, writes) {
+  const times = items.map(item => item.blockTime);
+  const from = Math.floor(Math.min(...times) - HOUR);
+  const to = Math.ceil(Math.max(...times) + HOUR);
+  let points = [];
+  try {
+    points = await coinbaseSolPoints(from, to);
+  } catch {
+    points = [];
+  }
+  if (!points.length) return items.map(item => unpriced(item, OLD_NOTE));
+  for (const point of points) writes.push(cacheRow(mint, point.t, point.p, 'coinbase_history', 'exact', point.t));
+  const { results, remaining } = matchPoints(items, points, 'coinbase_history');
+  return [...results, ...remaining.map(item => unpriced(item, OLD_NOTE))];
 }
 
 async function priceMint(entities, mint, items) {
@@ -290,7 +318,8 @@ async function priceMint(entities, mint, items) {
       results.push({ item, priceUsd: row.priceUsd ?? 0, valueUsd: round(item.amount * (row.priceUsd ?? 0), 6), source: row.source ?? 'coin_history', confidence: row.confidence, note: row.note ?? '', pointTime: row.pointTime ?? 0 });
       continue;
     }
-    if (row && row.confidence === 'unpriced' && row.expires_at && Date.parse(row.expires_at) > Date.now()) {
+    // A verdict from before SOL had a full-history source is re-checked.
+    if (row && row.confidence === 'unpriced' && row.note !== OLD_NOTE && row.expires_at && Date.parse(row.expires_at) > Date.now()) {
       results.push(unpriced(item, row.note || NO_DATA));
       continue;
     }
@@ -301,7 +330,10 @@ async function priceMint(entities, mint, items) {
   const cutoff = Math.floor(Date.now() / 1000) - valueMoved.maxHistoryDays * DAY;
   const old = misses.filter(item => item.blockTime < cutoff);
   const fresh = misses.filter(item => item.blockTime >= cutoff);
-  for (const item of old) results.push(unpriced(item, OLD_NOTE));
+  if (old.length) {
+    if (SOL_MINTS.has(mint)) results.push(...await priceOldSol(mint, old, writes));
+    else for (const item of old) results.push(unpriced(item, OLD_NOTE));
+  }
   if (fresh.length) {
     const outcome = await priceFresh(entities, mint, fresh, writes);
     results.push(...outcome.results);
@@ -367,7 +399,7 @@ async function collectItems(entities, investigation) {
         hopIndex: index,
         blockTime: row.time,
         mint,
-        symbol: mint === SOL ? 'SOL' : tokenSymbol(mint),
+        symbol: SOL_MINTS.has(mint) ? 'SOL' : tokenSymbol(mint),
         amount,
         from: flow.a,
         to: flow.b,
@@ -580,10 +612,12 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const wallet = investigation.wallet;
   const chips = {};
   const edges = {};
+  const sources = new Set();
   let pricedCount = 0;
   let unpricedCount = 0;
   for (const row of rows) {
     const unpricedRow = row.confidence === 'unpriced';
+    if (!unpricedRow) sources.add(row.source ?? 'coin_history');
     chips[`${row.signature}|${row.from_address}|${row.to_address}`] = {
       v: unpricedRow ? null : Number(row.value_usd) || 0,
       c: row.confidence,
@@ -615,7 +649,7 @@ export async function readValueMoved(base44, investigationId, ownerId) {
       confidence: !edge.priced ? 'unpriced' : edge.nearest ? 'nearest' : 'exact',
     };
   }
-  return { summary, chips, edgeTotals, stale, counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
+  return { summary, chips, edgeTotals, stale, sources: [...sources], counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
 }
 
 // Keep the figures as they are for the current trace: the offer to re-price is
