@@ -28,6 +28,20 @@ export default function MoneyFlowPanel({ investigationId, node, onClear, onTrace
     }
   }
 
+  const inUsd = node.inUsd ?? 0;
+  const outUsd = node.outUsd ?? 0;
+  // A wallet that only received (or only sent) reads as a positive figure with
+  // its direction; net is shown only when value went both ways.
+  const figures = inUsd > 0 && outUsd > 0
+    ? [
+      ['Total in', compactUsd(inUsd)],
+      ['Total out', compactUsd(outUsd)],
+      [node.netUsd >= 0 ? 'Net out' : 'Net in', compactUsd(Math.abs(node.netUsd)), node.netUsd >= 0 ? 'out' : 'in'],
+    ]
+    : inUsd > 0
+      ? [['Received', compactUsd(inUsd), 'in']]
+      : outUsd > 0 ? [['Sent', compactUsd(outUsd), 'out']] : [];
+
   return <section className="mf-panel" aria-label={`Focused wallet ${node.address}`}>
     <header>
       <div>
@@ -39,9 +53,7 @@ export default function MoneyFlowPanel({ investigationId, node, onClear, onTrace
     </header>
 
     <dl className="mf-panel-figs">
-      <div><dt>Total in</dt><dd>{compactUsd(node.inUsd)}</dd></div>
-      <div><dt>Total out</dt><dd>{compactUsd(node.outUsd)}</dd></div>
-      <div><dt>Net</dt><dd data-tone={node.netUsd >= 0 ? 'out' : 'in'}>{compactUsd(node.netUsd)}</dd></div>
+      {figures.map(([label, value, tone]) => <div key={label}><dt>{label}</dt><dd data-tone={tone}>{value}</dd></div>)}
       <div><dt>First seen</dt><dd className="mf-when">{when(node.first)}</dd></div>
       <div><dt>Last seen</dt><dd className="mf-when">{when(node.last)}</dd></div>
       <div><dt>Transfers</dt><dd>{node.count}</dd></div>

@@ -94,7 +94,7 @@ export default function MoneyFlowCanvas({ view, focus, animate, cursor, centerOn
       </marker>
     </defs>
     <g transform={`translate(${zoom.tx},${zoom.ty}) scale(${zoom.k})`}>
-      {(view.columns ?? []).map(column => <g key={column.label}>
+      {(view.columns ?? []).filter(column => column.count > 0).map(column => <g key={column.label}>
         {view.vertical ? <>
           <line x1={0} x2={view.bounds.width} y1={column.at} y2={column.at} stroke="#263449" strokeOpacity="0.5" strokeDasharray="3 5"/>
           <text x={10} y={column.at - 6} fill="#64748b" fontSize="9.5" fontFamily={UI} letterSpacing="1.2">{column.label}</text>

@@ -51,15 +51,15 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
   }
   const inbound = new Set(edges.filter(edge => edge.target === wallet).map(edge => edge.source));
 
+  // FINAL is only for a wallet that keeps the value: anything that sends value
+  // onward inside the trace belongs in a hop column, never in FINAL.
   const columnOf = node => {
     if (node.id === wallet) return 1;
     if (inbound.has(node.id)) return 0;
-    if (node.bridge || node.cex) return 4;
-    const distance = depth.get(node.id);
     const forwards = (out.get(node.id) ?? []).length > 0;
-    if (distance === 1) return forwards ? 2 : 4;
-    if (distance === 2) return forwards ? 3 : 4;
-    return 4;
+    if (!forwards) return 4;
+    const distance = depth.get(node.id) ?? 2;
+    return distance <= 1 ? 2 : 3;
   };
 
   const hidden = kept.length ? allEdges.filter(edge => edge.usd < minUsd) : [];

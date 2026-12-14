@@ -806,21 +806,17 @@
   .st-app .st-doc :is(.doc-band, .doc-evidence, .doc-identity) { scroll-margin-top: 108px; }
 }
 
-/* contextual document tools */
+/* contextual document tools: a row above the document, so it never covers a card */
 .st-doc-tools {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 50;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
+  margin: 10px 16px 0;
   padding: 5px;
   border: 1px solid var(--st-border);
   border-radius: 12px;
   background: rgba(16, 24, 39, 0.92);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.9);
   max-width: calc(100vw - 32px);
   overflow-x: auto;
   scrollbar-width: none;
@@ -840,12 +836,8 @@
 .st-doc-tools button:hover:not(:disabled) { background: rgba(20, 232, 181, 0.1); color: var(--st-emerald); }
 .st-doc-tools button:disabled { opacity: 0.35; cursor: not-allowed; }
 
-/* The toolbar floats above the document, so the document keeps a gutter under
-   it: the last card is never covered by it. */
-.st-main[data-doc-tools="true"] .st-doc { padding-bottom: 76px; }
-
 @media (max-width: 760px) {
-  .st-doc-tools { left: 10px; right: 10px; bottom: 10px; }
+  .st-doc-tools { margin: 8px 10px 0; }
   .st-doc-tools button span { display: none; }
   .st-doc-tools button { padding: 0 10px; }
 }

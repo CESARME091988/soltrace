@@ -96,6 +96,14 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
     .filter(edge => cursor == null || !edge.first || edge.first <= cursor)
     .reduce((sum, edge) => sum + edge.usd, 0), [flowView, cursor]);
 
+  // Replay steps through the moments that actually carry a transfer, so no step
+  // of the walk lands on an empty stretch of time.
+  const stops = useMemo(() => {
+    const seen = new Set();
+    for (const edge of flowView?.edges ?? []) if (edge.first) seen.add(edge.first);
+    return [...seen].sort((a, b) => a - b);
+  }, [flowView]);
+
   const changeCursor = useCallback(value => setCursor(value), []);
   const changePlay = useCallback(value => setPlaying(value), []);
 
@@ -177,7 +185,7 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
         </aside>
       </div>
 
-      <MoneyFlowTime times={flow?.times} cursor={cursor} onChange={changeCursor} playing={playing}
+      <MoneyFlowTime stops={stops} cursor={cursor} onChange={changeCursor} playing={playing}
         onPlay={changePlay} movedUsd={movedUsd} totalUsd={totalUsd}/>
 
       <footer className="mf-legend">
