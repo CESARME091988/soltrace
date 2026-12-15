@@ -326,7 +326,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Transfers',
       note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
       body: <div className="doc-body">
-        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} zone={zone}/>
+        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} solPrice={solPrice.data ?? null} zone={zone}/>
         {partial && !busy && !readOnly && <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>

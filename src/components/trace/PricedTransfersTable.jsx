@@ -6,12 +6,17 @@ import { toast } from 'sonner';
 import { exportValueMovedCsv, listPricedTransfers } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
 import { PRICE_ATTRIBUTION, PRICE_SOURCE_LABELS } from '@/lib/value-moved-config';
-import { formatUsd } from '@/lib/trace-insights';
+import { formatUsd, isStable } from '@/lib/trace-insights';
 import { short, tokenName } from '@/lib/trace-model';
 import { timeText } from '@/lib/trace-time';
 import '@/components/trace/value-moved.css';
 
 const amountText = row => `${(Number(row.amount) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${row.symbol || tokenName(row.mint)}`;
+
+// A stablecoin is worth a dollar per token, so its row is never a dash even when
+// the pricing run could not reach a price point for it.
+const priceOf = row => (row.confidence === 'unpriced' ? (isStable(row.mint) ? 1 : null) : row.price_usd);
+const valueOf = row => (row.confidence === 'unpriced' ? (isStable(row.mint) ? Number(row.amount) || 0 : null) : row.value_usd);
 
 const FOOTERS = {
   value: 'sorted by USD value, highest first',
@@ -142,8 +147,8 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
                   <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{timeText(row.block_time, zone)}</time> : 'Time unavailable'}</td>
                   <td>{row.symbol || tokenName(row.mint)}</td>
                   <td className="mono">{amountText(row)}</td>
-                  <td className="mono">{row.confidence === 'unpriced' ? '—' : formatUsd(row.price_usd)}</td>
-                  <td className="mono">{row.confidence === 'unpriced' ? '—' : formatUsd(row.value_usd)}</td>
+                  <td className="mono">{formatUsd(priceOf(row))}</td>
+                  <td className="mono">{formatUsd(valueOf(row))}</td>
                   <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
                   <td>{row.churn ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>

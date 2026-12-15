@@ -5,8 +5,21 @@ import { short, tokenName } from '@/lib/trace-model';
 import { timeText } from '@/lib/trace-time';
 import LabelBadge from '@/components/trace/LabelBadge';
 import PriceChip from '@/components/trace/PriceChip';
+import { formatUsd } from '@/lib/trace-insights';
 
 const directions = [['in', 'In'], ['out', 'Out']];
+
+// One transfer's amount and value: the historical priced figure when the run
+// reached it, otherwise the same live estimate the timeline uses (a stablecoin
+// is $1 per token, SOL uses the current price), so a stablecoin row is never
+// blank. "unpriced" only shows when neither lookup knows the value.
+function AmountCell({ row, priceFor, zone }) {
+  const chip = priceFor?.(row);
+  const amount = formatUnits(row.units, row.decimals);
+  if (chip && chip.c !== 'unpriced') return <td className="mono">{amount}<PriceChip entry={chip} zone={zone}/></td>;
+  if (row.usd != null) return <td className="mono">{amount}<span className="vm-chip vm-chip--nearest" title="Estimated with the same live price lookup the timeline uses: a stablecoin is $1 per token, SOL uses the current price.">{formatUsd(row.usd)}</span></td>;
+  return <td className="mono">{amount}{chip ? <PriceChip entry={chip} zone={zone}/> : null}</td>;
+}
 
 export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, zone = 'utc' }) {
   const [shown, setShown] = useState(defaults);
@@ -39,7 +52,7 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
               <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) && <LabelBadge label={labelFor(row.from)}/>}</td>
               <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) && <LabelBadge label={labelFor(row.to)}/>}</td>
               <td>{tokenName(row.token)}</td>
-              <td className="mono">{formatUnits(row.units, row.decimals)}{priceFor?.(row) ? <PriceChip entry={priceFor(row)} zone={zone}/> : null}</td>
+              <AmountCell row={row} priceFor={priceFor} zone={zone}/>
               <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>
             </tr>)}
           </tbody>

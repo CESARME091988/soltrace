@@ -21,6 +21,14 @@ export function usdValue(token, units, decimals, solPrice) {
   return null;
 }
 
+// One price lookup for the whole document: the historical price when the
+// transfer has been priced, otherwise the same live estimate the timeline uses
+// (a stablecoin is $1, SOL uses the current price). null means no value is known.
+export const transferUsd = (f, solPrice, chip = null) => {
+  if (chip && chip.c !== 'unpriced' && chip.v != null) return chip.v;
+  return usdValue(f.token, f.units, f.decimals, solPrice);
+};
+
 export const formatUsd = value => value == null
   ? '—'
   : value >= 1
@@ -76,15 +84,22 @@ export function bridgeTotals(list) {
 }
 
 // ── address poisoning ──────────────────────────────────────
-// Address poisoning copies the leading four characters and the tail of a real
-// counterparty. Wallets truncate addresses, so the tail only has to match on
-// three of its last four characters (…xTY1r against …dY1r is the same trick).
-const tailMatch = (a, b) => {
-  let same = 0;
-  for (let i = 1; i <= 4; i += 1) if (a[a.length - i] === b[b.length - i]) same += 1;
-  return same >= 3;
+// Address poisoning copies the leading four characters and the last four of a
+// real counterparty, so a wallet that truncates an address shows the attacker's.
+const nearMatch = (a, b) => a !== b && a.length > 8 && b.length > 8 && a.slice(0, 4) === b.slice(0, 4) && a.slice(-4) === b.slice(-4);
+
+// The amount a poisoning transfer uses, and only that amount: a whisper of SOL
+// or a stablecoin worth under a cent. Everything else is a real transfer, so
+// 1,286 tokens sent with 0.00078 SOL of rent is never dust, and a token with no
+// price is unknown, which is not the same as worthless.
+const SOL_TINY = 100_000n; // 0.0001 SOL
+const STABLE_TINY = 10_000n; // $0.01 in a six-decimal stablecoin
+export const isTinyAmount = f => {
+  const units = BigInt(f.units);
+  if (units <= 0n) return true;
+  if (f.token === 'SOL') return units < SOL_TINY;
+  return isStable(f.token) && Number(f.decimals) === STABLE_DECIMALS && units < STABLE_TINY;
 };
-const nearMatch = (a, b) => a !== b && a.length > 8 && b.length > 8 && a.slice(0, 4) === b.slice(0, 4) && (a.slice(-4) === b.slice(-4) || tailMatch(a, b));
 
 export const isDust = f => {
   const units = BigInt(f.units);
@@ -113,7 +128,7 @@ function addressBehaviour(view) {
       if (!other || other === view.root) continue;
       const item = entry(other);
       if (time < item.first) item.first = time;
-      if (isDust(f)) item.dust += 1;
+      if (isTinyAmount(f)) item.dust += 1;
       else {
         item.nonDust += 1;
         if (time < item.firstNonDust) item.firstNonDust = time;
@@ -125,30 +140,34 @@ function addressBehaviour(view) {
 
 export function poisoning(view) {
   const stats = addressBehaviour(view);
-  const addresses = [...stats.keys()];
+  // The real counterparties: addresses the wallet did real business with, the
+  // busiest first so the most likely original wins a shared prefix.
+  const real = [...stats.entries()]
+    .filter(([, item]) => item.nonDust > 0)
+    .sort((a, b) => b[1].nonDust - a[1].nonDust || a[1].firstNonDust - b[1].firstNonDust)
+    .map(([address]) => address);
+  const realFor = lookalike => real.find(address => nearMatch(address, lookalike)) ?? null;
   const hidden = new Set();
   const attempts = [];
   const lookalikes = new Set();
-  const unclear = new Set();
   for (const row of view.rows) {
-    for (const f of row.transfers) {
-      if (!isDust(f)) continue;
-      const lookalike = f.b === view.root ? f.a : f.a === view.root ? f.b : null;
-      if (!lookalike) continue;
-      // The real side must be a lookalike address with real activity, and the dust
-      // address itself must have none. Anything else is left unlabeled.
-      const candidates = addresses
-        .filter(address => address !== lookalike && nearMatch(address, lookalike) && (stats.get(address)?.nonDust ?? 0) > 0)
-        .sort((a, b) => stats.get(a).firstNonDust - stats.get(b).firstNonDust);
-      const real = (stats.get(lookalike)?.nonDust ?? 0) > 0 || candidates.length !== 1 ? null : candidates[0];
-      hidden.add(row.sig);
-      attempts.push({ signature: row.sig, time: row.time, lookalike, real, token: f.token, units: f.units, decimals: f.decimals });
-      lookalikes.add(lookalike);
-      if (!real) unclear.add(lookalike);
-      break;
+    if (row.failed) continue;
+    const flows = row.transfers ?? [];
+    // Only inbound tiny transfers count, never one the wallet sent.
+    const legs = flows.filter(f => f.b === view.root && f.a !== view.root && f.a !== f.b && isTinyAmount(f));
+    if (!legs.length) continue;
+    // A transaction that also moves a real amount is a real transfer.
+    if (flows.some(f => f.a !== f.b && (f.a === view.root || f.b === view.root) && !isTinyAmount(f))) continue;
+    // No matching real counterparty means no lookalike: the row is left alone.
+    const matched = legs.filter(f => realFor(f.a));
+    if (!matched.length) continue;
+    hidden.add(row.sig);
+    for (const f of matched) {
+      attempts.push({ signature: row.sig, time: row.time, lookalike: f.a, real: realFor(f.a), token: f.token, units: f.units, decimals: f.decimals });
+      lookalikes.add(f.a);
     }
   }
-  return { hidden, attempts, lookalikes: [...lookalikes], unclear: [...unclear] };
+  return { hidden, attempts, lookalikes: [...lookalikes] };
 }
 
 // One wording for the poisoning count, shared by the header, Signals and the
@@ -271,7 +290,7 @@ export function buildTimeline(view, labelFor, solPrice) {
         decimals: f.decimals,
         counterparty,
         label: labelFor(counterparty),
-        usd: usdValue(f.token, f.units, f.decimals, solPrice),
+        usd: transferUsd(f, solPrice),
         signature: row.sig,
       });
     }

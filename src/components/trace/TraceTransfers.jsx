@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react';
 import DocTransfers from '@/components/workspace/DocTransfers';
 import { short } from '@/lib/trace-model';
-import { poisonLine } from '@/lib/trace-insights';
+import { poisonLine, transferUsd } from '@/lib/trace-insights';
 
-export default function TraceTransfers({ peers, address, filament, onFilament, onTrace, onClear, labelFor, poisoning, priceFor, zone = 'utc' }) {
+export default function TraceTransfers({ peers, address, filament, onFilament, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
   const [showPoison, setShowPoison] = useState(false);
   const rows = useMemo(() => {
     const list = [];
     for (const [peer, directions] of peers) {
       for (const direction of ['in', 'out']) {
         for (const f of directions[direction]) {
-          list.push({
+          const row = {
             key: `${f.t.sig}:${list.length}`,
             signature: f.t.sig,
             id: `path:${direction}:${peer}`,
@@ -23,12 +23,16 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
             decimals: f.decimals,
             peer,
             warning: poisoning?.hidden.has(f.t.sig) ? 'Lookalike dust transfer (address poisoning). Hidden by default.' : undefined,
-          });
+          };
+          // The same price lookup the timeline uses, so a stablecoin row always
+          // carries its dollar value.
+          row.usd = transferUsd(row, solPrice, priceFor?.(row));
+          list.push(row);
         }
       }
     }
     return list.filter(row => !address || row.peer === address).sort((a, b) => b.time - a.time);
-  }, [peers, address, poisoning]);
+  }, [peers, address, poisoning, priceFor, solPrice]);
 
   const visible = showPoison ? rows : rows.filter(row => !row.warning);
   const hidden = rows.length - visible.length;
