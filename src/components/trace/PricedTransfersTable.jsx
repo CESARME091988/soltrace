@@ -7,7 +7,8 @@ import { exportValueMovedCsv, listPricedTransfers } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
 import { PRICE_ATTRIBUTION, PRICE_SOURCE_LABELS } from '@/lib/value-moved-config';
 import { formatUsd } from '@/lib/trace-insights';
-import { short, tokenName, utc } from '@/lib/trace-model';
+import { short, tokenName } from '@/lib/trace-model';
+import { timeText } from '@/lib/trace-time';
 import '@/components/trace/value-moved.css';
 
 const amountText = row => `${(Number(row.amount) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${row.symbol || tokenName(row.mint)}`;
@@ -19,7 +20,7 @@ const FOOTERS = {
 };
 
 // Every priced transfer, paged and filtered on the server.
-export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup, onFocusWallet, wallet }) {
+export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc' }) {
   const list = useServerFn(listPricedTransfers);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [confidence, setConfidence] = useState('all');
@@ -138,7 +139,7 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
                   const peer = row.from_address === wallet ? row.to_address : row.from_address;
                   return <tr key={row.id} className="vm-row" onClick={() => peer && onFocusWallet?.(peer)}
                     title={peer ? `Focus ${peer} in the money flow` : undefined}>
-                  <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{utc(row.block_time).replace(' UTC', '')}</time> : 'Time unavailable'}</td>
+                  <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{timeText(row.block_time, zone)}</time> : 'Time unavailable'}</td>
                   <td>{row.symbol || tokenName(row.mint)}</td>
                   <td className="mono">{amountText(row)}</td>
                   <td className="mono">{row.confidence === 'unpriced' ? '—' : formatUsd(row.price_usd)}</td>

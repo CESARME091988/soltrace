@@ -92,6 +92,7 @@ export function observedRange(peers, zone = 'utc') {
   }
   const first = Math.min(...times);
   const last = Math.max(...times);
+  const days = daySpan(first, last, zone).map(day => ({ day, count: counts.get(day) ?? 0 }));
   const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  return { first, last, activeDays: counts.size, span: daySpan(first, last, zone).length, count: times.length, peak: ranked[0] ?? null };
+  return { first, last, activeDays: counts.size, span: days.length, count: times.length, peak: ranked[0] ?? null, days };
 }

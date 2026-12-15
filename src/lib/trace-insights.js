@@ -98,13 +98,20 @@ export const isDust = f => {
 };
 
 export function poisoning(view) {
-  const counterparts = new Set();
+  // The addresses the wallet actually did business with. Dust-only senders are
+  // left out, so a lookalike can never be picked as the real counterparty.
+  const counterparts = new Map();
   for (const row of view.rows) {
     for (const f of row.transfers) {
-      if (f.a === view.root && f.b !== view.root) counterparts.add(f.b);
-      if (f.b === view.root && f.a !== view.root) counterparts.add(f.a);
+      if (isDust(f)) continue;
+      const other = f.a === view.root ? f.b : f.b === view.root ? f.a : null;
+      if (!other || other === view.root) continue;
+      counterparts.set(other, (counterparts.get(other) ?? 0) + 1);
     }
   }
+  const rankedCounterparts = [...counterparts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en'))
+    .map(([address]) => address);
   const hidden = new Set();
   const attempts = [];
   const lookalikes = new Set();
@@ -113,7 +120,7 @@ export function poisoning(view) {
       if (!isDust(f)) continue;
       const lookalike = f.b === view.root ? f.a : f.a === view.root ? f.b : null;
       if (!lookalike) continue;
-      const real = [...counterparts].find(address => nearMatch(address, lookalike));
+      const real = rankedCounterparts.find(address => nearMatch(address, lookalike));
       if (!real) continue;
       hidden.add(row.sig);
       attempts.push({ signature: row.sig, time: row.time, lookalike, real, token: f.token, units: f.units, decimals: f.decimals });

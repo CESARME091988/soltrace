@@ -14,7 +14,7 @@ const TOP = 15;
 // Counterparty network with the bridge exits and, when a destination resolves,
 // the EVM wallet that received the funds. Groups of five or more exits to the
 // same bridge, chain and address collapse into one edge with a count.
-export default function TraceCounterparties({ view, peers, bridged = [], labelFor, address, filament, onAddress, onFilament, onEvmWallet, priced, lookalikes = [] }) {
+export default function TraceCounterparties({ view, peers, bridged = [], labelFor, address, filament, onAddress, onFilament, onEvmWallet, priced, lookalikes = [], zone = 'utc' }) {
   const [labelMode, setLabelMode] = useState('top');
   // Programs and token mints sit in the trace as infrastructure, not as
   // counterparties, so the graph leaves them out until asked for them.
@@ -23,7 +23,10 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
   const infra = useMemo(() => {
     const programs = new Set(bridges.flatMap(bridge => bridge.programs ?? []));
     const mints = new Set();
-    for (const row of view.rows) for (const flow of row.transfers) if (flow.token && flow.token !== 'SOL') mints.add(flow.token);
+    for (const row of view.rows) {
+      for (const program of row.programs ?? []) programs.add(program);
+      for (const flow of row.transfers) if (flow.token && flow.token !== 'SOL') mints.add(flow.token);
+    }
     return { programs, mints };
   }, [view.rows]);
   const lookalikeSet = useMemo(() => new Set(lookalikes), [lookalikes]);
@@ -211,7 +214,7 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
       </>}
     </div>
     <TraceInstrument base={graph} view={view} label="Counterparty network" className="neuron-inline" valueLabels={graph.valueLabels}
-      selectedNode={address} selectedEdge={filament} labelsOnHover
+      selectedNode={address} selectedEdge={filament} labelsOnHover zone={zone}
       onWallet={(event, node) => {
         if (node.id.startsWith('evm:')) {
           const [, chainId, evmAddress] = node.id.split(':');

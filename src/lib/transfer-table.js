@@ -1,14 +1,15 @@
 import { formatUnits } from '@/components/Amount';
-import { short, tokenName, utc } from '@/lib/trace-model';
+import { short, tokenName } from '@/lib/trace-model';
+import { timeText } from '@/lib/trace-time';
 
 export const columns = [['time','Time'],['from','From'],['to','To'],['token','Token'],['units','Amount'],['signature','Transaction']];
-export function tableRows(rows, shown, query, sort) {
+export function tableRows(rows, shown, query, sort, zone = 'utc') {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = rows.filter(r => {
     if (!shown[r.direction]) return false;
     if (!terms.length) return true;
     const amount = formatUnits(r.units,r.decimals);
-    const text = [utc(r.time),r.from,short(r.from),r.to,short(r.to),r.token,tokenName(r.token),amount,amount.replaceAll(',',''),r.signature,r.direction].join(' ').toLowerCase();
+    const text = [timeText(r.time, zone),r.from,short(r.from),r.to,short(r.to),r.token,tokenName(r.token),amount,amount.replaceAll(',',''),r.signature,r.direction].join(' ').toLowerCase();
     return terms.every(term => text.includes(term));
   });
   const field = sort.field;

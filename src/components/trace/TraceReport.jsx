@@ -113,6 +113,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const findings = useMemo(() => day ? traceFindings(scoped) : full, [full, scoped, day]);
   // The Timing card and the transfer history print this one range.
   const range = useMemo(() => observedRange(findings.peers, zone), [findings.peers, zone]);
+  // The History bars read the same transfer list, taken before the day filter so
+  // choosing a day never collapses the chart.
+  const fullRange = useMemo(() => observedRange(full.peers, zone), [full.peers, zone]);
+  const historyDays = fullRange?.days?.length ? fullRange.days : scope.days;
+  const historyPeak = historyDays.reduce((best, item) => (item.count > (best?.count ?? -1) ? item : best), null);
   // The transfers table keeps the poisoning rows so the toggle can reveal them.
   const allPeers = useMemo(() => traceFindings(view).peers, [view]);
   const tablePeers = useMemo(() => day
@@ -277,7 +282,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Value moved',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
       body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined}
-        networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes}/> : null}/></div>,
+        networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/> : null}/></div>,
     }] : []),
     {
       id: 'summary',
@@ -289,26 +294,26 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'signals',
       title: 'Signals',
       note: 'Deposit-address and poisoning checks run on the retrieved pages only.',
-      body: <div className="doc-body"><TraceSignals deposits={deposits} poisoning={poisoned} labelFor={labelFor}/></div>,
+      body: <div className="doc-body"><TraceSignals deposits={deposits} poisoning={poisoned} labelFor={labelFor} zone={zone}/></div>,
     },
     { id: 'holdings', title: 'Holdings', note: 'Current Solana balances for the searched wallet.', body: <div className="doc-body"><TraceHoldings query={balances}/></div> },
-    ...(scope.days.length ? [{
+    ...(historyDays.length ? [{
       id: 'history',
       title: 'History',
-      note: `Finalized direct transfers to or from the searched wallet, grouped by ${zoneLabel(zone)} day.`,
-      body: <div className="doc-body"><TraceHistory days={scope.days} activeDays={scope.activeDays} peak={scope.peak} zone={zone} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
+      note: `Finalized direct transfers to or from the searched wallet, grouped by ${zoneLabel(zone)} day.${poisoned.attempts.length ? ` Excludes ${poisoned.attempts.length} lookalike dust ${poisoned.attempts.length === 1 ? 'transfer' : 'transfers'}.` : ''}`,
+      body: <div className="doc-body"><TraceHistory days={historyDays} activeDays={fullRange?.activeDays ?? scope.activeDays} peak={historyPeak} zone={zone} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
     }] : []),
     ...(clean.rows.length && graphAllowed !== false ? [{
       id: 'counterparties',
       title: 'Counterparties',
       note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
-      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes}/>,
+      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>,
     }] : []),
     ...(investigationId && priced?.summary ? [{
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
     }] : []),
     {
       id: 'timeline',
@@ -321,7 +326,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Transfers',
       note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
       body: <div className="doc-body">
-        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor}/>
+        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} zone={zone}/>
         {partial && !busy && !readOnly && <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>
@@ -332,7 +337,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'bridges',
       title: 'Bridged out',
       note: 'Bridge transfers detected from the programs a transaction invoked. Destination details come from the bridge lookup where one is public; the address is confirmed on the bridge explorer.',
-      body: <div className="doc-body"><TraceBridges hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint}/></div>,
+      body: <div className="doc-body"><TraceBridges hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint} zone={zone}/></div>,
     },
     ...(investigationId && !readOnly ? [{
       id: 'case',

@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react';
 import { columns, tableRows } from '@/lib/transfer-table';
 import { formatUnits } from '@/components/Amount';
-import { short, tokenName, utc } from '@/lib/trace-model';
+import { short, tokenName } from '@/lib/trace-model';
+import { timeText } from '@/lib/trace-time';
 import LabelBadge from '@/components/trace/LabelBadge';
 import PriceChip from '@/components/trace/PriceChip';
 
 const directions = [['in', 'In'], ['out', 'Out']];
 
-export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor }) {
+export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, zone = 'utc' }) {
   const [shown, setShown] = useState(defaults);
   const [limit, setLimit] = useState(40);
   const [query,setQuery] = useState('');
   const [sort,setSort] = useState({ field:'time', order:-1 });
-  const visible = useMemo(() => tableRows(rows,shown,query,sort), [rows,shown,query,sort]);
+  const visible = useMemo(() => tableRows(rows,shown,query,sort,zone), [rows,shown,query,sort,zone]);
   function reorder(field) { setSort(prev => ({ field, order:prev.field === field ? -prev.order : field === 'units' ? -1 : 1 })); setLimit(40); }
   const list = visible.slice(0, limit);
   return <>
@@ -34,11 +35,11 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
             {list.map(row => <tr key={row.key} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
               onClick={onSelect ? () => onSelect(row) : undefined}
               onKeyDown={onSelect ? event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row); } } : undefined}>
-              <td>{row.warning && <span className="row-warn" title={row.warning} aria-label={row.warning}>⚠</span>}{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{utc(row.time).replace(' UTC', '')}</time> : 'Time unavailable'}</td>
+              <td>{row.warning && <span className="row-warn" title={row.warning} aria-label={row.warning}>⚠</span>}{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{timeText(row.time, zone)}</time> : 'Time unavailable'}</td>
               <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) && <LabelBadge label={labelFor(row.from)}/>}</td>
               <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) && <LabelBadge label={labelFor(row.to)}/>}</td>
               <td>{tokenName(row.token)}</td>
-              <td className="mono">{formatUnits(row.units, row.decimals)}{priceFor?.(row) ? <PriceChip entry={priceFor(row)}/> : null}</td>
+              <td className="mono">{formatUnits(row.units, row.decimals)}{priceFor?.(row) ? <PriceChip entry={priceFor(row)} zone={zone}/> : null}</td>
               <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>
             </tr>)}
           </tbody>
