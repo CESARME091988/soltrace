@@ -7,17 +7,21 @@ const stables = new Set([
   'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
   'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
 ]);
+// Some flows carry the ticker instead of the mint, so both are recognized.
+const stableTickers = new Set(['USDC', 'USDT', 'USDC.E', 'USDT0']);
 
 const STABLE_DECIMALS = 6;
 const SOL_LAMPORTS = 9;
 
-export const isStable = token => stables.has(token);
+export const isStable = token => stables.has(token) || stableTickers.has(String(token ?? '').toUpperCase());
 
+// A stablecoin is worth a dollar per whole token whatever its decimals, so it
+// always has a USD value even before any pricing run has reached it.
 export function usdValue(token, units, decimals, solPrice) {
   const raw = Number(formatUnits(units, decimals).replaceAll(',', ''));
   if (!Number.isFinite(raw) || raw > 1e12) return null;
-  if (isStable(token) && decimals === STABLE_DECIMALS) return raw;
-  if (token === 'SOL' && decimals === SOL_LAMPORTS && solPrice) return raw * solPrice;
+  if (isStable(token)) return raw;
+  if (token === 'SOL' && Number(decimals) === SOL_LAMPORTS && solPrice) return raw * solPrice;
   return null;
 }
 
@@ -84,9 +88,9 @@ export function bridgeTotals(list) {
 }
 
 // ── address poisoning ──────────────────────────────────────
-// Address poisoning copies the leading four characters and the last four of a
-// real counterparty, so a wallet that truncates an address shows the attacker's.
-const nearMatch = (a, b) => a !== b && a.length > 8 && b.length > 8 && a.slice(0, 4) === b.slice(0, 4) && a.slice(-4) === b.slice(-4);
+// Address poisoning copies the leading four characters or the last four of a
+// real counterparty, whichever end a wallet shows when it truncates an address.
+const nearMatch = (a, b) => a !== b && a.length > 8 && b.length > 8 && (a.slice(0, 4) === b.slice(0, 4) || a.slice(-4) === b.slice(-4));
 
 // The amount a poisoning transfer uses, and only that amount: a whisper of SOL
 // or a stablecoin worth under a cent. Everything else is a real transfer, so
