@@ -596,12 +596,18 @@
 }
 
 .st-app .st-doc .investigation-document {
-  width: min(1120px, 100%);
+  width: min(1720px, 100%);
   margin: 0 auto;
   /* Room at the end for the floating graph toolbar, so it never covers a card. */
-  padding: 22px 20px 92px;
+  padding: 22px 24px 92px;
   gap: 14px;
 }
+/* A document page uses the whole window; only the document itself caps its width. */
+.st-app .st-doc .rwrap:has(.investigation-document) {
+  width: 100%;
+  max-width: none;
+}
+
 .st-app .st-doc .doc-identity,
 .st-app .st-doc .doc-band,
 .st-app .st-doc .doc-evidence {
