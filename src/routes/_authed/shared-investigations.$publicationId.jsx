@@ -11,6 +11,9 @@ import '@/components/trace/tracer.css';
 
 export const Route = createFileRoute('/_authed/shared-investigations/$publicationId')({
   loader: ({ params, abortController }) => load(params.publicationId, abortController.signal),
+  // A published report never changes, so reopening it in the same session reads
+  // the assembled copy the router already holds instead of fetching it again.
+  staleTime: 10 * 60 * 1000,
   head: ({ loaderData, params }) => publishedInvestigationMeta(loaderData, params.publicationId),
   pendingMs: 0,
   pendingMinMs: 0,

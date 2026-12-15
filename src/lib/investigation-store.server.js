@@ -36,9 +36,11 @@ export async function openInvestigation(context, id) {
   return record ? details(record) : null;
 }
 
-export function readInvestigationParts(context, id, cursor, pageCount) {
+// `limit` counts stored chunk records, not pages: a published report is read in
+// bigger batches so a long trace needs far fewer round trips.
+export function readInvestigationParts(context, id, cursor, pageCount, limit = 10) {
   const query = { investigation_id: id, ...(pageCount === undefined ? {} : { page_index: { $lt: pageCount } }) };
-  return store(context).InvestigationPage.filter(query, { sort: 'page_index', limit: 10, cursor });
+  return store(context).InvestigationPage.filter(query, { sort: 'page_index', limit, cursor });
 }
 
 export async function readSavedPage(context, id, index) {

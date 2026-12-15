@@ -67,7 +67,7 @@ export const readPublishedInvestigation = createServerFn().middleware([requireUs
   .handler(async ({ context, data }) => {
     const { items: [record] } = await store(context).filter({ id: data.id }, { limit: 1 });
     if (!record) return null;
-    const page = await readInvestigationParts(context, record.source_id, data.cursor, record.page_count);
+    const page = await readInvestigationParts(context, record.source_id, data.cursor, record.page_count, 60);
     return {
       investigation: fields(record),
       page: { has_more: page.has_more, next_cursor: page.next_cursor, items: page.items.map(({ page_index, address, before, batch, part, parts, content, created_date }) => ({ page_index, address, before, batch, part, parts, content, created_date })) },
