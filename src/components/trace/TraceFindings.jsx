@@ -1,11 +1,14 @@
 import Amount from '@/components/Amount';
-import { short, utc } from '@/lib/trace-model';
+import { short } from '@/lib/trace-model';
+import { timeText, zoneLabel } from '@/lib/trace-time';
 
 const number = new Intl.NumberFormat('en-US');
 const n = value => number.format(value);
 const percent = (count, total) => `${Math.round(count / total * 100)}%`;
 
-export default function TraceFindings({ findings: f, partial }) {
+// range is the shared first-seen, last-seen and day count from the same transfer
+// list the transfer history reads, so the two cards always agree.
+export default function TraceFindings({ findings: f, partial, range = null, zone = 'utc' }) {
   const count = f.incoming + f.outgoing;
   const net = f.solIn - f.solOut;
   const headline = !count ? 'No direct transfers were identified in the retrieved activity.'
@@ -23,7 +26,7 @@ export default function TraceFindings({ findings: f, partial }) {
     </div>}
     <div className="grid gap-3 sm:grid-cols-2">
       <div className="border p-4"><h3 className="font-semibold">Timing</h3>
-        <p>{f.peak ? <>The busiest UTC date was <span className="font-mono">{f.peak[0]}</span>, with {n(f.peak[1])} of {n(f.dated)} dated transactions. Activity was recorded on {n(f.activeDays)} UTC dates from {utc(f.first)} to {utc(f.last)}.</> : 'No usable timestamps were available for the traced wallet.'}</p></div>
+        <p>{range ? <>The busiest {zoneLabel(zone)} date was <span className="font-mono">{range.peak[0]}</span>, with {n(range.peak[1])} of {n(range.count)} dated transfers. Activity was recorded on {n(range.activeDays)} {zoneLabel(zone)} {range.activeDays === 1 ? 'date' : 'dates'} across {n(range.span)} {range.span === 1 ? 'day' : 'days'}, from {timeText(range.first, zone)} to {timeText(range.last, zone)}.</> : 'No usable timestamps were available for the traced wallet.'}</p></div>
       <div className="border p-4"><h3 className="font-semibold">Transaction activity</h3>
         <p>{n(f.swaps)} successful transactions were labeled as swaps; {n(f.failed)} transactions failed. {f.source ? <>{f.source[0].replaceAll('_', ' ')} was the most frequent parsed source ({n(f.source[1])} of {n(f.labeled)} labeled successful transactions).</> : 'No successful transactions had a recognized source label.'}</p></div>
     </div>

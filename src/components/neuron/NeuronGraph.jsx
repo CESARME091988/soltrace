@@ -16,7 +16,7 @@ function NeuronControls({ view }) {
   </div>;
 }
 
-export default function NeuronGraph({ nodes, edges, rootId, groups, label = 'Transfer network', className = '', style, mode = 'orbit', directed = true, playing, onInit, zoomOnScroll = false, selectedNode, selectedEdge, onNode, onEdge, interactive = true, commands = false }) {
+export default function NeuronGraph({ nodes, edges, rootId, groups, label = 'Transfer network', className = '', style, mode = 'orbit', directed = true, playing, onInit, zoomOnScroll = false, selectedNode, selectedEdge, onNode, onEdge, interactive = true, commands = false, labelsOnHover = false }) {
   const prefix = useId();
   const [local, setLocal] = useState(null), [hover, setHover] = useState(null);
   const view = useNeuronCamera({ mode, onInit, playing, zoomOnScroll });
@@ -37,7 +37,7 @@ export default function NeuronGraph({ nodes, edges, rootId, groups, label = 'Tra
     <div className="neuron-sheet" ref={sheet} {...pointer} onPointerLeave={event => { pointer.onPointerLeave(event); setHover(null); }} onPointerOver={e => setHover(e.target.closest('.neuron-soma')?.dataset.id ?? null)} onFocus={e => setHover(e.target.closest('.neuron-soma')?.dataset.id ?? null)} onBlur={() => setHover(null)}>
       <svg viewBox={`0 0 ${size.width || 1} ${size.height || 1}`} aria-label={label}>
         <SomaMaterials prefix={prefix}/>
-        <NeuronFilaments edges={model.edges} points={points} width={size.width} active={branch} time={time} labels={labels} directed={directed} onEdge={onEdge ? (event, edge) => { setLocal({ kind: 'edge', id: edge.id }); onEdge(event, edge); } : undefined}/>
+        <NeuronFilaments edges={model.edges} points={points} width={size.width} active={branch} time={time} labels={labels} directed={directed} labelsOnHover={labelsOnHover} onEdge={onEdge ? (event, edge) => { setLocal({ kind: 'edge', id: edge.id }); onEdge(event, edge); } : undefined}/>
         {ordered.map(p => <NeuronSoma key={p.id} node={index.get(p.id)} point={p} prefix={prefix} selected={chosen===p.id || (layer!=null && index.get(p.id)?.data?.layer===layer)} activate={interactive ? event => { setLocal({ kind: 'node', id: p.id }); onNode?.(event, index.get(p.id)); } : undefined}/>)}
         <SomaLabels nodes={nodes} points={points} selected={chosen} hover={hover} size={size}/>
       </svg>

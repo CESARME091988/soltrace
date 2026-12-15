@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import DocTransfers from '@/components/workspace/DocTransfers';
 import { short } from '@/lib/trace-model';
+import { poisonLine } from '@/lib/trace-insights';
 
 export default function TraceTransfers({ peers, address, filament, onFilament, onTrace, onClear, labelFor, poisoning, priceFor }) {
   const [showPoison, setShowPoison] = useState(false);
@@ -36,10 +37,10 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
     tools={<>
       {address && <span className="doc-count">Filtered to <span className="mono">{short(address)}</span></span>}
       {poisoning?.attempts.length > 0 && <button type="button" aria-pressed={showPoison} onClick={() => setShowPoison(value => !value)}>
-        {showPoison ? `Hide poisoning attempts (${poisoning.attempts.length})` : `Show poisoning attempts (${poisoning.attempts.length})`}
+        {showPoison ? 'Hide poisoning attempts' : 'Show poisoning attempts'} ({poisoning.attempts.length} dust {poisoning.attempts.length === 1 ? 'transfer' : 'transfers'})
       </button>}
       {address && <button type="button" onClick={onClear}>Clear filter</button>}
       {address && onTrace && <button type="button" onClick={() => onTrace(address)}>Trace this address</button>}
     </>}
-    footer={hidden > 0 && !showPoison ? <p className="doc-line">{hidden} lookalike dust transfer{hidden === 1 ? ' is' : 's are'} hidden. They are address poisoning attempts, not real payments.</p> : null}/>;
+    footer={hidden > 0 && !showPoison ? <p className="doc-line">{poisonLine(poisoning)}. They are address poisoning attempts, not real payments.</p> : null}/>;
 }

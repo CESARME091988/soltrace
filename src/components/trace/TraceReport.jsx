@@ -10,7 +10,7 @@ import useLabelBook from '@/hooks/useLabelBook';
 import TraceFindings from '@/components/trace/TraceFindings';
 import TraceWindowNote from '@/components/trace/TraceWindowNote';
 import WalletChronology from '@/components/trace/WalletChronology';
-import { traceScope } from '@/lib/trace-scope';
+import { observedRange, traceScope } from '@/lib/trace-scope';
 import { dayKey, zoneLabel, ZONE_OPTIONS } from '@/lib/trace-time';
 import { traceDepthLabel } from '@/lib/trace-model';
 import DocBand from '@/components/workspace/DocBand';
@@ -111,6 +111,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const scope = useMemo(() => traceScope(view, { zone, poisoned }), [view, zone, poisoned]);
   const scoped = useMemo(() => day ? { ...clean, rows: clean.rows.filter(row => dayKey(row.time, zone) === day) } : clean, [clean, day, zone]);
   const findings = useMemo(() => day ? traceFindings(scoped) : full, [full, scoped, day]);
+  // The Timing card and the transfer history print this one range.
+  const range = useMemo(() => observedRange(findings.peers, zone), [findings.peers, zone]);
   // The transfers table keeps the poisoning rows so the toggle can reveal them.
   const allPeers = useMemo(() => traceFindings(view).peers, [view]);
   const tablePeers = useMemo(() => day
@@ -275,13 +277,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Value moved',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
       body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined}
-        networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced}/> : null}/></div>,
+        networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes}/> : null}/></div>,
     }] : []),
     {
       id: 'summary',
       title: 'Investigation summary',
       note: day ? `Showing ${day} ${zoneLabel(zone)}. Holdings are current; sharing and export cover the full trace.` : 'What the retrieved transactions show about this wallet.',
-      body: <div className="doc-body space-y-4"><TraceWindowNote value={view.window}/><TraceFindings findings={findings} partial={partial}/><WalletChronology peers={findings.peers} root={view.root} zone={zone}/></div>,
+      body: <div className="doc-body space-y-4"><TraceWindowNote value={view.window}/><TraceFindings findings={findings} partial={partial} range={range} zone={zone}/><WalletChronology peers={findings.peers} root={view.root} zone={zone} range={range}/></div>,
     },
     {
       id: 'signals',
@@ -300,7 +302,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'counterparties',
       title: 'Counterparties',
       note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
-      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced}/>,
+      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes}/>,
     }] : []),
     ...(investigationId && priced?.summary ? [{
       id: 'priced',
@@ -312,7 +314,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'timeline',
       title: 'Timeline',
       note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
-      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root}/></div>,
+      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root} zone={zone}/></div>,
     },
     {
       id: 'transfers',

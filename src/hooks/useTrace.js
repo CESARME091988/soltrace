@@ -4,6 +4,10 @@ import { historyPage } from '@/lib/trace-history';
 import { recordTraceProgress } from '@/lib/investigations';
 import { applyTracePage, newTraceJob, traceSnapshot as snapshot } from '@/lib/investigation-progress';
 
+// How many times one page may be retried after a rate limit before the trace
+// pauses and asks to resume.
+const MAX_RETRIES = 5;
+
 // Runs the trace page by page as a background job: progress is written to the
 // investigation, so a closed tab resumes from the last saved page.
 export default function useTrace(onAccessDenied, onPreviewChange, initialJob) {
@@ -31,6 +35,7 @@ export default function useTrace(onAccessDenied, onPreviewChange, initialJob) {
     delay(false);
     if (j.stopped) { loading(false); emit(j, 'This trace was stopped. Start a new trace to keep going.'); return; }
     if (j.q.length) persist(j, 'running');
+    let retries = 0;
     try {
       while (j.q.length && id === seq.current) {
         const wallet = j.q[0];
@@ -38,13 +43,30 @@ export default function useTrace(onAccessDenied, onPreviewChange, initialJob) {
         if (id !== seq.current) return;
         if (page.preview) { j.preview = page.preview; onPreviewChange?.(page.preview); }
         if (page.accessDenied) onAccessDenied?.();
+        // A rate limit is a wait, not a stop: the same page is requested again
+        // once the wait passes, so a long trace finishes from one click.
         if (page.error) {
-          if (page.wait) { delay(true); timer.current = setTimeout(() => delay(false), page.wait * 1000); }
+          if (page.wait && retries < MAX_RETRIES) {
+            retries += 1;
+            delay(true);
+            emit(j, `${page.error} Retrying in ${page.wait}s…`);
+            await new Promise(resolve => setTimeout(resolve, page.wait * 1000));
+            delay(false);
+            if (id !== seq.current) return;
+            continue;
+          }
+          delay(false);
           emit(j, page.error);
           persist(j, 'paused');
           return;
         }
-        if (!applyTracePage(j, page)) { emit(j, 'Helius repeated its cursor. Paused to avoid duplicate requests.'); persist(j, 'paused'); return; }
+        retries = 0;
+        if (!applyTracePage(j, page)) {
+          // A repeated cursor means this wallet has nothing further to give.
+          j.q.shift();
+          if (!j.q.length) { emit(j, 'Trace complete. Every queued wallet has been read.'); persist(j, 'complete'); return; }
+          continue;
+        }
         emit(j);
         if (!j.q.length) { emit(j, 'Trace complete. Every queued wallet has been read.'); persist(j, 'complete'); return; }
         const budget = j.budget > 0 ? j.budget : Infinity;

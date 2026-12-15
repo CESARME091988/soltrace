@@ -124,6 +124,15 @@ export function poisoning(view) {
   return { hidden, attempts, lookalikes: [...lookalikes] };
 }
 
+// One wording for the poisoning count, shared by the header, Signals and the
+// transfers table so the three never print different numbers.
+export function poisonLine(poisoning) {
+  const addresses = poisoning?.lookalikes?.length ?? 0;
+  const dust = poisoning?.attempts?.length ?? 0;
+  if (!dust) return '';
+  return `${addresses} lookalike ${addresses === 1 ? 'address' : 'addresses'} sent ${dust} dust ${dust === 1 ? 'transfer' : 'transfers'} (hidden)`;
+}
+
 export function withoutRows(view, hidden) {
   if (!hidden.size) return view;
   return { ...view, rows: view.rows.filter(row => !hidden.has(row.sig)) };

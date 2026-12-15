@@ -1,0 +1,19 @@
+/* A date heading opens each run of timeline rows that share a day. */
+.tl-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 10px 0 4px;
+  padding: 5px 0 4px;
+  list-style: none;
+  background: var(--st-bg);
+  border-bottom: 1px solid var(--st-border);
+}
+
+.tl-day span {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--st-text-3);
+}

@@ -4,6 +4,7 @@
 // the summary, the history chart and the chronology all read this object, so
 // they can never disagree on a count, a range or an active day.
 import { dayKey } from '@/lib/trace-time';
+import { poisonLine as poisonText } from '@/lib/trace-insights';
 
 const pad = value => String(value).padStart(2, '0');
 
@@ -56,7 +57,10 @@ export function traceScope(view, { zone = 'utc', poisoned = null } = {}) {
   const days = first && last ? daySpan(first, last, zone).map(day => ({ day, count: counts.get(day) ?? 0 })) : [];
   const peak = days.reduce((best, day) => (day.count > best.count ? day : best), days[0] ?? null);
   const excluded = failed + dust;
-  const reasons = [failed ? 'failed' : '', dust ? 'lookalike dust' : ''].filter(Boolean).join(', ');
+  const lookalikes = new Set((poisoned?.attempts ?? []).map(attempt => attempt.lookalike)).size;
+  // One line for the poisoning count, worded the same wherever it appears.
+  const poisonLine = poisonText(poisoned);
+  const reasons = [failed ? `${failed} failed` : '', poisonLine].filter(Boolean).join(', ');
   return {
     rows: analyzed,
     total: rows.length,
@@ -67,8 +71,27 @@ export function traceScope(view, { zone = 'utc', poisoned = null } = {}) {
     days,
     activeDays: days.filter(day => day.count > 0).length,
     peak,
+    poison: { addresses: lookalikes, dust, line: poisonLine },
     note: excluded
-      ? `${analyzed.length} analyzed (${excluded} excluded: ${reasons})`
+      ? `${analyzed.length} analyzed · excluded: ${reasons}`
       : `${analyzed.length} analyzed`,
   };
+}
+
+// The observed range of a peer set, in one zone: the first and last transfer,
+// the calendar days they span, the days that actually saw activity and the
+// busiest day. The Timing card and the transfer history both read this.
+export function observedRange(peers, zone = 'utc') {
+  const times = [];
+  for (const peer of peers.values()) for (const dir of ['in', 'out']) for (const item of peer[dir]) if (item.t.time > 0) times.push(item.t.time);
+  if (!times.length) return null;
+  const counts = new Map();
+  for (const time of times) {
+    const key = dayKey(time, zone);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+  const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  return { first, last, activeDays: counts.size, span: daySpan(first, last, zone).length, count: times.length, peak: ranked[0] ?? null };
 }

@@ -8,17 +8,21 @@ import { formatUsd, amountText } from '@/lib/trace-insights';
 import { short, tokenName } from '@/lib/trace-model';
 import { hopChain, hopAddress } from '@/lib/bridge-hops';
 import { explorerTxUrl } from '@/lib/cross-chain-config';
+import { clockText, dayKey, zoneLabel } from '@/lib/trace-time';
 import PriceChip from '@/components/trace/PriceChip';
+import '@/components/trace/timeline-zone.css';
 
-const localDate = seconds => new Date(seconds * 1000).toLocaleDateString('en-CA');
-const localTime = seconds => new Date(seconds * 1000).toLocaleString('en-US', { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+// Every time in the timeline is read in the document's chosen zone and carries
+// that zone's label, and the list is grouped by date in the same zone.
+const dayOf = (seconds, zone) => dayKey(seconds, zone) ?? '';
+const timeOf = (seconds, zone) => clockText(seconds, zone);
 
 const emptyEvent = { chain: 'ethereum', at: '', amount_usd: '', token: '', address: '', note: '' };
 
 // A trace can hold thousands of flows; the document stays readable by paging the list.
 const PAGE_SIZE = 50;
 
-export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy, chips = null, root = '' }) {
+export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy, chips = null, root = '', zone = 'utc' }) {
   const [chain, setChain] = useState('all');
   const [minUsd, setMinUsd] = useState('');
   const [token, setToken] = useState('all');
@@ -36,38 +40,38 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     if (minUsd && (entry.usd == null || entry.usd < Number(minUsd))) return false;
     if (token !== 'all' && entry.token !== token) return false;
     if (category !== 'all' && labelFor(entry.counterparty)?.category !== category) return false;
-    const day = localDate(entry.time);
+    const day = dayOf(entry.time, zone);
     if (from && day < from) return false;
     if (to && day > to) return false;
     return true;
-  }), [entries, minUsd, token, category, from, to, labelFor]);
+  }), [entries, minUsd, token, category, from, to, labelFor, zone]);
 
   const manual = useMemo(() => events.filter(event => {
-    const day = new Date(event.at).toLocaleDateString('en-CA');
+    const day = dayOf(Math.floor(new Date(event.at).getTime() / 1000), zone);
     if (from && day < from) return false;
     if (to && day > to) return false;
     if (token !== 'all' && (event.token ?? '') !== token) return false;
     if (category !== 'all') return false;
     return true;
-  }), [events, from, to, token, category]);
+  }), [events, from, to, token, category, zone]);
 
   // Cross-chain hops sit in the same list as on-chain flows and manual events.
   const bridgeRows = useMemo(() => bridges.filter(hop => {
     if (minUsd) return false;
     if (token !== 'all' && hop.token !== token) return false;
     if (category !== 'all') return false;
-    const day = localDate(hop.time);
+    const day = dayOf(hop.time, zone);
     if (from && day < from) return false;
     if (to && day > to) return false;
     return true;
-  }), [bridges, minUsd, token, category, from, to]);
+  }), [bridges, minUsd, token, category, from, to, zone]);
 
   const evmRows = useMemo(() => crossChainEntries.filter(entry => {
-    const day = localDate(entry.time);
+    const day = dayOf(entry.time, zone);
     if (from && day < from) return false;
     if (to && day > to) return false;
     return true;
-  }), [crossChainEntries, from, to]);
+  }), [crossChainEntries, from, to, zone]);
 
   const rows = useMemo(() => [
     ...(chain === 'evm' ? [] : filtered.map(entry => ({ kind: 'chain', time: entry.time, entry }))),
@@ -82,6 +86,17 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
   const current = Math.min(page, pages - 1);
   const start = current * PAGE_SIZE;
   const visible = useMemo(() => rows.slice(start, start + PAGE_SIZE), [rows, start]);
+
+  // A date heading opens each run of rows that fall on the same day.
+  const displayed = useMemo(() => {
+    const out = [];
+    visible.forEach((row, index) => {
+      const day = dayOf(row.time, zone);
+      if (index === 0 || dayOf(visible[index - 1].time, zone) !== day) out.push({ kind: 'day', day, time: row.time, key: `day-${day}` });
+      out.push(row);
+    });
+    return out;
+  }, [visible, zone]);
 
   async function submit(event) {
     event.preventDefault();
@@ -111,16 +126,16 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
       <label>Min USD <input type="number" min="0" step="1" value={minUsd} onChange={event => setMinUsd(event.target.value)} placeholder="0"/></label>
       <label>Token <select value={token} onChange={event => setToken(event.target.value)}><option value="all">All tokens</option>{tokens.map(item => <option key={item} value={item}>{tokenName(item)}</option>)}</select></label>
       <label>Counterparty label <select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Any label</option>{categoryOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-      <label>From <input type="date" value={from} onChange={event => setFrom(event.target.value)}/></label>
-      <label>To <input type="date" value={to} onChange={event => setTo(event.target.value)}/></label>
+      <label>From ({zoneLabel(zone)}) <input type="date" value={from} onChange={event => setFrom(event.target.value)}/></label>
+      <label>To ({zoneLabel(zone)}) <input type="date" value={to} onChange={event => setTo(event.target.value)}/></label>
       <button type="button" className="st-btn-quiet" onClick={() => { setMinUsd(''); setToken('all'); setCategory('all'); setFrom(''); setTo(''); }}>Clear filters</button>
     </div>
 
     {gaps.length > 0 && <ul className="tl-gaps">{gaps.map(gap => <li key={gap.key}>{gap.text}</li>)}</ul>}
 
     <ol className="tl-list">
-      {visible.map(row => row.kind === 'chain' ? <li key={row.entry.key} className={largestKeys.has(row.entry.key) ? 'tl-row tl-largest' : 'tl-row'}>
-        <div className="tl-when"><time dateTime={new Date(row.entry.time * 1000).toISOString()}>{localTime(row.entry.time)}</time><span>{localDate(row.entry.time)}</span></div>
+      {displayed.map(row => row.kind === 'day' ? <li key={row.key} className="tl-day"><span>{row.day} · {zoneLabel(zone)}</span></li> : row.kind === 'chain' ? <li key={row.entry.key} className={largestKeys.has(row.entry.key) ? 'tl-row tl-largest' : 'tl-row'}>
+        <div className="tl-when"><time dateTime={new Date(row.entry.time * 1000).toISOString()}>{timeOf(row.entry.time, zone)}</time><span>{dayOf(row.entry.time, zone)}</span></div>
         <div className="tl-what">
           <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
           <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
@@ -129,7 +144,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
           <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
         </div>
       </li> : row.kind === 'bridge' ? <li key={row.hop.key} className="tl-row tl-bridge">
-        <div className="tl-when"><time dateTime={new Date(row.hop.time * 1000).toISOString()}>{localTime(row.hop.time)}</time><span>{localDate(row.hop.time)}</span></div>
+        <div className="tl-when"><time dateTime={new Date(row.hop.time * 1000).toISOString()}>{timeOf(row.hop.time, zone)}</time><span>{dayOf(row.hop.time, zone)}</span></div>
         <div className="tl-what">
           <span className={`tl-dir tl-dir--${row.hop.direction === 'in' ? 'in' : 'out'}`}>{row.hop.direction === 'in' ? 'In' : 'Out'}</span>
           <span className="tl-bridge-label">Bridge transfer {row.hop.direction === 'in' ? 'received' : 'detected'} · {row.hop.bridgeName}</span>
@@ -139,7 +154,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
           <a className="tl-link" href={row.hop.explorerUrl} target="_blank" rel="noreferrer">{short(row.hop.signature)} ↗</a>
         </div>
       </li> : row.kind === 'evm' ? <li key={row.evm.key} className="tl-row tl-evm">
-        <div className="tl-when"><time dateTime={new Date(row.evm.time * 1000).toISOString()}>{localTime(row.evm.time)}</time><span>{localDate(row.evm.time)}</span></div>
+        <div className="tl-when"><time dateTime={new Date(row.evm.time * 1000).toISOString()}>{timeOf(row.evm.time, zone)}</time><span>{dayOf(row.evm.time, zone)}</span></div>
         <div className="tl-what">
           <span className="xc-chip">{row.evm.chainName}</span>
           <span className="tl-bridge-label">
@@ -152,7 +167,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
           {row.evm.hash && <a className="tl-link" href={explorerTxUrl(row.evm.chainId, row.evm.hash)} target="_blank" rel="noreferrer">{short(row.evm.hash)} ↗</a>}
         </div>
       </li> : <li key={row.event.id} className="tl-row tl-manual">
-        <div className="tl-when"><time dateTime={row.event.at}>{localTime(row.time)}</time><span>{localDate(row.time)}</span></div>
+        <div className="tl-when"><time dateTime={row.event.at}>{timeOf(row.time, zone)}</time><span>{dayOf(row.time, zone)}</span></div>
         <div className="tl-what">
           <span className="tl-chain">{row.event.chain}</span>
           {row.event.amount_usd != null && <span className="tl-amount mono">{formatUsd(row.event.amount_usd)}</span>}

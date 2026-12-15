@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { graphActivate } from '@/components/neuron/NeuronSoma';
 
 // Multiple fine strands describe one connection. They never introduce intermediate nodes.
-export default function NeuronFilaments({edges,points,width,active,onEdge,labels,directed}) {
+export default function NeuronFilaments({edges,points,width,active,onEdge,labels,directed,labelsOnHover=false}) {
+ const [hovered,setHovered]=useState(null);
  const count=edges.length>120?3:edges.length>45?5:9;
  const pairs=new Set(edges.map(e=>`${e.source}>${e.target}`));
  const items=[];
@@ -17,7 +19,7 @@ export default function NeuronFilaments({edges,points,width,active,onEdge,labels
  // label, and a smaller one that would overlap it falls back to its hover title.
  const placed=[];
  const anchors=new Set();
- [...items].sort((p,q)=>(q.edge.weight??0)-(p.edge.weight??0)).forEach(item=>{
+ if(!labelsOnHover)[...items].sort((p,q)=>(q.edge.weight??0)-(p.edge.weight??0)).forEach(item=>{
   if(!item.edge.label)return;
   if(placed.every(([px,py])=>Math.abs(px-item.x)>52||Math.abs(py-item.y)>13)){
    placed.push([item.x,item.y]);
@@ -30,11 +32,16 @@ export default function NeuronFilaments({edges,points,width,active,onEdge,labels
   const label=edge.label||edge.ariaLabel||`${labels.get(edge.source)} to ${labels.get(edge.target)}`;
   // Value moved thickens the filament; a heavier connection is a larger amount.
   const weight=edge.weight??0;
+  // With hover labels on, a label is drawn only for the edge under the cursor or
+  // the selected one, so labels never collide or run past the frame.
+  const showLabel=labelsOnHover?(hovered===edge.id||chosen):anchors.has(edge.id);
   return <g key={edge.id} opacity={edge.weak ? .23 : 1}><title>{edge.ariaLabel||label}</title>
    <g fill="none" stroke={color} pointerEvents="none">{Array.from({length:count},(_,k)=><path key={k} d={path(((k/(count-1))-.5)*Math.min(60,len*.42))} strokeWidth={(chosen?.95:.65)*(1+weight*1.3)} opacity={chosen?.35:.24}/>)}<path d={path()} opacity={chosen?.94:.53} strokeWidth={(chosen?1.8:1)*(1+weight*1.6)}/></g>
    {directed&&!edge.relation&&len>22&&<path d="M-5,-3 L3,0 -5,3 -3,0Z" fill={color} transform={`translate(${x} ${y}) rotate(${angle})`}/>}
-   {edge.label&&anchors.has(edge.id)&&<text className="instrument-edge-label" textAnchor="middle" x={x} y={y-7}>{edge.label}</text>}
-   {onEdge&&<path className="neuron-edge-hit neuron-hit" d={path()} role="button" tabIndex={0} aria-label={label} onClick={e=>onEdge(e,edge)} onKeyDown={e=>graphActivate(e,ev=>onEdge(ev,edge))}/>}
+   {edge.label&&showLabel&&<text className="instrument-edge-label" textAnchor="middle" x={x} y={y-7}>{edge.label}</text>}
+   {(onEdge||labelsOnHover)&&<path className="neuron-edge-hit neuron-hit" d={path()} role={onEdge?'button':undefined} tabIndex={onEdge?0:undefined} aria-label={label}
+     onMouseEnter={()=>setHovered(edge.id)} onMouseLeave={()=>setHovered(h=>(h===edge.id?null:h))}
+     onClick={e=>onEdge&&onEdge(e,edge)} onKeyDown={e=>onEdge&&graphActivate(e,ev=>onEdge(ev,edge))}/>}
   </g>;
  })}</g>;
 }

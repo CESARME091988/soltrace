@@ -28,6 +28,8 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
   const relayUnresolved = hop.crossChain?.relay && !hop.crossChain?.dest;
   const detail = inbound ? 'Source' : hop.bridgeId === 'cctp' ? 'Mint recipient' : 'Destination';
   const addressLabel = detail === 'Mint recipient' ? 'Mint recipient' : `${detail} address`;
+  // On an inbound hop the other chain's transaction is the source, not a destination.
+  const sourceTx = hop.sourceTxHash || hop.destTxHash;
   return <li>
     <div className="bridge-head">
       <span className="bridge-name">
@@ -35,7 +37,7 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
         {chain ? ` · ${chain}` : ''}
         <span className="bridge-direction">{inbound ? 'in' : 'out'}</span>
       </span>
-      <time dateTime={new Date(hop.time * 1000).toISOString()}>{utc(hop.time).replace(' UTC', '')}</time>
+      <time dateTime={new Date(hop.time * 1000).toISOString()}>{utc(hop.time)}</time>
     </div>
     <p className="bridge-amount mono">
       {inbound ? 'Received' : 'Sent'} {amountText(hop.units, hop.decimals, hop.token)}
@@ -49,7 +51,12 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
       {hop.routedVia && ` · routed through ${hop.routedVia}`}
     </p>
     {hop.bridgeOrderId && <p className="bridge-meta">Order id <span className="mono">{hop.bridgeOrderId}</span></p>}
-    {address && <p className="bridge-meta">{addressLabel}: <span className="mono">{address}</span></p>}
+    {address && !inbound && <p className="bridge-meta">{addressLabel}: <span className="mono">{address}</span></p>}
+    {inbound && <p className="bridge-meta">
+      Source chain {chain || 'not available'}
+      {' · '}source tx {sourceTx ? <span className="mono">{short(sourceTx)}</span> : 'not available'}
+      {' · '}{address ? <>source sender <span className="mono">{address}</span></> : 'Source address not available'}
+    </p>}
     {hop.enrichment === 'pending' && <p className="bridge-meta">{detail} details are still resolving.</p>}
     {hop.enrichment === 'unavailable' && <p className="bridge-meta">{detail} details unavailable. View on {hop.explorerName}.</p>}
     {!inbound && hop.crossChain && <CrossChainExitDetail hop={hop} onOpenWallet={onOpenWallet} onHint={onHint} status={status}/>}
@@ -66,12 +73,14 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
       </div>
     )}
     <div className="bridge-links">
-      <span className="mono" title={hop.signature}>Tx {short(hop.signature)}</span>
-      <a href={hop.explorerUrl} target="_blank" rel="noreferrer">
+      {!inbound && <span className="mono" title={hop.signature}>Tx {short(hop.signature)}</span>}
+      {!inbound && <a href={hop.explorerUrl} target="_blank" rel="noreferrer">
         {hop.explorerName} <ExternalLink size={12} aria-hidden="true"/>
-      </a>
-      {hop.destTxHash && <a href={destChainId ? explorerTxUrl(destChainId, hop.destTxHash) : hop.explorerUrl} target="_blank" rel="noreferrer">Destination tx {short(hop.destTxHash)} <ExternalLink size={12} aria-hidden="true"/></a>}
-      {hop.explorerName !== 'Solscan' && <a href={`https://solscan.io/tx/${hop.signature}`} target="_blank" rel="noreferrer">Solscan <ExternalLink size={12} aria-hidden="true"/></a>}
+      </a>}
+      {inbound
+        ? <a href={`https://solscan.io/tx/${hop.signature}`} target="_blank" rel="noreferrer">Solana tx {short(hop.signature)} <ExternalLink size={12} aria-hidden="true"/></a>
+        : hop.destTxHash && <a href={destChainId ? explorerTxUrl(destChainId, hop.destTxHash) : hop.explorerUrl} target="_blank" rel="noreferrer">Destination tx {short(hop.destTxHash)} <ExternalLink size={12} aria-hidden="true"/></a>}
+      {!inbound && hop.explorerName !== 'Solscan' && <a href={`https://solscan.io/tx/${hop.signature}`} target="_blank" rel="noreferrer">Solscan <ExternalLink size={12} aria-hidden="true"/></a>}
     </div>
   </li>;
 }

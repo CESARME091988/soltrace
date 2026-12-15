@@ -34,11 +34,13 @@ async function copy(value, message) {
 export default function AddressPair({ lookalike, real }) {
   const a = parts(lookalike);
   const b = parts(real);
+  // The real counterparty always leads, so the same row reads the same way in
+  // every example and the copy target is never the attacker's address.
   return <p className="poison-pair">
+    <span className="mono poison-real" title={real}><Chars text={b.head} other={a.head}/>{b.trimmed && '…'}<Chars text={b.tail} other={a.tail}/></span>
+    <button type="button" className="poison-copy" aria-label="Copy the real counterparty address" title="Copy the real counterparty address" onClick={() => copy(real, 'Real address copied.')}><Copy size={11} aria-hidden="true"/></button>
+    <span className="poison-copies">copied by</span>
     <span className="mono poison-lookalike" title={lookalike}><Chars text={a.head} other={b.head}/>{a.trimmed && '…'}<Chars text={a.tail} other={b.tail}/></span>
     <button type="button" className="poison-copy" aria-label="Copy the lookalike address" title="Copy the lookalike address" onClick={() => copy(lookalike, 'Lookalike address copied.')}><Copy size={11} aria-hidden="true"/></button>
-    <span className="poison-copies">copies</span>
-    <span className="mono poison-real" title={real}><Chars text={b.head} other={a.head}/>{b.trimmed && '…'}<Chars text={b.tail} other={a.tail}/></span>
-    <button type="button" className="poison-copy" aria-label="Copy the real address" title="Copy the real address" onClick={() => copy(real, 'Real address copied.')}><Copy size={11} aria-hidden="true"/></button>
   </p>;
 }
