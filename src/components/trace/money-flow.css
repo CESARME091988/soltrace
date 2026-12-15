@@ -58,7 +58,7 @@
 }
 .mf-crumb button:hover { text-decoration: underline; }
 
-.mf-main { display: grid; grid-template-columns: minmax(0, 1fr) 306px; gap: 12px; align-items: start; }
+.mf-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw, 430px); gap: 12px; align-items: start; }
 .mf-graph {
   position: relative;
   min-width: 0;
@@ -138,7 +138,7 @@
 .mf-panel h4 { margin: 2px 0; font-size: 13.5px; font-weight: 650; color: var(--st-text, #f1f5f9); }
 .mf-panel code {
   display: block;
-  max-width: 230px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -148,7 +148,7 @@
 }
 .mf-close { color: var(--st-text-3, #94a3b8); padding: 2px; border-radius: 6px; }
 .mf-close:hover { color: var(--st-text, #f1f5f9); background: rgba(255, 255, 255, 0.08); }
-.mf-panel-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 8px; margin: 0; }
+.mf-panel-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 7px 8px; margin: 0; }
 .mf-panel-figs dt { font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--st-text-3, #94a3b8); }
 .mf-panel-figs dd {
   margin: 2px 0 0;
@@ -174,7 +174,7 @@
 }
 .mf-panel-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .mf-panel-actions .st-btn-quiet { height: 27px; padding: 0 8px; font-size: 10.5px; }
-.mf-transfers { max-height: 260px; overflow: auto; }
+.mf-transfers { max-height: 260px; overflow: auto; padding-right: 8px; scrollbar-gutter: stable; }
 .mf-transfers ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .mf-transfers li {
   display: grid;
