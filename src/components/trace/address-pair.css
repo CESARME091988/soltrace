@@ -1,0 +1,61 @@
+.poison-pair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--st-text-2);
+}
+
+.poison-lookalike {
+  color: var(--st-danger);
+}
+
+.poison-real {
+  color: var(--st-text);
+}
+
+.poison-diff {
+  background: rgba(240, 82, 104, 0.22);
+  color: var(--st-danger);
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: 600;
+}
+
+.poison-copies {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--st-text-3);
+}
+
+.poison-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--st-border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--st-text-3);
+  cursor: pointer;
+}
+
+.poison-copy:hover {
+  color: var(--st-emerald);
+  border-color: var(--st-emerald);
+}
+
+/* The zone switch sits with the view switch, quieter than it. */
+.trace-view-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--st-border);
+}

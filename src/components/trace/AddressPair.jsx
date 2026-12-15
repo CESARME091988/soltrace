@@ -1,5 +1,6 @@
 import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
+import '@/components/trace/address-pair.css';
 
 const HEAD = 6;
 const TAIL = 6;

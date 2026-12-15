@@ -10,7 +10,8 @@ import useLabelBook from '@/hooks/useLabelBook';
 import TraceFindings from '@/components/trace/TraceFindings';
 import TraceWindowNote from '@/components/trace/TraceWindowNote';
 import WalletChronology from '@/components/trace/WalletChronology';
-import { dailyTransfers, utcDay } from '@/lib/trace-daily';
+import { traceScope } from '@/lib/trace-scope';
+import { dayKey, zoneLabel, ZONE_OPTIONS } from '@/lib/trace-time';
 import { traceDepthLabel } from '@/lib/trace-model';
 import DocBand from '@/components/workspace/DocBand';
 import DocIdentity from '@/components/workspace/DocIdentity';
@@ -102,15 +103,19 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const poisoned = useMemo(() => poisoning(view), [view]);
   const clean = useMemo(() => withoutRows(view, poisoned.hidden), [view, poisoned]);
   const full = useMemo(() => traceFindings(clean), [clean]);
-  const days = useMemo(() => dailyTransfers(full.peers), [full]);
   const [day, setDay] = useState(null);
-  const scoped = useMemo(() => day ? { ...clean, rows: clean.rows.filter(row => utcDay(row.time) === day) } : clean, [clean, day]);
+  // UTC everywhere unless the reader asks for local time; every label says which.
+  const [zone, setZone] = useState('utc');
+  // One list the whole document counts from, so the header, the history bars and
+  // the chronology can never disagree on a total, a range or an active day.
+  const scope = useMemo(() => traceScope(view, { zone, poisoned }), [view, zone, poisoned]);
+  const scoped = useMemo(() => day ? { ...clean, rows: clean.rows.filter(row => dayKey(row.time, zone) === day) } : clean, [clean, day, zone]);
   const findings = useMemo(() => day ? traceFindings(scoped) : full, [full, scoped, day]);
   // The transfers table keeps the poisoning rows so the toggle can reveal them.
   const allPeers = useMemo(() => traceFindings(view).peers, [view]);
   const tablePeers = useMemo(() => day
-    ? traceFindings({ ...view, rows: view.rows.filter(row => utcDay(row.time) === day) }).peers
-    : allPeers, [view, day, allPeers]);
+    ? traceFindings({ ...view, rows: view.rows.filter(row => dayKey(row.time, zone) === day) }).peers
+    : allPeers, [view, day, zone, allPeers]);
   // Detection runs on the dust-filtered rows; destination details resolve in
   // the background and never block the document.
   const hops = useMemo(() => bridgeHops(clean, { hidden: poisoned.hidden }), [clean, poisoned]);
@@ -275,8 +280,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     {
       id: 'summary',
       title: 'Investigation summary',
-      note: day ? `Showing ${day} UTC. Holdings are current; sharing and export cover the full trace.` : 'What the retrieved transactions show about this wallet.',
-      body: <div className="doc-body space-y-4"><TraceWindowNote value={view.window}/><TraceFindings findings={findings} partial={partial}/><WalletChronology peers={findings.peers} root={view.root}/></div>,
+      note: day ? `Showing ${day} ${zoneLabel(zone)}. Holdings are current; sharing and export cover the full trace.` : 'What the retrieved transactions show about this wallet.',
+      body: <div className="doc-body space-y-4"><TraceWindowNote value={view.window}/><TraceFindings findings={findings} partial={partial}/><WalletChronology peers={findings.peers} root={view.root} zone={zone}/></div>,
     },
     {
       id: 'signals',
@@ -285,11 +290,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       body: <div className="doc-body"><TraceSignals deposits={deposits} poisoning={poisoned} labelFor={labelFor}/></div>,
     },
     { id: 'holdings', title: 'Holdings', note: 'Current Solana balances for the searched wallet.', body: <div className="doc-body"><TraceHoldings query={balances}/></div> },
-    ...(days.length ? [{
+    ...(scope.days.length ? [{
       id: 'history',
       title: 'History',
-      note: 'Finalized direct transfers to or from the searched wallet, grouped by UTC day.',
-      body: <div className="doc-body"><TraceHistory days={days} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
+      note: `Finalized direct transfers to or from the searched wallet, grouped by ${zoneLabel(zone)} day.`,
+      body: <div className="doc-body"><TraceHistory days={scope.days} activeDays={scope.activeDays} peak={scope.peak} zone={zone} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
     }] : []),
     ...(clean.rows.length && graphAllowed !== false ? [{
       id: 'counterparties',
@@ -356,7 +361,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const fullView = mode === 'full';
   const figures = [
     `${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`,
-    `${view.rows.length} transactions`,
+    scope.note,
     traceDepthLabel(view.depth),
     `${bridged.length} bridged out`,
   ];
@@ -377,13 +382,16 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       <button type="button" data-active={fullView} onClick={() => { setMode('full'); setOpenId(null); }}>
         <List size={14} aria-hidden="true"/> Full investigation
       </button>
+      <span className="trace-view-zone" role="group" aria-label="Time zone">
+        {ZONE_OPTIONS.map(([value, label]) => <button key={value} type="button" data-active={zone === value} onClick={() => { setZone(value); setDay(null); }}>{label}</button>)}
+      </span>
     </div>
     {fullView ? <>
       <nav className="doc-sections" aria-label="Investigation sections">
         {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
         <a href="#evidence">Evidence</a>
       </nav>
-      {sections.map((section, index) => <DocBand key={section.id} id={section.id} index={String(index + 1).padStart(2, '0')} title={section.title} note={day && ['counterparties','transfers','history'].includes(section.id) ? `${day} UTC · ${section.note}` : section.note}>{section.body}</DocBand>)}
+      {sections.map((section, index) => <DocBand key={section.id} id={section.id} index={String(index + 1).padStart(2, '0')} title={section.title} note={day && ['counterparties','transfers','history'].includes(section.id) ? `${day} ${zoneLabel(zone)} · ${section.note}` : section.note}>{section.body}</DocBand>)}
       <DocEvidence id="evidence" sources={sources}/>
     </> : activeSection
       ? <SectionView sections={sections} section={activeSection} onBack={() => setOpenId(null)} onOpen={openSection}/>
