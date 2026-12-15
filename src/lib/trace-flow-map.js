@@ -21,12 +21,12 @@ function amountLabel(transfers) {
   return top ? `${formatUnits(top.units, top.decimals)} ${tokenName(top.token)}` : '';
 }
 
-export function walletFlowGraph(wallet, peers, root = wallet) {
+export function walletFlowGraph(wallet, peers, root = wallet, limit = 6) {
   const nodes = [node(wallet, short(wallet), 0, 0, { address: wallet, calloutLabel: `Search wallet · ${short(wallet)}` }, true)];
   const edges = [];
   for (const direction of ['in', 'out']) {
     const inbound = direction === 'in';
-    const ranked = [...peers].filter(([, p]) => p[direction].length).sort((a, b) => b[1][direction].length - a[1][direction].length).slice(0, 6);
+    const ranked = [...peers].filter(([, p]) => p[direction].length).sort((a, b) => b[1][direction].length - a[1][direction].length).slice(0, limit);
     ranked.forEach(([address, p], i) => {
       const id=address;
       if(!nodes.some(n=>n.id===id))nodes.push(node(id, short(address), inbound ? -300 : 300, (i - (ranked.length - 1) / 2) * 72, { address, calloutLabel:`${short(address)} · ${amountLabel(p[direction])}` }, address === root));

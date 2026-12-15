@@ -131,6 +131,7 @@ function rowHop(row, root, bridge, viaRail) {
     sourceChain: '',
     destAddress: order?.receiver ?? '',
     sourceAddress: '',
+    sourceTxHash: '',
     destTxHash: '',
     status: '',
     bridgeOrderId: bridge.id === 'relay' ? relayOrderId(row) : '',
@@ -197,6 +198,7 @@ export function applyEnrichment(hops, rows) {
       next.receivedToken = extra.receivedToken ?? next.receivedToken;
     }
     if (extra.destTxHash) next.destTxHash = extra.destTxHash;
+    if (extra.sourceTxHash && !next.sourceTxHash) next.sourceTxHash = extra.sourceTxHash;
     if (extra.status) next.status = extra.status;
     if (extra.bridgeOrderId && !next.bridgeOrderId) next.bridgeOrderId = extra.bridgeOrderId;
     return next;

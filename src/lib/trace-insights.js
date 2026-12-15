@@ -107,6 +107,7 @@ export function poisoning(view) {
   }
   const hidden = new Set();
   const attempts = [];
+  const lookalikes = new Set();
   for (const row of view.rows) {
     for (const f of row.transfers) {
       if (!isDust(f)) continue;
@@ -116,10 +117,11 @@ export function poisoning(view) {
       if (!real) continue;
       hidden.add(row.sig);
       attempts.push({ signature: row.sig, time: row.time, lookalike, real, token: f.token, units: f.units, decimals: f.decimals });
+      lookalikes.add(lookalike);
       break;
     }
   }
-  return { hidden, attempts };
+  return { hidden, attempts, lookalikes: [...lookalikes] };
 }
 
 export function withoutRows(view, hidden) {

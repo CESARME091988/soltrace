@@ -44,6 +44,11 @@ async function wormhole(signature) {
       sourceChain: chainName('wormhole', properties.fromChain),
       destChain: chainName('wormhole', properties.toChain),
       sourceAddress: operation.sourceChain?.from ?? '',
+      // The tx on the other chain: for an inbound transfer that is the sender's
+      // transaction, and the queried signature is the Solana side.
+      sourceTxHash: operation.sourceChain?.transaction?.txHash && operation.sourceChain.transaction.txHash !== signature
+        ? operation.sourceChain.transaction.txHash
+        : '',
       destAddress: properties.toAddress ?? operation.content?.payload?.toAddress ?? '',
       receivedFormatted: amount ? `${amount} ${symbol ?? ''}`.trim() : '',
       receivedAmount: amount != null ? String(amount) : '',
@@ -64,6 +69,7 @@ async function mayan(signature) {
       sourceChain: chainName('mayan', json.sourceChain),
       destChain: chainName('mayan', json.destChain),
       sourceAddress: json.sourceAddress ?? '',
+      sourceTxHash: json.sourceTxHash ?? '',
       destAddress: json.destAddress ?? '',
       receivedFormatted: json.toAmount != null && json.toTokenSymbol ? `${json.toAmount} ${json.toTokenSymbol}` : '',
       receivedAmount: json.toAmount != null ? String(json.toAmount) : '',
