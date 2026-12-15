@@ -33,8 +33,10 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
   const visiblePeers = useMemo(() => {
     const out = new Map();
     for (const [peer, flows] of peers) {
+      // Programs and token mints are drawn by the instrument itself when the
+      // toggle is on, so they never also become counterparty nodes.
+      if (infra.mints.has(peer) || infra.programs.has(peer)) continue;
       if (!showInfra) {
-        if (infra.mints.has(peer) || infra.programs.has(peer)) continue;
         const category = labelFor?.(peer)?.category;
         if (category === 'protocol' || category === 'dex_pool') continue;
       }
@@ -214,7 +216,7 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
       </>}
     </div>
     <TraceInstrument base={graph} view={view} label="Counterparty network" className="neuron-inline" valueLabels={graph.valueLabels}
-      selectedNode={address} selectedEdge={filament} labelsOnHover zone={zone}
+      selectedNode={address} selectedEdge={filament} labelsOnHover zone={zone} showInfra={showInfra}
       onWallet={(event, node) => {
         if (node.id.startsWith('evm:')) {
           const [, chainId, evmAddress] = node.id.split(':');

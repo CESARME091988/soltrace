@@ -1,8 +1,9 @@
-import { walletBalanceAmounts, walletBalanceTime } from '@/lib/wallet-balance-format';
+import { walletBalanceAmounts } from '@/lib/wallet-balance-format';
+import { timeText } from '@/lib/trace-time';
 
 const empty = value => /^0(?:\.0+)? /.test(value);
 
-export default function TraceHoldings({ query }) {
+export default function TraceHoldings({ query, zone = 'utc' }) {
   const balances = query.data;
   if (query.isPending) return <p className="doc-line" role="status">Checking current balances…</p>;
   const values = balances ? walletBalanceAmounts(balances) : [];
@@ -15,6 +16,6 @@ export default function TraceHoldings({ query }) {
       const [amount, symbol] = value.split(' ');
       return <div key={symbol}><small>{symbol}</small><strong>{amount}</strong></div>;
     })}
-    <p className="doc-figure-note">Checked <time dateTime={balances.checkedAt}>{walletBalanceTime(balances)}</time>. Current balances, separate from the transfers below.</p>
+    <p className="doc-figure-note">Checked <time dateTime={balances.checkedAt}>{timeText(Date.parse(balances.checkedAt) / 1000, zone)}</time>. Current balances, separate from the transfers below.</p>
   </div>;
 }

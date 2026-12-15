@@ -296,7 +296,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       note: 'Deposit-address and poisoning checks run on the retrieved pages only.',
       body: <div className="doc-body"><TraceSignals deposits={deposits} poisoning={poisoned} labelFor={labelFor} zone={zone}/></div>,
     },
-    { id: 'holdings', title: 'Holdings', note: 'Current Solana balances for the searched wallet.', body: <div className="doc-body"><TraceHoldings query={balances}/></div> },
+    { id: 'holdings', title: 'Holdings', note: 'Current Solana balances for the searched wallet.', body: <div className="doc-body"><TraceHoldings query={balances} zone={zone}/></div> },
     ...(historyDays.length ? [{
       id: 'history',
       title: 'History',

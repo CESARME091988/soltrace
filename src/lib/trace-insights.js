@@ -97,38 +97,58 @@ export const isDust = f => {
   return units < oneToken;
 };
 
-export function poisoning(view) {
-  // The addresses the wallet actually did business with. Dust-only senders are
-  // left out, so a lookalike can never be picked as the real counterparty.
-  const counterparts = new Map();
+// What each address did with the traced wallet: how many real (non-dust)
+// transfers it has and when it first appeared. Behaviour decides which side of a
+// lookalike pair is real, never the order the rows happen to arrive in.
+function addressBehaviour(view) {
+  const stats = new Map();
+  const entry = address => {
+    if (!stats.has(address)) stats.set(address, { nonDust: 0, dust: 0, firstNonDust: Infinity, first: Infinity });
+    return stats.get(address);
+  };
   for (const row of view.rows) {
+    const time = row.time > 0 ? row.time : Infinity;
     for (const f of row.transfers) {
-      if (isDust(f)) continue;
       const other = f.a === view.root ? f.b : f.b === view.root ? f.a : null;
       if (!other || other === view.root) continue;
-      counterparts.set(other, (counterparts.get(other) ?? 0) + 1);
+      const item = entry(other);
+      if (time < item.first) item.first = time;
+      if (isDust(f)) item.dust += 1;
+      else {
+        item.nonDust += 1;
+        if (time < item.firstNonDust) item.firstNonDust = time;
+      }
     }
   }
-  const rankedCounterparts = [...counterparts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'en'))
-    .map(([address]) => address);
+  return stats;
+}
+
+export function poisoning(view) {
+  const stats = addressBehaviour(view);
+  const addresses = [...stats.keys()];
   const hidden = new Set();
   const attempts = [];
   const lookalikes = new Set();
+  const unclear = new Set();
   for (const row of view.rows) {
     for (const f of row.transfers) {
       if (!isDust(f)) continue;
       const lookalike = f.b === view.root ? f.a : f.a === view.root ? f.b : null;
       if (!lookalike) continue;
-      const real = rankedCounterparts.find(address => nearMatch(address, lookalike));
-      if (!real) continue;
+      // The real side must be a lookalike address with real activity, and the dust
+      // address itself must have none. Anything else is left unlabeled.
+      const candidates = addresses
+        .filter(address => address !== lookalike && nearMatch(address, lookalike) && (stats.get(address)?.nonDust ?? 0) > 0)
+        .sort((a, b) => stats.get(a).firstNonDust - stats.get(b).firstNonDust);
+      const real = (stats.get(lookalike)?.nonDust ?? 0) > 0 || candidates.length !== 1 ? null : candidates[0];
       hidden.add(row.sig);
       attempts.push({ signature: row.sig, time: row.time, lookalike, real, token: f.token, units: f.units, decimals: f.decimals });
       lookalikes.add(lookalike);
+      if (!real) unclear.add(lookalike);
       break;
     }
   }
-  return { hidden, attempts, lookalikes: [...lookalikes] };
+  return { hidden, attempts, lookalikes: [...lookalikes], unclear: [...unclear] };
 }
 
 // One wording for the poisoning count, shared by the header, Signals and the

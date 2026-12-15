@@ -1,11 +1,13 @@
 import {short,tokenName} from '@/lib/trace-model';
 import {transferFact} from '@/lib/transfer-fact';
 // Instrument relationships are transaction-level context, never transfers to a program or mint.
-export function traceInstrument(base,root,rows,valueLabels=null){
+// showInfra turns the program and token-mint nodes on and off; with it off they are
+// never built, so the graph reads as counterparties only.
+export function traceInstrument(base,root,rows,valueLabels=null,showInfra=true){
  const owners=new Map(),direct=new Set(), extra=new Map(), relates=new Map();
  for(const n of base.nodes)for(const a of n.data.members??[n.data.address??n.id])owners.set(a,n.id);
  for(const e of base.edges){if(e.source===root)direct.add(e.target);if(e.target===root)direct.add(e.source);}
- for(const t of rows){if(t.failed)continue;for(const f of t.transfers){
+ if(showInfra)for(const t of rows){if(t.failed)continue;for(const f of t.transfers){
   const participants=new Set([owners.get(f.a),owners.get(f.b)].filter(a=>a&&(a===root||direct.has(a))));
   for(const [type,address] of [...(t.programs||[]).map(a=>['program',a]),...(f.token==='SOL'?[]:[['mint',f.token]])]){
    const id=`${type}:${address}`;

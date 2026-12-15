@@ -34,6 +34,13 @@ async function copy(value, message) {
 export default function AddressPair({ lookalike, real }) {
   const a = parts(lookalike);
   const b = parts(real);
+  // Nothing in the trace shows which side did real business, so the pair is
+  // reported as unclear instead of guessing at a copy target.
+  if (!real) return <p className="poison-pair">
+    <span className="mono poison-lookalike" title={lookalike}><Chars text={a.head}/>{a.trimmed && '…'}<Chars text={a.tail}/></span>
+    <button type="button" className="poison-copy" aria-label="Copy the lookalike address" title="Copy the lookalike address" onClick={() => copy(lookalike, 'Lookalike address copied.')}><Copy size={11} aria-hidden="true"/></button>
+    <span className="poison-copies">Unclear which is real</span>
+  </p>;
   // The real counterparty always leads, so the same row reads the same way in
   // every example and the copy target is never the attacker's address.
   return <p className="poison-pair">

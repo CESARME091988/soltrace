@@ -3,7 +3,17 @@
 // two sections can never look hours apart without saying why.
 export const ZONE_OPTIONS = [['utc', 'UTC'], ['local', 'Local']];
 
-export const zoneLabel = zone => (zone === 'local' ? 'Local' : 'UTC');
+// Local carries its offset, so a reader never has to guess which zone a "Local"
+// time is in. The offset follows the reader's clock, including daylight saving.
+export const zoneLabel = zone => {
+  if (zone !== 'local') return 'UTC';
+  const minutes = -new Date().getTimezoneOffset();
+  const sign = minutes < 0 ? '-' : '+';
+  const abs = Math.abs(minutes);
+  const hours = Math.floor(abs / 60);
+  const rest = abs % 60;
+  return `Local (UTC${sign}${hours}${rest ? `:${String(rest).padStart(2, '0')}` : ''})`;
+};
 
 const pad = value => String(value).padStart(2, '0');
 
