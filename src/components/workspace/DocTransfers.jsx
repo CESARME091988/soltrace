@@ -13,15 +13,19 @@ const directions = [['in', 'In'], ['out', 'Out']];
 // reached it, otherwise the same live estimate the timeline uses (a stablecoin
 // is $1 per token, SOL uses the current price), so a stablecoin row is never
 // blank. "unpriced" only shows when neither lookup knows the value.
-function AmountCell({ row, priceFor, zone }) {
+function AmountCell({ row, priceFor, zone, plain = false }) {
   const chip = priceFor?.(row);
   const amount = formatUnits(row.units, row.decimals);
+  if (plain) return <td className="mono">{amount}</td>;
   if (chip && chip.c !== 'unpriced') return <td className="mono">{amount}<PriceChip entry={chip} zone={zone}/></td>;
   if (row.usd != null) return <td className="mono">{amount}<span className="vm-chip vm-chip--nearest" title="Estimated with the same live price lookup the timeline uses: a stablecoin is $1 per token, SOL uses the current price.">{formatUsd(row.usd)}</span></td>;
   return <td className="mono">{amount}{chip ? <PriceChip entry={chip} zone={zone}/> : null}</td>;
 }
 
-export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, zone = 'utc' }) {
+export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, showUsd = false, zone = 'utc' }) {
+  // The public case file lists USD as its own column; elsewhere the value sits
+  // beside the amount as a chip.
+  const cols = showUsd ? [...columns.slice(0, 5), ['usd', 'USD'], ...columns.slice(5)] : columns;
   const [shown, setShown] = useState(defaults);
   const [limit, setLimit] = useState(40);
   const [query,setQuery] = useState('');
@@ -43,7 +47,7 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
       : <div className="doc-table-wrap">
         <table className="doc-table">
           <caption className="sr-only">Transfers</caption>
-          <thead><tr>{columns.map(([field,label]) => <th key={field} scope="col" aria-sort={sort.field === field ? (sort.order === 1 ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => reorder(field)} aria-label={`Sort by ${label}`}>{label} {sort.field === field ? (sort.order === 1 ? '↑' : '↓') : '↕'}</button></th>)}</tr></thead>
+          <thead><tr>{cols.map(([field,label]) => <th key={field} scope="col" aria-sort={sort.field === field ? (sort.order === 1 ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => reorder(field)} aria-label={`Sort by ${label}`}>{label} {sort.field === field ? (sort.order === 1 ? '↑' : '↓') : '↕'}</button></th>)}</tr></thead>
           <tbody>
             {list.map(row => <tr key={row.key} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
               onClick={onSelect ? () => onSelect(row) : undefined}
@@ -52,7 +56,8 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
               <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) && <LabelBadge label={labelFor(row.from)}/>}</td>
               <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) && <LabelBadge label={labelFor(row.to)}/>}</td>
               <td>{tokenName(row.token)}</td>
-              <AmountCell row={row} priceFor={priceFor} zone={zone}/>
+              <AmountCell row={row} priceFor={priceFor} zone={zone} plain={showUsd}/>
+              {showUsd && <td className="mono">{formatUsd(row.usd)}</td>}
               <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>
             </tr>)}
           </tbody>
