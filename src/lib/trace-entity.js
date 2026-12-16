@@ -70,10 +70,21 @@ export function mountTraceEntity(c) {
   let frame = 0;
   let last = -100;
   let visible = true;
+  // Interaction with the investigation settings adds a short burst of orbital
+  // speed that decays away. The geometry itself never changes.
+  let phase = 0;
+  let boost = 0;
+  let previous = performance.now();
+  const react = () => { boost = Math.min(2.4, boost + 1); };
+  window.addEventListener('soltrace:entity-react', react);
 
   function loop(ms) {
+    const delta = Math.min(0.12, Math.max(0, (ms - previous) / 1000));
+    previous = ms;
+    boost *= 0.94;
+    phase += delta * (1 + boost * 1.8);
     if (ms - last >= 33) {
-      draw(ms / 1000);
+      draw(phase);
       last = ms;
     }
     frame = requestAnimationFrame(loop);
@@ -86,7 +97,7 @@ export function mountTraceEntity(c) {
     frame = 0;
     if (!visible || document.hidden) return;
     frame = requestAnimationFrame(() => {
-      draw(performance.now() / 1000);
+      draw(phase);
       if (!motion.matches) frame = requestAnimationFrame(loop);
     });
   }
@@ -108,5 +119,6 @@ export function mountTraceEntity(c) {
     observer.disconnect();
     motion.removeEventListener('change', sync);
     document.removeEventListener('visibilitychange', sync);
+    window.removeEventListener('soltrace:entity-react', react);
   };
 }

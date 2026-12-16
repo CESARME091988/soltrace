@@ -12,7 +12,7 @@ import TraceWindowNote from '@/components/trace/TraceWindowNote';
 import WalletChronology from '@/components/trace/WalletChronology';
 import { observedRange, traceScope } from '@/lib/trace-scope';
 import { dayKey, zoneLabel, ZONE_OPTIONS } from '@/lib/trace-time';
-import { traceDepthLabel } from '@/lib/trace-model';
+import { traceDepthLabel, tokenName } from '@/lib/trace-model';
 import DocBand from '@/components/workspace/DocBand';
 import DocIdentity from '@/components/workspace/DocIdentity';
 import DocEvidence from '@/components/workspace/DocEvidence';
@@ -49,6 +49,10 @@ import InvestigationMap from '@/components/trace/InvestigationMap';
 import SectionView from '@/components/trace/SectionView';
 import { Bot, List, Network } from 'lucide-react';
 import TraceNarrator from '@/components/trace-guide/TraceNarrator';
+import TraceBriefing from '@/components/trace/TraceBriefing';
+import TraceTransactionPanel from '@/components/trace/TraceTransactionPanel';
+import { buildBriefing } from '@/lib/trace-briefing';
+import useLiveNarration from '@/hooks/useLiveNarration';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -180,6 +184,77 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [peer, setPeer] = useState(null);
   const [filament, setFilament] = useState(null);
   const partial = view.remaining > 0;
+  // Two counterparties carrying most of one token's observed outflow. Built from
+  // the same flows the report prints; null when no such concentration exists.
+  const concentration = useMemo(() => {
+    const tokens = new Map();
+    for (const [, flows] of full.peers) {
+      for (const flow of flows.out) {
+        const entry = tokens.get(flow.token) ?? { decimals: 0, total: 0n, peers: new Map() };
+        entry.decimals = Math.max(entry.decimals, flow.decimals);
+        tokens.set(flow.token, entry);
+      }
+    }
+    let best = null;
+    for (const [token, entry] of tokens) {
+      for (const [address, flows] of full.peers) {
+        const sum = flows.out
+          .filter(flow => flow.token === token)
+          .reduce((total, flow) => total + BigInt(flow.units) * 10n ** BigInt(entry.decimals - flow.decimals), 0n);
+        if (sum > 0n) { entry.peers.set(address, sum); entry.total += sum; }
+      }
+      if (entry.total <= 0n || entry.peers.size < 2) continue;
+      const top = [...entry.peers.values()].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)).slice(0, 2);
+      const share = Number(((top[0] + top[1]) * 100n) / entry.total);
+      if (share >= 50 && (!best || share > best.share)) best = { token: tokenName(token), share };
+    }
+    return best;
+  }, [full]);
+  // Narration for the lifecycle, fed by state this report already holds.
+  const live = useMemo(() => ({
+    pages: view.pages,
+    budget: view.budget,
+    remaining: view.remaining,
+    stopped: !!view.stopped,
+    busy,
+    wait,
+    complete: !busy && !view.stopped && view.remaining === 0 && view.pages > 0,
+    budgetReached: /Page budget reached/.test(view.msg ?? ''),
+    peers: full.peers.size,
+    txns: new Set(view.rows.map(row => row.sig)).size,
+    bridges: linkedBridged.length,
+    deposits: deposits.length,
+    priced: priced?.summary ? { pricedCount: priced.summary.pricedCount, unpricedCount: priced.summary.unpricedCount } : null,
+    enrichmentDone: hops.length > 0 && bridgeLookup.pending === 0,
+    concentration,
+  }), [view, busy, wait, full, linkedBridged, deposits, priced, hops, bridgeLookup.pending, concentration]);
+  const liveLine = useLiveNarration(live);
+  // The briefing presents itself once capture stops; it needs no request.
+  const briefing = useMemo(() => (!busy && view.pages > 0 ? buildBriefing({
+    view, findings: full, entries, largest, deposits, bridged: linkedBridged, priced, poisoned, labelFor,
+    range: fullRange, zone, partial, concentration,
+  }) : null), [busy, view, full, entries, largest, deposits, linkedBridged, priced, poisoned, labelFor, fullRange, zone, partial, concentration]);
+  // A selected transfer inside one transaction, with the context it replaced so
+  // returning restores exactly what was open before.
+  const [transfer, setTransfer] = useState(null);
+  const [transferReturn, setTransferReturn] = useState(null);
+  const selectTransfer = descriptor => {
+    const row = view.rows.find(item => item.sig === descriptor.signature);
+    if (!row) return;
+    const legs = (row.transfers ?? []).map((flow, index) => ({ ...flow, from: flow.a, to: flow.b, id: `${row.sig}:${index}` }));
+    if (!legs.length) return;
+    const leg = legs.find(item => item.from === descriptor.from && item.to === descriptor.to && item.units === descriptor.units) ?? legs[0];
+    setTransferReturn(current => current ?? { peer, filament });
+    setTransfer({ row, legs, legId: leg.id });
+    setFilament(`path:${descriptor.direction}:${descriptor.peer}`);
+  };
+  const closeTransfer = () => {
+    setTransfer(null);
+    if (transferReturn) { setPeer(transferReturn.peer); setFilament(transferReturn.filament); }
+    setTransferReturn(null);
+  };
+  const selectedLeg = transfer ? transfer.legs.find(item => item.id === transfer.legId) ?? transfer.legs[0] : null;
+  const legChip = transfer && selectedLeg ? priceFor?.({ signature: transfer.row.sig, from: selectedLeg.from, to: selectedLeg.to }) ?? null : null;
   const pickAddress = address => { setPeer(current => current === address ? null : address); setFilament(null); };
   const pickFilament = id => setFilament(current => current === id ? null : id);
   const clear = () => { setPeer(null); setFilament(null); };
@@ -339,7 +414,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Transfers',
       note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
       body: <div className="doc-body">
-        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} solPrice={solPrice.data ?? null} zone={zone}/>
+        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTransfer={selectTransfer} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} solPrice={solPrice.data ?? null} zone={zone}/>
         {partial && !busy && !readOnly && <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>
@@ -380,7 +455,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       ? (() => {
         const direction = path[1];
         const address = path.slice(2).join(':');
-        const legs = (full.peers.get(address)?.[direction] ?? []).slice(0, 4).map(flow => ({
+        const legs = (full.peers.get(address)?.[direction] ?? []).map(flow => ({
           signature: flow.t.sig,
           token: flow.token,
           units: flow.units,
@@ -471,7 +546,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         {!readOnly && <ShareReport key={view.root} view={view} tier={tier} investigationId={investigationId} busy={busy}/>}
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
-    <TraceNarrator context={guideContext} />
+    <TraceNarrator context={guideContext} live={liveLine} />
+    {transfer && selectedLeg && <TraceTransactionPanel wallet={view.root} transaction={transfer.row} legs={transfer.legs} leg={selectedLeg} chip={legChip} labelFor={labelFor} bridged={linkedBridged} zone={zone} onClose={closeTransfer} onSelectLeg={id => setTransfer(current => ({ ...current, legId: id }))} onFocusWallet={focusWallet} onSection={focusSection} onTrace={onTrace} onPin={investigationId && !readOnly ? pinWallet : undefined}/>}
+    {briefing && <TraceBriefing briefing={briefing} onSection={focusSection} onWallet={focusWallet}/>}
     <div className="trace-view-switch" role="group" aria-label="Investigation view">
       <button type="button" data-active={!fullView} onClick={() => { setMode('map'); setOpenId(null); }}>
         <Network size={14} aria-hidden="true"/> Map

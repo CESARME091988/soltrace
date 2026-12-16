@@ -3,7 +3,7 @@ import DocTransfers from '@/components/workspace/DocTransfers';
 import { short } from '@/lib/trace-model';
 import { poisonLine, transferUsd } from '@/lib/trace-insights';
 
-export default function TraceTransfers({ peers, address, filament, onFilament, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
+export default function TraceTransfers({ peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
   const [showPoison, setShowPoison] = useState(false);
   const rows = useMemo(() => {
     const list = [];
@@ -37,7 +37,7 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
   const visible = showPoison ? rows : rows.filter(row => !row.warning);
   const hidden = rows.length - visible.length;
 
-  return <DocTransfers rows={visible} selected={filament} onSelect={row => onFilament(row.id)} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
+  return <DocTransfers rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, from: row.from, to: row.to, units: row.units, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
     tools={<>
       {address && <span className="doc-count">Filtered to <span className="mono">{short(address)}</span></span>}
       {poisoning?.attempts.length > 0 && <button type="button" aria-pressed={showPoison} onClick={() => setShowPoison(value => !value)}>
