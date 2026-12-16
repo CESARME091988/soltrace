@@ -5,6 +5,7 @@ import { traceDepthLabel, budgetLabel } from '@/lib/trace-model';
 import { completionBriefing } from '@/lib/workspace-state';
 import LiveNetwork from '@/components/trace/LiveNetwork';
 import { buildNetworkGraph, directionText } from '@/lib/network-graph';
+import { historicalScope } from '@/lib/counterparty-scope';
 import { formatUsd } from '@/lib/trace-insights';
 import Address from '@/components/Address';
 import useTraceEntity from '@/hooks/useTraceEntity';
@@ -67,21 +68,38 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
   // them into counts: the renderer never does arithmetic on an array or invents an
   // identity from an index.
   const graph = useMemo(() => buildNetworkGraph({ root: view?.root, peers: metrics.peers }), [view?.root, metrics]);
-  // Available entity names are attached here, so a recognised service reads as its
-  // name and an unlabelled wallet keeps its shortened address. Nothing is invented:
-  // a wallet without a label has none.
+  // Reconciled historical valuation. A counterparty array is admitted only with the
+  // scope that produced it and only when the stored run is current, so a stale or
+  // foreign payload can never put a dollar figure beside a wallet. Nothing here
+  // re-prices, estimates or mixes a historical value with a current one.
+  const valuation = useMemo(() => {
+    const rows = priced?.counterparties ?? null;
+    if (!rows?.length || priced?.stale) return null;
+    const scope = historicalScope(priced.counterpartyScope, rows.length);
+    if (!scope) return null;
+    return { scope, byAddress: new Map(rows.map(row => [row.address, row])) };
+  }, [priced]);
+  // Available entity names and the reconciled value are attached here, so a
+  // recognised service reads as its name and an unlabelled wallet keeps its
+  // shortened address. A wallet with no priced transfer is not a zero-dollar
+  // wallet: its value stays null and the panel says so.
   const network = useMemo(() => {
-    if (!labelFor) return graph;
-    return {
-      ...graph,
-      nodes: graph.nodes.map(node => {
-        const label = labelFor(node.address);
-        return label?.entity
-          ? { ...node, label: label.entity, classification: label.category ?? null }
-          : node;
-      }),
-    };
-  }, [graph, labelFor]);
+    const nodes = graph.nodes.map(node => {
+      const label = labelFor?.(node.address) ?? null;
+      const value = valuation?.byAddress.get(node.address) ?? null;
+      const pricedLegs = value ? (value.pricedIn ?? 0) + (value.pricedOut ?? 0) : 0;
+      return {
+        ...node,
+        label: label?.entity ?? node.label,
+        classification: label?.category ?? node.classification,
+        valued: pricedLegs > 0,
+        usd: pricedLegs > 0 ? Math.round(((value.inUsd ?? 0) + (value.outUsd ?? 0)) * 100) / 100 : null,
+        unpriced: value ? (value.unpricedIn ?? 0) + (value.unpricedOut ?? 0) : null,
+        valuation: value ? { inUsd: value.inUsd ?? 0, outUsd: value.outUsd ?? 0, pricedLegs, basis: 'historical' } : null,
+      };
+    });
+    return { ...graph, nodes, hasValue: nodes.some(node => node.valued) };
+  }, [graph, labelFor, valuation]);
   const chosen = useMemo(() => network.nodes.find(node => node.id === selected) ?? null, [network, selected]);
 
   // TRACE reads the reader: a selection focuses it, capture makes it listen.
@@ -188,8 +206,19 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
               <div><dt>Last observed</dt><dd className="mono">{last ?? '—'}</dd></div>
             </dl>
             <p className="ai-selected-value">
-              Confirmed value: <b className="mono">{chosen.valued ? formatUsd(chosen.usd) : 'not priced yet'}</b>
+              Confirmed value: <b className="mono">{chosen.valued ? formatUsd(chosen.usd) : 'no priced transfer'}</b>
+              {chosen.valued && chosen.valuation && (chosen.valuation.inUsd > 0 || chosen.valuation.outUsd > 0) && <span>
+                {' '}· in <b className="mono">{chosen.valuation.inUsd > 0 ? formatUsd(chosen.valuation.inUsd) : 'none'}</b>
+                {' '}· out <b className="mono">{chosen.valuation.outUsd > 0 ? formatUsd(chosen.valuation.outUsd) : 'none'}</b>
+              </span>}
             </p>
+            {chosen.unpriced > 0 && <p className="ai-note">
+              {plural(chosen.unpriced, 'transfer has', 'transfers have')} no historical price, so the figure above covers only the priced ones.
+            </p>}
+            {valuation && <p className="ai-note">
+              Historical value at the time each transfer moved, from the reconciled pricing run
+              {valuation.scope.coverage != null ? ` · ${valuation.scope.coverage}% of the subject's transfers priced` : ''}.
+            </p>}
             <p className="ai-read">{relationship}</p>
             <div className="ai-selected-actions">
               <button type="button" onClick={() => onModule('transfers')}>View transactions</button>
@@ -213,6 +242,10 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
                 : 'The network fills as pages are read. Select a wallet to see the evidence behind it.'}
             </p>
             <p className="ai-note">Limitation: only the pages read are described. A counterparty with no further movement in those pages is not evidence that nothing happened elsewhere.</p>
+            {valuation && <p className="ai-note">
+              Value basis: historical pricing at the time each transfer moved
+              {valuation.scope.coverage != null ? `, ${valuation.scope.coverage}% of the subject's transfers priced` : ''}.
+            </p>}
           </div>}
 
           {complete && brief.actions.length > 0 && <div className="ai-brief">

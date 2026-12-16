@@ -8,6 +8,14 @@
   z-index: 6;
   overflow: hidden;
   background: #040912;
+  /* The sequence fades over the network it hands over to, never a hard cut. */
+  transition: opacity 460ms ease;
+}
+
+.eg-stage[data-leaving="true"] { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .eg-stage { transition: none; }
 }
 
 .eg-stage canvas {

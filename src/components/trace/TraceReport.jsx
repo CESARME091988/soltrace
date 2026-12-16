@@ -628,7 +628,17 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // The priced payload already carries the analytics totals the value card
   // prints, so the strip shows the same figures without another request.
   useEffect(() => {
-    onPriced?.(priced ? { summary: priced.summary ?? null, totals: priced.analytics?.totals ?? null } : null);
+    onPriced?.(priced ? {
+      summary: priced.summary ?? null,
+      totals: priced.analytics?.totals ?? null,
+      // The reconciled per-address rows travel with the scope that produced them,
+      // and only when a pricing run is stored. A consumer that shows a dollar
+      // figure beside a wallet must validate the scope first; without it the
+      // array is not a valuation.
+      counterparties: priced.summary ? (priced.counterparties ?? null) : null,
+      counterpartyScope: priced.summary ? (priced.counterpartyScope ?? null) : null,
+      stale: !!priced.stale,
+    } : null);
   }, [priced, onPriced]);
   useEffect(() => { onLive?.(liveLine); }, [liveLine, onLive]);
 
