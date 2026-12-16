@@ -63,5 +63,48 @@ export function formNarration({ wallet, depthLabel, budget, window: win, notify 
   return lines;
 }
 
+// What TRACE says while one control has the reader's attention. One sentence,
+// about the control in front of them, computed from the value it holds now.
+export function focusedNarration({ wallet, depthLabel, budget, window: win, notify, focus }) {
+  const valid = validWallet(wallet);
+  if (focus === 'depth') return { head: 'depth', text: DEPTH[depthLabel] ?? `${depthLabel} of discovery.` };
+  if (focus === 'budget') {
+    return {
+      head: 'page budget',
+      text: budget
+        ? `${budget} pages is a ceiling, not a target. I stop at ${budget} pages read and keep my place, so you see exactly the history that was retrieved.`
+        : 'Run to completion reads until the queue of discovered wallets empties. There is no ceiling, so a busy wallet can keep the run going for a long time.',
+    };
+  }
+  if (focus === 'window') {
+    return {
+      head: 'time window',
+      text: 'A “From date” stops the read once the window’s oldest transaction is reached; a “To date” skips newer history with cheap signature lookups. A signature starts the paging anywhere in the history. Leave them blank to read everything.',
+    };
+  }
+  if (focus === 'notify') {
+    return {
+      head: 'email',
+      text: notify
+        ? 'One email, to the account you are signed in with, when the run finishes or pauses at its ceiling.'
+        : 'No email will be sent. The run keeps its place in this investigation until you reopen it.',
+    };
+  }
+  if (focus === 'wallet' || wallet) {
+    return {
+      head: 'the wallet address',
+      text: !wallet
+        ? 'Paste a public Solana address. Only public chain data is read: no key, signature or permission is involved.'
+        : valid
+          ? 'That is a valid Base58 address. I read this wallet and the wallets it touched, and nothing on your behalf.'
+          : 'That is not a valid 32-byte Base58 Solana address yet, so the run cannot start.',
+    };
+  }
+  return {
+    head: 'reading your settings',
+    text: 'Paste a wallet address. I explain each setting as you touch it, and the Trace wallet button starts the read.',
+  };
+}
+
 // A fixed closing note: what a trace never establishes, whatever the settings.
 export const FORM_LIMIT = 'A trace maps transfers. It does not establish ownership of a wallet, intent, or wrongdoing.';

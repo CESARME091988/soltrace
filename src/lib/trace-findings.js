@@ -1,3 +1,5 @@
+import { baseUnits } from '@/lib/transfer-amount';
+
 function increment(map, key) {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
@@ -14,18 +16,23 @@ export function traceFindings({ root, rows, accounts }) {
   let first = Infinity, last = -Infinity;
   for (const row of rows) {
     let direct = false;
-    for (const f of row.failed ? [] : row.transfers) {
-      if (f.a === f.b || (f.a !== root && f.b !== root) || BigInt(f.units) <= 0n) continue;
+    // The transfer's own index travels with it, so a leg can always be
+    // identified again inside its transaction. An amount that cannot be parsed
+    // never throws here: the leg is kept and its amount reads as unavailable.
+    for (const [legIndex, f] of (row.failed ? [] : row.transfers ?? []).entries()) {
+      if (f.a === f.b || (f.a !== root && f.b !== root)) continue;
+      const units = baseUnits(f);
+      if (units !== null && units <= 0n) continue;
       direct = true;
       const inbound = f.b === root;
       const peer = inbound ? f.a : f.b;
       if (!peers.has(peer)) peers.set(peer, { in: [], out: [], signatures: new Set() });
       const entry = peers.get(peer);
-      entry[inbound ? 'in' : 'out'].push({ ...f, t: row });
+      entry[inbound ? 'in' : 'out'].push({ ...f, legIndex, t: row });
       entry.signatures.add(row.sig);
       assets.add(f.token);
-      if (inbound) { incoming++; if (f.token === 'SOL') solIn += BigInt(f.units); }
-      else { outgoing++; if (f.token === 'SOL') solOut += BigInt(f.units); }
+      if (inbound) { incoming++; if (f.token === 'SOL' && units !== null) solIn += units; }
+      else { outgoing++; if (f.token === 'SOL' && units !== null) solOut += units; }
     }
     if (!direct && !rootHistory?.has(row.sig)) continue;
     transactions++;

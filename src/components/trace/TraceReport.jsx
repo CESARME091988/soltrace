@@ -52,6 +52,7 @@ import TraceNarrator from '@/components/trace-guide/TraceNarrator';
 import TraceBriefing from '@/components/trace/TraceBriefing';
 import TraceTransactionPanel from '@/components/trace/TraceTransactionPanel';
 import { buildBriefing } from '@/lib/trace-briefing';
+import { selectTransfer as selectTransferLeg } from '@/lib/transfer-select';
 import useLiveNarration from '@/hooks/useLiveNarration';
 
 const sources = [
@@ -222,18 +223,30 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     budgetReached: /Page budget reached/.test(view.msg ?? ''),
     peers: full.peers.size,
     txns: new Set(view.rows.map(row => row.sig)).size,
+    // Queued wallets, not unread pages, and assets counted in their own units.
+    queued: view.remaining,
+    assets: new Set(entries.map(entry => entry.token)).size,
     bridges: linkedBridged.length,
     deposits: deposits.length,
     priced: priced?.summary ? { pricedCount: priced.summary.pricedCount, unpricedCount: priced.summary.unpricedCount } : null,
     enrichmentDone: hops.length > 0 && bridgeLookup.pending === 0,
     concentration,
-  }), [view, busy, wait, full, linkedBridged, deposits, priced, hops, bridgeLookup.pending, concentration]);
+  }), [view, busy, wait, full, entries, linkedBridged, deposits, priced, hops, bridgeLookup.pending, concentration]);
   const liveLine = useLiveNarration(live);
-  // The briefing presents itself once capture stops; it needs no request.
-  const briefing = useMemo(() => (!busy && view.pages > 0 ? buildBriefing({
-    view, findings: full, entries, largest, deposits, bridged: linkedBridged, priced, poisoned, labelFor,
-    range: fullRange, zone, partial, concentration,
-  }) : null), [busy, view, full, entries, largest, deposits, linkedBridged, priced, poisoned, labelFor, fullRange, zone, partial, concentration]);
+  // The briefing presents itself once capture stops; it needs no request. It is
+  // isolated: a failure here leaves the whole report below untouched.
+  const briefing = useMemo(() => {
+    if (busy || view.pages === 0) return null;
+    try {
+      return buildBriefing({
+        // largestFlows returns the ranked list; the brief speaks about one transfer.
+        view, findings: full, entries, largest: largest[0] ?? null, deposits, bridged: linkedBridged, priced, poisoned, labelFor,
+        range: fullRange, zone, partial, concentration,
+      });
+    } catch {
+      return null;
+    }
+  }, [busy, view, full, entries, largest, deposits, linkedBridged, priced, poisoned, labelFor, fullRange, zone, partial, concentration]);
   // A selected transfer inside one transaction, with the context it replaced so
   // returning restores exactly what was open before.
   const [transfer, setTransfer] = useState(null);
@@ -241,19 +254,20 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const selectTransfer = descriptor => {
     const row = view.rows.find(item => item.sig === descriptor.signature);
     if (!row) return;
-    const legs = (row.transfers ?? []).map((flow, index) => ({ ...flow, from: flow.a, to: flow.b, id: `${row.sig}:${index}` }));
+    // Signature plus the transfer's own index. When that evidence cannot
+    // identify one leg, none is chosen and the panel asks which one to inspect.
+    const { legs, leg, ambiguous } = selectTransferLeg(row, descriptor);
     if (!legs.length) return;
-    const leg = legs.find(item => item.from === descriptor.from && item.to === descriptor.to && item.units === descriptor.units) ?? legs[0];
     setTransferReturn(current => current ?? { peer, filament });
-    setTransfer({ row, legs, legId: leg.id });
-    setFilament(`path:${descriptor.direction}:${descriptor.peer}`);
+    setTransfer({ row, legs, legId: leg?.id ?? null, ambiguous });
+    if (descriptor.peer) setFilament(`path:${descriptor.direction}:${descriptor.peer}`);
   };
   const closeTransfer = () => {
     setTransfer(null);
     if (transferReturn) { setPeer(transferReturn.peer); setFilament(transferReturn.filament); }
     setTransferReturn(null);
   };
-  const selectedLeg = transfer ? transfer.legs.find(item => item.id === transfer.legId) ?? transfer.legs[0] : null;
+  const selectedLeg = transfer?.legId ? transfer.legs.find(item => item.id === transfer.legId) ?? null : null;
   const legChip = transfer && selectedLeg ? priceFor?.({ signature: transfer.row.sig, from: selectedLeg.from, to: selectedLeg.to }) ?? null : null;
   const pickAddress = address => { setPeer(current => current === address ? null : address); setFilament(null); };
   const pickFilament = id => setFilament(current => current === id ? null : id);
@@ -547,7 +561,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
     <TraceNarrator context={guideContext} live={liveLine} />
-    {transfer && selectedLeg && <TraceTransactionPanel wallet={view.root} transaction={transfer.row} legs={transfer.legs} leg={selectedLeg} chip={legChip} labelFor={labelFor} bridged={linkedBridged} zone={zone} onClose={closeTransfer} onSelectLeg={id => setTransfer(current => ({ ...current, legId: id }))} onFocusWallet={focusWallet} onSection={focusSection} onTrace={onTrace} onPin={investigationId && !readOnly ? pinWallet : undefined}/>}
+    {transfer && <TraceTransactionPanel wallet={view.root} transaction={transfer.row} legs={transfer.legs} leg={selectedLeg} ambiguous={transfer.ambiguous} chip={legChip} labelFor={labelFor} bridged={linkedBridged} zone={zone} onClose={closeTransfer} onSelectLeg={id => setTransfer(current => ({ ...current, legId: id, ambiguous: false }))} onFocusWallet={focusWallet} onSection={focusSection} onTrace={onTrace} onPin={investigationId && !readOnly ? pinWallet : undefined}/>}
     {briefing && <TraceBriefing briefing={briefing} onSection={focusSection} onWallet={focusWallet}/>}
     <div className="trace-view-switch" role="group" aria-label="Investigation view">
       <button type="button" data-active={!fullView} onClick={() => { setMode('map'); setOpenId(null); }}>

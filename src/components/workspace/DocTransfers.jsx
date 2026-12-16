@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { columns, tableRows } from '@/lib/transfer-table';
 import { formatUnits } from '@/components/Amount';
+import { AMOUNT_UNAVAILABLE, validAmount } from '@/lib/transfer-amount';
 import { short, tokenName } from '@/lib/trace-model';
 import { timeText } from '@/lib/trace-time';
 import LabelBadge from '@/components/trace/LabelBadge';
@@ -16,7 +17,8 @@ const directions = [['in', 'In'], ['out', 'Out']];
 // blank. "unpriced" only shows when neither lookup knows the value.
 function AmountCell({ row, priceFor, zone, plain = false }) {
   const chip = priceFor?.(row);
-  const amount = formatUnits(row.units, row.decimals);
+  // A row whose amount cannot be read says so; the rest of the table stands.
+  const amount = validAmount(row) ? formatUnits(String(row.units), row.decimals) : AMOUNT_UNAVAILABLE;
   if (plain) return <td className="mono">{amount}</td>;
   if (chip && chip.c !== 'unpriced') return <td className="mono">{amount}<PriceChip entry={chip} zone={zone}/></td>;
   if (row.usd != null) return <td className="mono">{amount}<span className="vm-chip vm-chip--nearest" title="Estimated with the same live price lookup the timeline uses: a stablecoin is $1 per token, SOL uses the current price.">{formatUsd(row.usd)}</span></td>;

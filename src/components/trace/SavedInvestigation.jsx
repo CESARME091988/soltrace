@@ -43,7 +43,7 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
     {!expired && <p className="text-sm">Keep this tab open to continue tracing, or reopen the investigation from Saved investigations and resume from the last saved page.</p>}
     {expired ? <p role="status">This investigation’s access window has ended.</p> : <>
       {startNew.isError && <p role="alert">Could not start a new investigation for that wallet. Try again.</p>}
-      <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} name={investigation.name} canResume saved onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
+      <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} name={investigation.name} canResume saved fresh={shouldStart} onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
     </>}
   </section>;
 }

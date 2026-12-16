@@ -11,8 +11,10 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
       for (const direction of ['in', 'out']) {
         for (const f of directions[direction]) {
           const row = {
-            key: `${f.t.sig}:${list.length}`,
+            key: `${f.t.sig}:${f.legIndex ?? list.length}`,
             signature: f.t.sig,
+            // The leg's own index inside the transaction is the stable identity.
+            legIndex: f.legIndex,
             id: `path:${direction}:${peer}`,
             direction,
             time: f.t.time,
@@ -37,7 +39,7 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
   const visible = showPoison ? rows : rows.filter(row => !row.warning);
   const hidden = rows.length - visible.length;
 
-  return <DocTransfers rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, from: row.from, to: row.to, units: row.units, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
+  return <DocTransfers rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, legIndex: row.legIndex, from: row.from, to: row.to, units: row.units, token: row.token, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
     tools={<>
       {address && <span className="doc-count">Filtered to <span className="mono">{short(address)}</span></span>}
       {poisoning?.attempts.length > 0 && <button type="button" aria-pressed={showPoison} onClick={() => setShowPoison(value => !value)}>
