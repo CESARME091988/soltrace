@@ -57,6 +57,7 @@ import useLiveNarration from '@/hooks/useLiveNarration';
 import OverviewDashboard from '@/components/trace/overview/OverviewDashboard';
 import { counterpartyRanking, overviewActivity, overviewSentences, overviewSignals, overviewValue } from '@/lib/overview-model';
 import { metricById } from '@/lib/financial-metrics';
+import { financialCoverage } from '@/lib/financial-coverage';
 import { transferLocator } from '@/lib/transfer-identity';
 
 const sources = [
@@ -423,6 +424,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     });
     const sentences = overviewSentences({
       value, counterparties, pages: view.pages ?? 0, largest: largest[0] ?? null, unknown,
+      // The brief speaks about the complete direct counterparty population, not
+      // the rows the compact ranking chose to print.
+      population: ranking.all.length,
       metrics: { subjectTransactions },
     });
     const evidence = [];
@@ -430,7 +434,15 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     if (counterparties.length) evidence.push({ label: 'Counterparty evidence', module: 'counterparties' });
     if (activity.length) evidence.push({ label: 'Timeline', module: 'timeline' });
     if (signals.length) evidence.push({ label: 'Signal evidence', module: 'signals' });
-    return { value, counterparties, ranking, scope: ranking.scope, activity, signals, unknown, sentences, evidence };
+    // One coverage presentation for every surface that prints a share.
+    const coverage = financialCoverage({
+      totals: priced?.analytics?.totals ?? null,
+      summary: priced?.summary ?? null,
+      scope: priced?.counterpartyScope ?? null,
+      stale: !!priced?.stale,
+      pending: valueQuery.isPending,
+    });
+    return { value, counterparties, ranking, scope: ranking.scope, activity, signals, unknown, sentences, evidence, coverage };
   }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, full, concentration, largest, view.pages, valueQuery.isPending]);
 
   // What the reader picked in the Overview, so TRACE explains that selection
@@ -602,8 +614,20 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         basis: overviewPick.basis,
         tokens: overviewPick.tokens,
       } : null,
-      pricingState: overview.scope?.stateLabel ?? null,
-      pricingCoverage: overview.scope?.coverage ?? null,
+      // The coverage presentation every surface shares, and the complete
+      // counterparty population behind the ranked display.
+      pricingState: overview.coverage.stateLabel,
+      pricingCoverage: overview.coverage.success?.percent ?? null,
+      coverage: overview.coverage.items,
+      coverageHeadline: overview.coverage.headline,
+      counterparties: {
+        total: overview.ranking.scope.total,
+        displayed: overview.ranking.scope.displayed,
+        remaining: overview.ranking.scope.remaining,
+        priced: overview.ranking.scope.pricedPeers,
+        unpriced: overview.ranking.scope.unpricedPeers,
+        excluded: overview.ranking.scope.excluded,
+      },
       metrics: ['grossUsd', 'receivedUsd', 'netOutUsd', 'netMovedUsd', 'netDrainedUsd', 'exitedUsd', 'churnUsd']
         .map(id => metricById(id))
         .filter(Boolean)

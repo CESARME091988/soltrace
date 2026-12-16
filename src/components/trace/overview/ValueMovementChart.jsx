@@ -1,10 +1,11 @@
 import { money } from '@/lib/overview-model';
+import { count } from '@/lib/count-format';
 
 // Incoming against outgoing, the net, and where value was classified as leaving.
 // The dollar figures are historical values at the time each transfer moved; the
 // coverage line says how much of the evidence could be priced at all.
 export default function ValueMovementChart({ value, onEvidence }) {
-  const { received, sent, net, exchanges, bridges, coverage, pricedCount, unpricedCount, stateLabel } = value;
+  const { received, sent, net, exchanges, bridges, coverage, coverageText, pricedCount, unpricedCount, stateLabel } = value;
   const scale = Math.max(received ?? 0, sent ?? 0, 1);
   const width = amount => `${Math.max(amount > 0 ? 2 : 0, (amount / scale) * 100)}%`;
   const known = received !== null || sent !== null;
@@ -35,9 +36,10 @@ export default function ValueMovementChart({ value, onEvidence }) {
       </dl>
       <div className="ov-coverage">
         <span>{stateLabel ?? 'No pricing yet'}</span>
-        <span>{coverage === null ? '—' : `${coverage}% priced`}</span>
+        {/* The share keeps its decimals: an unpriced leg never reads as 100%. */}
+        <span>{coverageText ? `${coverageText} priced` : '—'}</span>
         <span className="ov-meter" aria-hidden="true"><i style={{ width: `${coverage ?? 0}%` }}/></span>
-        <span className="mono">{pricedCount} / {pricedCount + unpricedCount}</span>
+        <span className="mono">{count(pricedCount)} of {count(pricedCount + unpricedCount)} evaluated</span>
       </div>
     </> : <p className="ov-empty">No transfer has been priced yet. The dollar figures appear once pricing runs on this investigation.</p>}
   </section>;

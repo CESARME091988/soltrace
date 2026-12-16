@@ -12,6 +12,8 @@ import { dayKey } from '@/lib/trace-time';
 import { tokenName } from '@/lib/trace-model';
 import { historicalScope } from '@/lib/counterparty-scope';
 import { usd as usdText } from '@/lib/money-format';
+import { coveragePercent } from '@/lib/financial-coverage';
+import { count } from '@/lib/count-format';
 
 const usd = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const round2 = value => Math.round(value * 100) / 100;
@@ -137,7 +139,10 @@ export function overviewValue({ totals, summary }) {
     movedIn: usd(totals?.movedInUsd),
     pricedCount,
     unpricedCount,
-    coverage: total ? Math.round((pricedCount / total) * 100) : null,
+    // One population, one ratio: legs that carry a price over legs that were
+    // evaluated. An incomplete share keeps its decimals and never reads 100.
+    coverage: coveragePercent(pricedCount, total)?.percent ?? null,
+    coverageText: coveragePercent(pricedCount, total)?.text ?? null,
     comparable,
     inCount: totals?.inCount ?? 0,
     outCount: totals?.outCount ?? 0,
@@ -282,11 +287,25 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
       displayedShare: denominator > 0 && displayedUsd > 0 ? Math.round((displayedUsd / denominator) * 100) : null,
       priced: pricedLegs,
       unpriced: unpricedLegs,
+      // The complete direct counterparty population, separate from what the
+      // compact ranking chooses to print: a display limit can change `displayed`
+      // and `remaining`, never `total`.
+      total: all.length,
       peers: all.length,
+      remaining: Math.max(0, all.length - top.length),
       pricedPeers: all.filter(row => row.valued).length,
       unpricedPeers: all.filter(row => !row.valued).length,
+      // Relationships the priced engine kept out of the counterparty population,
+      // by reason. Null when no pricing run describes them.
+      excluded: historicalBasis ? {
+        churn: Number(scope.churnExcluded) || 0,
+        peer: Number(scope.peerExcluded) || 0,
+        self: Number(scope.selfExcluded) || 0,
+        unknown: Number(scope.unknownExcluded) || 0,
+        failed: Number(scope.failedExcluded) || 0,
+      } : null,
       other: other ? { peers: other.peers, usd: other.usd, share: other.share } : null,
-      coverage: pricedLegs + unpricedLegs ? Math.round((pricedLegs / (pricedLegs + unpricedLegs)) * 100) : null,
+      coverage: coveragePercent(pricedLegs, pricedLegs + unpricedLegs)?.percent ?? null,
     },
   };
 }
@@ -352,8 +371,8 @@ export function overviewSignals({ value, counterparties, scope, gaps, poisoning,
   if (scope?.state === 'estimate') unknown.push('No pricing run has been stored for this investigation, so these percentages use current price estimates rather than historical values.');
   if (scope?.state === 'pending') unknown.push('Historical pricing has not finished for this investigation, so no percentage is claimed yet.');
   if (scope?.state === 'stale') unknown.push('The stored prices cover fewer pages than the trace now holds, so these figures describe the earlier run.');
-  if (scope?.state === 'unpriced' && (counterparties?.length ?? 0) > 0) unknown.push('No transfer could be valued, so no percentage is claimed.');
-  if (scope?.state === 'unavailable' && (counterparties?.length ?? 0) > 0) unknown.push('No pricing data is available for this trace, so no dollar figure or percentage is shown.');
+  if (scope?.state === 'unpriced' && (scope?.total ?? counterparties?.length ?? 0) > 0) unknown.push('No transfer could be valued, so no percentage is claimed.');
+  if (scope?.state === 'unavailable' && (scope?.total ?? counterparties?.length ?? 0) > 0) unknown.push('No pricing data is available for this trace, so no dollar figure or percentage is shown.');
   if (unresolved) unknown.push('A bridge initiation does not establish arrival on the destination chain.');
   if (!dayCount) unknown.push('No dated transfer was retrieved, so nothing can be said about timing.');
   return { signals: signals.slice(0, 6), unknown };
@@ -366,11 +385,15 @@ function money(value) {
 // ── brief ─────────────────────────────────────────────────
 // Three or four sentences, each built from a figure above. No introduction and
 // no claim beyond the retrieved pages.
-export function overviewSentences({ value, counterparties, metrics, pages, largest, unknown }) {
+//
+// The counterparty count is the complete population, never the rows the compact
+// ranking happens to print: a Top 6 or Top 15 display limit must not change what
+// the brief says the investigation found.
+export function overviewSentences({ value, counterparties, population, metrics, pages, largest, unknown }) {
   const lines = [];
-  const peers = counterparties?.length ?? 0;
+  const peers = Number.isFinite(population) ? population : (counterparties?.length ?? 0);
   if (metrics?.subjectTransactions) {
-    lines.push(`${metrics.subjectTransactions} transaction${metrics.subjectTransactions === 1 ? '' : 's'} across ${pages} retrieved page${pages === 1 ? '' : 's'} involve this wallet and ${peers} direct counterpart${peers === 1 ? 'y' : 'ies'}.`);
+    lines.push(`${count(metrics.subjectTransactions)} transaction${metrics.subjectTransactions === 1 ? '' : 's'} across ${count(pages)} retrieved page${pages === 1 ? '' : 's'} involve this wallet and ${count(peers)} direct counterpart${peers === 1 ? 'y' : 'ies'}.`);
   }
   if (value?.received !== null && value?.sent !== null) {
     lines.push(`Priced transfers received ${money(value.received)} and sent ${money(value.sent)}, a net ${value.net >= 0 ? 'outflow' : 'inflow'} of ${money(Math.abs(value.net))} at the time each transfer moved, with flash-loan round trips excluded.`);
