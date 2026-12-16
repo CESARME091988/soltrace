@@ -4,6 +4,13 @@
 const KEY = 'soltrace.trace-guide';
 const EVENT = 'soltrace:trace-guide-flag';
 
+// The guide is visible while the app is being worked on and stays off on the
+// published site until it is switched on there. A stored choice or a ?trace=
+// parameter always wins.
+const PUBLISHED_HOSTS = ['sol-trace.app', 'www.sol-trace.app'];
+
+const defaultOn = () => typeof window !== 'undefined' && !PUBLISHED_HOSTS.includes(window.location.hostname);
+
 export function readTraceGuideFlag() {
   if (typeof window === 'undefined') return false;
   try {
@@ -16,9 +23,12 @@ export function readTraceGuideFlag() {
       window.localStorage.setItem(KEY, 'off');
       return false;
     }
-    return window.localStorage.getItem(KEY) === 'on';
+    const stored = window.localStorage.getItem(KEY);
+    if (stored === 'on') return true;
+    if (stored === 'off') return false;
+    return defaultOn();
   } catch {
-    return false;
+    return defaultOn();
   }
 }
 

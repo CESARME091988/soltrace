@@ -4,6 +4,7 @@ import { readTraceGuideFlag, subscribeTraceGuideFlag, writeTraceGuideFlag } from
 const TraceGuideContext = createContext(null);
 const RESUME_KEY = 'soltrace.trace-guide.resume';
 const TOUR_KEY = 'soltrace.trace-guide.tour';
+const OPENED_KEY = 'soltrace.trace-guide.opened';
 
 // Guide state lives here, never on a case record: preferences, the last case
 // the guide saw, and whether the tour was completed.
@@ -20,11 +21,18 @@ export default function TraceGuideProvider({ children }) {
   const moodTimer = useRef(null);
 
   useEffect(() => {
-    setEnabledState(readTraceGuideFlag());
+    const on = readTraceGuideFlag();
+    setEnabledState(on);
     try {
       const rawResume = window.localStorage.getItem(RESUME_KEY);
       if (rawResume) setResume(JSON.parse(rawResume));
       setTourSeen(window.localStorage.getItem(TOUR_KEY) === 'done');
+      // The first time it is available the dock opens itself once, so the guide
+      // is visible without hunting for the orb.
+      if (on && window.localStorage.getItem(OPENED_KEY) !== '1') {
+        setOpen(true);
+        window.localStorage.setItem(OPENED_KEY, '1');
+      }
     } catch {
       /* storage is optional */
     }
