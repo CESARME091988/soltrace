@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { formatUsd } from '@/lib/trace-insights';
 import { PRICE_ATTRIBUTION, PRICE_NOTE } from '@/lib/value-moved-config';
 import { durationText, pricingStatus } from '@/lib/value-moved-analytics';
+import { netDirection } from '@/lib/money-format';
 import { exportValueMovedCsv, keepPricing, priceInvestigation } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
 import ValueKpis from '@/components/trace/ValueKpis';
@@ -44,6 +45,8 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   const summary = value?.summary ?? null;
   const analytics = value?.analytics ?? null;
   const totals = analytics?.totals ?? null;
+  // A net figure reads as a direction; the signed value stays beside it.
+  const netView = netDirection(totals?.netMovedUsd);
   // The same flow with the churn legs put back, for the reader who wants to see
   // what the flash loans added.
   const analyticsChurn = value?.analyticsChurn ?? null;
@@ -178,9 +181,10 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
             {' · '}Counterparties {formatUsd(totals.exitedCounterpartiesUsd ?? 0)}
           </span>
         </div>
-        <div className="vm-headline-fig" title="Everything the wallet sent minus everything it received, flash-loan churn included. It is not a loss: churn counts value that moved through the wallet and back.">
-          <span className="vm-headline-label">Net value moved (incl. churn)</span>
-          <strong className="vm-headline-value">{formatUsd(totals.netMovedUsd)}</strong>
+        <div className="vm-headline-fig" title={`Sent minus received, flash-loan churn included. Signed value ${formatUsd(totals.netMovedUsd)}. It is not a loss: churn counts value that moved through the wallet and back.`}>
+          <span className="vm-headline-label">{netView.label}</span>
+          <strong className="vm-headline-value">{netView.value}</strong>
+          <span className="vm-headline-split">Sent minus received, churn included · signed {netView.signed}</span>
         </div>
         <span className="vm-gross" title="The sum of every transfer, counting each observed leg once along the traced path, flash-loan churn included.">
           Gross flow incl. flash-loan churn {formatUsd(totals.grossUsd)}

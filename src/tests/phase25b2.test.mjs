@@ -226,7 +226,10 @@ await test('11. price coverage names its denominator', () => {
   const coverage = kpis.find(item => item.id === 'coverage');
   assert.equal(coverage.value, '75%', '3 of 4 legs priced');
   assert.match(coverage.note, /1 unpriced/);
-  assert.equal(kpis.find(item => item.id === 'net').value, '−$11.24', 'the minus is a real minus sign');
+  const net = kpis.find(item => item.id === 'net');
+  assert.equal(net.label, 'Net inflow', 'a negative net figure reads as an inflow');
+  assert.equal(net.value, '$11.24', 'shown as a positive amount with its direction');
+  assert.ok(net.full.includes('−$11.24'), 'the signed figure stays in the detail');
   assert.equal(kpis.find(item => item.id === 'gross').value, '$100.00');
 });
 

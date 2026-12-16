@@ -1,7 +1,10 @@
 // Shared analytics over priced transfers: dedupe, round trips, subject totals,
 // time buckets, token mix, destinations and top wallets.
 // Pure functions, no I/O — the server and the UI read the same numbers.
-import { hopOf, transferIdentity, transferLocator } from '@/lib/transfer-identity';
+import {
+  directionOf, hopOf, transferIdentity, transferLocator, locatorResolved,
+} from '@/lib/transfer-identity';
+import { reconcileRows } from '@/lib/transfer-reconcile';
 
 const CHURN_SECONDS = 60;
 // A flash loan comes back a little different in size once fees and slippage are
@@ -22,54 +25,51 @@ const dedupeKey = row => transferIdentity(row);
 export const transferKey = row => dedupeKey(row);
 
 // The price index the report reads: one chip per transfer leg, keyed by the
-// locator (signature plus the leg's index). A key that would carry two different
-// legs is marked ambiguous and left without a chip, so no price is ever attached
-// to a transfer it was not computed from.
+// locator (signature plus the leg's index). Records that disagree about the same
+// location are quarantined and left without a chip, and a record whose index was
+// never observed has no location to join on, so it carries no price either.
 export function priceIndex(rows, wallet) {
+  const { legs, conflicts, counts, unresolved } = reconcileRows(rows);
   const chips = {};
   const edges = {};
   const sources = new Set();
-  const ambiguous = [];
-  const disputed = new Set();
+  const ambiguous = conflicts.map(conflict => conflict.locator);
   let pricedCount = 0;
   let unpricedCount = 0;
-  for (const row of rows ?? []) {
+  for (const row of legs) {
     const unpricedRow = row.confidence === 'unpriced';
-    const key = transferLocator(row);
-    const chip = {
-      v: unpricedRow ? null : Number(row.value_usd) || 0,
-      c: row.confidence,
-      p: unpricedRow ? null : Number(row.price_usd) || 0,
-      s: row.source ?? '',
-      t: row.point_time ?? 0,
-      n: row.note ?? '',
-      a: Number(row.amount) || 0,
-      m: row.mint ?? '',
-      h: hopOf(row),
-    };
-    const known = chips[key];
-    if (disputed.has(key)) {
-      // Already ambiguous: it stays without a chip, whatever arrives next.
-    } else if (known && (known.a !== chip.a || known.m !== chip.m)) {
-      delete chips[key];
-      disputed.add(key);
-      ambiguous.push(key);
-    } else {
-      chips[key] = chip;
+    const locator = transferLocator(row);
+    if (locatorResolved(locator)) {
+      chips[locator] = {
+        v: unpricedRow ? null : Number(row.value_usd) || 0,
+        c: row.confidence,
+        p: unpricedRow ? null : Number(row.price_usd) || 0,
+        s: row.source ?? '',
+        t: row.point_time ?? 0,
+        n: row.note ?? '',
+        a: Number(row.amount) || 0,
+        m: row.mint ?? '',
+        h: hopOf(row),
+      };
     }
     if (!unpricedRow) sources.add(row.source ?? 'coin_history');
-    const peer = row.from_address === wallet ? row.to_address : row.from_address;
-    if (peer) {
-      const direction = row.from_address === wallet ? 'out' : 'in';
-      const edgeKey = `${direction}:${peer}`;
-      const edge = edges[edgeKey] ?? { usd: 0, priced: false, nearest: false };
-      if (unpricedRow) {
-        edges[edgeKey] = edge;
-      } else {
-        edge.usd += Number(row.value_usd) || 0;
-        edge.priced = true;
-        if (row.confidence === 'nearest') edge.nearest = true;
-        edges[edgeKey] = edge;
+    // Only a transfer the subject is an actual endpoint of is a direct
+    // relationship. A transfer between two counterparties is context for the
+    // trace: it never becomes a subject receipt, payment or exposure.
+    const direction = directionOf(row, wallet);
+    if (direction === 'out' || direction === 'in') {
+      const peer = direction === 'out' ? row.to_address : row.from_address;
+      if (peer) {
+        const edgeKey = `${direction}:${peer}`;
+        const edge = edges[edgeKey] ?? { usd: 0, priced: false, nearest: false };
+        if (unpricedRow) {
+          edges[edgeKey] = edge;
+        } else {
+          edge.usd += Number(row.value_usd) || 0;
+          edge.priced = true;
+          if (row.confidence === 'nearest') edge.nearest = true;
+          edges[edgeKey] = edge;
+        }
       }
     }
     if (unpricedRow) unpricedCount += 1; else pricedCount += 1;
@@ -87,6 +87,7 @@ export function priceIndex(rows, wallet) {
     sources: [...sources],
     ambiguous,
     counts: { total: (rows ?? []).length, priced: pricedCount, unpriced: unpricedCount },
+    reconcile: { ...counts, conflicts, unresolved: unresolved.length },
   };
 }
 
@@ -115,20 +116,19 @@ export const exitFinder = (labelFor, bridgeNameFor) => address => {
 // and the recipient are different addresses. Native and wrapped SOL count as one
 // token, and a leg that lands at a bridge or an exchange is never churn.
 export function prepareRows(rows, wallet, exitOf = () => false) {
-  const seen = new Map();
-  for (const row of rows) {
-    const key = dedupeKey(row);
-    if (seen.has(key)) continue;
-    seen.set(key, {
-      ...row,
-      direction: row.from_address === wallet ? 'out' : row.to_address === wallet ? 'in' : 'peer',
-    });
+  // Duplicates collapse and conflicts are quarantined before anything is counted,
+  // so a legacy decimal record and the same record with exact base units are one
+  // transfer here, in the totals, in the exports and in the table.
+  const reconciled = reconcileRows(rows);
+  const unique = new Map();
+  for (const row of reconciled.legs) {
+    unique.set(dedupeKey(row), { ...row, direction: directionOf(row, wallet) });
   }
-  const unique = [...seen.entries()];
+  const entries = [...unique.entries()];
   // Churn is the same funds cycling through the wallet. Two shapes count, and a
   // leg that lands at a bridge or an exchange is never churn.
   const churn = new Set();
-  const legs = unique.filter(([, row]) => row.direction !== 'peer'
+  const legs = entries.filter(([, row]) => (row.direction === 'in' || row.direction === 'out')
     && !exitOf(row.direction === 'out' ? row.to_address : row.from_address));
 
   // One transaction: the subject's legs of a token net against each other,
@@ -187,8 +187,10 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
       }
     }
   }
-  const list = unique.map(([, row]) => row);
-  return { rows: list, churn, churnInfo: churnInfo(list, churn) };
+  const list = entries.map(([, row]) => row);
+  return {
+    rows: list, churn, churnInfo: churnInfo(list, churn), reconcile: reconciled.counts,
+  };
 }
 
 // The churn badge: how many transactions cycled, how much value cycled through
@@ -223,49 +225,89 @@ export function churnInfo(rows, churn) {
   };
 }
 
-export function totalsOf(rows, churn) {
+// Every dollar figure below names the population it is computed from. Two
+// populations exist and are never mixed: the subject's own legs, and every leg in
+// the retrieved transactions. Only `in` and `out` legs are subject legs; a
+// transfer between two counterparties is transaction-wide activity, a transfer
+// from the subject to itself moves no value between parties, and a leg with a
+// missing endpoint is unknown.
+export function totalsOf(rows, churn, reconcile = null) {
   let netOutUsd = 0;
   let receivedUsd = 0;
   let movedOutUsd = 0;
   let movedInUsd = 0;
-  let grossUsd = 0;
+  let subjectGrossUsd = 0;
+  let transactionGrossUsd = 0;
   let churnUsd = 0;
   let pricedCount = 0;
   let unpricedCount = 0;
   let outCount = 0;
   let inCount = 0;
   let churnCount = 0;
+  let transactionPricedCount = 0;
+  let transactionUnpricedCount = 0;
+  let thirdPartyUsd = 0;
+  let thirdPartyCount = 0;
+  let selfUsd = 0;
+  let selfCount = 0;
+  let unknownUsd = 0;
+  let unknownCount = 0;
   for (const row of rows) {
     const priced = isPriced(row);
     const usd = usdOf(row);
+    const direction = row.direction ?? 'unknown';
+    // Transaction-wide gross: every priced leg, whoever its endpoints are.
+    if (priced) { transactionGrossUsd += usd; transactionPricedCount += 1; } else transactionUnpricedCount += 1;
+    if (direction === 'peer') { thirdPartyCount += 1; if (priced) thirdPartyUsd += usd; continue; }
+    if (direction === 'self') { selfCount += 1; if (priced) selfUsd += usd; continue; }
+    if (direction === 'unknown') { unknownCount += 1; if (priced) unknownUsd += usd; continue; }
     const isChurn = churn.has(dedupeKey(row));
-    if (priced) { pricedCount += 1; grossUsd += usd; } else unpricedCount += 1;
+    if (priced) { pricedCount += 1; subjectGrossUsd += usd; } else unpricedCount += 1;
     if (isChurn) { churnCount += 1; churnUsd += usd; }
     if (!priced) continue;
     // Everything the wallet moved, churn included.
-    if (row.direction === 'out') movedOutUsd += usd;
-    else if (row.direction === 'in') movedInUsd += usd;
+    if (direction === 'out') movedOutUsd += usd;
+    else if (direction === 'in') movedInUsd += usd;
     if (isChurn) continue;
-    if (row.direction === 'out') { outCount += 1; netOutUsd += usd; }
-    if (row.direction === 'in') { inCount += 1; receivedUsd += usd; }
+    if (direction === 'out') { outCount += 1; netOutUsd += usd; }
+    if (direction === 'in') { inCount += 1; receivedUsd += usd; }
   }
   return {
-    netOutUsd: round(netOutUsd),
-    receivedUsd: round(receivedUsd),
-    netDrainedUsd: round(netOutUsd - receivedUsd),
+    // Subject only, churn included.
+    grossUsd: round(subjectGrossUsd),
+    subjectGrossUsd: round(subjectGrossUsd),
+    movedOutUsd: round(movedOutUsd),
+    movedInUsd: round(movedInUsd),
     // The headline "value moved" figure: churn is in it, so it can never be
     // mistaken for what the wallet lost.
     netMovedUsd: round(movedOutUsd - movedInUsd),
-    movedOutUsd: round(movedOutUsd),
-    movedInUsd: round(movedInUsd),
-    grossUsd: round(grossUsd),
+    // Subject only, churn excluded.
+    netOutUsd: round(netOutUsd),
+    receivedUsd: round(receivedUsd),
+    netDrainedUsd: round(netOutUsd - receivedUsd),
     churnUsd: round(churnUsd),
     churnCount,
+    // Transaction wide: every leg in the retrieved transactions.
+    transactionGrossUsd: round(transactionGrossUsd),
+    thirdPartyUsd: round(thirdPartyUsd),
+    thirdPartyCount,
+    selfUsd: round(selfUsd),
+    selfCount,
+    unknownUsd: round(unknownUsd),
+    unknownCount,
+    // The denominators. Coverage and every subject dollar use the subject legs.
     pricedCount,
     unpricedCount,
+    transactionPricedCount,
+    transactionUnpricedCount,
     outCount,
     inCount,
     transferCount: rows.length,
+    stored: reconcile?.stored ?? rows.length,
+    duplicates: reconcile?.duplicates ?? 0,
+    conflictLocators: reconcile?.conflictLocators ?? 0,
+    conflictRows: reconcile?.conflictRows ?? 0,
+    unresolved: reconcile?.unresolved ?? 0,
   };
 }
 
@@ -346,7 +388,7 @@ export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
   const outbound = new Set();
   for (const row of kept) {
     if (row.from_address) outbound.add(row.from_address);
-    if (!isPriced(row) || row.direction === 'peer') continue;
+    if (!isPriced(row) || (row.direction !== 'out' && row.direction !== 'in')) continue;
     const usd = usdOf(row);
     if (row.direction === 'out') {
       const group = destinationGroup(row.to_address, labelFor, bridgeNameFor);
@@ -402,8 +444,10 @@ export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
 export function buildValueAnalytics({
   rows, wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false,
 }) {
-  const { rows: unique, churn, churnInfo: churnStats } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor));
-  const totals = totalsOf(unique, churn);
+  const {
+    rows: unique, churn, churnInfo: churnStats, reconcile,
+  } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor));
+  const totals = totalsOf(unique, churn, reconcile);
   const final = traceToFinal(unique, churn, wallet, labelFor, bridgeNameFor);
   // "Actually exited" is always churn-free, whatever the view is showing.
   totals.exitedUsd = final.usd;
@@ -435,8 +479,8 @@ export function buildValueAnalytics({
     // wallets and the chart.
     if (isChurn && !includeChurn) continue;
     // A transfer between two counterparties is context for the trace, not value
-    // the subject moved; it stays in the gross flow only.
-    if (row.direction === 'peer') continue;
+    // the subject moved; it stays in the transaction-wide gross only.
+    if (row.direction !== 'out' && row.direction !== 'in') continue;
 
     const token = tokens.get(symbol) ?? { symbol, name: row.token_name || '', usd: 0, count: 0 };
     if (!token.name && row.token_name) token.name = row.token_name;
@@ -515,6 +559,7 @@ export function buildValueAnalytics({
 
   return {
     totals,
+    reconcile,
     churn: churnStats,
     largest,
     bridgesUsd: round(bridgesUsd),

@@ -7,10 +7,11 @@
 // the report; every dollar figure here comes from the priced side, so a share
 // and its denominator are always the same transfer population.
 import { isPriced, transferKey } from '@/lib/value-moved-analytics';
+import { directionOf } from '@/lib/transfer-identity';
 
-export const directionOf = (row, wallet) => (
-  row.from_address === wallet ? 'out' : row.to_address === wallet ? 'in' : 'peer'
-);
+// The five-way relationship with the subject, shared with the price index and the
+// totals so one transfer cannot be "out" in one surface and "peer" in another.
+export { directionOf };
 
 const round2 = value => Math.round(value * 100) / 100;
 
@@ -21,14 +22,18 @@ export function summarizeCounterparties(rows, wallet, { churn = new Set(), keyOf
   const scope = {
     inUsd: 0, outUsd: 0, priced: 0, unpriced: 0, count: 0,
     pricedIn: 0, pricedOut: 0, unpricedIn: 0, unpricedOut: 0,
-    churnExcluded: 0, peerExcluded: 0, failedExcluded: 0,
+    churnExcluded: 0, peerExcluded: 0, failedExcluded: 0, selfExcluded: 0, unknownExcluded: 0,
   };
   for (const row of rows ?? []) {
     if (row.failed) { scope.failedExcluded += 1; continue; }
     const direction = directionOf(row, wallet);
     // A transfer between two counterparties is context for the trace, not value
-    // the subject moved, so it is never in a counterparty figure.
+    // the subject moved, so it is never in a counterparty figure. A transfer from
+    // the subject to itself moves no value between parties, and a leg with a
+    // missing endpoint cannot name a counterparty at all.
     if (direction === 'peer') { scope.peerExcluded += 1; continue; }
+    if (direction === 'self') { scope.selfExcluded += 1; continue; }
+    if (direction === 'unknown') { scope.unknownExcluded += 1; continue; }
     // A round trip is the same funds returning, not value moved.
     if (churn.has(keyOf(row))) { scope.churnExcluded += 1; continue; }
     const address = direction === 'out' ? row.to_address : row.from_address;
@@ -75,6 +80,8 @@ export function summarizeCounterparties(rows, wallet, { churn = new Set(), keyOf
       coverage: scope.count ? Math.round((scope.priced / scope.count) * 100) : null,
       churnExcluded: scope.churnExcluded,
       peerExcluded: scope.peerExcluded,
+      selfExcluded: scope.selfExcluded,
+      unknownExcluded: scope.unknownExcluded,
       failedExcluded: scope.failedExcluded,
     },
   };

@@ -43,6 +43,29 @@ export function usdExact(value, { empty = '—' } = {}) {
   return `${number < 0 ? MINUS : ''}$${trimZeros(abs.toFixed(digits))}`;
 }
 
+// The signed net figure read as a direction, not as a negative number.
+//
+// Net movement is outflow minus inflow: positive means more left the wallet than
+// arrived, negative means more arrived than left, zero means the two sides are
+// equal. The signed figure is kept for details, tooltips and machine-readable
+// exports; the label never calls an outflow a loss.
+export function netDirection(value) {
+  const number = Number(value);
+  if (value == null || value === '' || !Number.isFinite(number)) {
+    return { label: 'Net movement', value: '—', signed: '—', tone: 'unknown', sign: 0 };
+  }
+  if (number === 0) return { label: 'Balanced', value: usd(0), signed: usdSigned(0), tone: 'balanced', sign: 0 };
+  return number > 0
+    ? { label: 'Net outflow', value: usd(number), signed: usdSigned(number), tone: 'outflow', sign: 1 }
+    : { label: 'Net inflow', value: usd(Math.abs(number)), signed: usdSigned(number), tone: 'inflow', sign: -1 };
+}
+
+// "Net inflow $11.24" · "Net outflow $11.24" · "Balanced $0.00".
+export const netText = value => {
+  const view = netDirection(value);
+  return view.label === 'Balanced' ? `Balanced ${view.value}` : `${view.label} ${view.value}`;
+};
+
 // A priced row prints its value; an unpriced row says so instead of claiming $0.
 export const pricedText = (row, { empty = 'Unpriced' } = {}) => (
   row?.confidence === 'unpriced' || row?.c === 'unpriced' || row?.v == null && row?.value_usd == null

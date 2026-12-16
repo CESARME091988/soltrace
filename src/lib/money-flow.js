@@ -277,6 +277,20 @@ export function buildMoneyFlow(rows, {
     if (edge.last > times.max) times.max = edge.last;
   }
 
+  // Which legs the graph draws: the subject's own transfers, and the transfers
+  // between counterparties that are context for the path. Kept separate so a
+  // reader can see how much of the picture is the subject's own activity.
+  let subjectPriced = 0;
+  let subjectUnpriced = 0;
+  let thirdPartyPriced = 0;
+  let thirdPartyUnpriced = 0;
+  for (const row of unique) {
+    const subject = row.direction === 'out' || row.direction === 'in';
+    if (isPriced(row)) {
+      if (subject) subjectPriced += 1; else thirdPartyPriced += 1;
+    } else if (subject) subjectUnpriced += 1; else thirdPartyUnpriced += 1;
+  }
+
   return {
     wallet,
     nodes: [...nodes.values()].map(node => ({
@@ -308,6 +322,8 @@ export function buildMoneyFlow(rows, {
     paths: paths.sort((a, b) => b.usd - a.usd).slice(0, 5),
     times,
     churn: churnInfo,
-    totals: { priced: pricedCount, unpriced: unpricedCount },
+    totals: {
+      priced: pricedCount, unpriced: unpricedCount, subjectPriced, subjectUnpriced, thirdPartyPriced, thirdPartyUnpriced,
+    },
   };
 }

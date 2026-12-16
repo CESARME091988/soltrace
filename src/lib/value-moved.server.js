@@ -12,7 +12,11 @@ import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
 import { buildValueAnalytics, prepareRows, priceIndex, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
-import { transferIdentity, transferLocator } from '@/lib/transfer-identity';
+import {
+  directionOf, transferFingerprint, transferIdentity, transferLocator,
+} from '@/lib/transfer-identity';
+import { pendingItems } from '@/lib/pricing-continuation';
+import { buildPricedCsv } from '@/lib/priced-csv';
 import { summarizeCounterparties } from '@/lib/counterparty-scope';
 import { buildMoneyFlow } from '@/lib/money-flow';
 
@@ -524,6 +528,9 @@ async function collectItems(entities, investigation) {
       // pricing the same leg twice.
       leg.key = transferIdentity(leg);
       leg.locator = transferLocator(leg);
+      // The stored identity is the compact fingerprint: location plus asset and
+      // exact amount. The full identity stays in memory for comparisons.
+      leg.fingerprint = transferFingerprint(leg);
       if (items.has(leg.key)) return;
       items.set(leg.key, leg);
     });
@@ -563,29 +570,45 @@ async function summarize(entities, investigation, rows) {
   const wallet = investigation.wallet;
   const labels = await labelLookup(entities);
   const perWallet = new Map();
-  let totalUsd = 0;
+  const directionCounts = { in: 0, out: 0, self: 0, peer: 0, unknown: 0 };
+  let subjectUsd = 0;
+  let transactionUsd = 0;
+  let thirdPartyUsd = 0;
+  let thirdPartyCount = 0;
   let pricedCount = 0;
   let unpricedCount = 0;
   let toExchangesUsd = 0;
   let toBridgesUsd = 0;
   for (const row of rows) {
+    const direction = directionOf(row, wallet);
+    directionCounts[direction] += 1;
     if (row.confidence === 'unpriced') { unpricedCount += 1; continue; }
     const value = Number(row.value_usd) || 0;
-    totalUsd += value;
+    transactionUsd += value;
     pricedCount += 1;
-    const peer = row.from_address === wallet ? row.to_address : row.from_address;
+    // A transfer between two counterparties is transaction-wide activity, never a
+    // relationship with the subject and never a per-wallet figure.
+    if (direction === 'peer') { thirdPartyUsd += value; thirdPartyCount += 1; continue; }
+    if (direction !== 'out' && direction !== 'in') continue;
+    subjectUsd += value;
+    const peer = direction === 'out' ? row.to_address : row.from_address;
     if (!peer) continue;
     const entry = perWallet.get(peer) ?? { address: peer, usd: 0, count: 0, cluster: labels.get(peer)?.entity ?? '' };
     entry.usd += value;
     entry.count += 1;
     perWallet.set(peer, entry);
-    const outgoing = row.from_address === wallet;
     const label = labels.get(peer);
-    if (outgoing && (label?.category === 'cex_hot' || label?.category === 'cex_deposit')) toExchangesUsd += value;
-    if (outgoing && (label?.category === 'bridge' || bridgeAddresses.has(peer))) toBridgesUsd += value;
+    if (direction === 'out' && (label?.category === 'cex_hot' || label?.category === 'cex_deposit')) toExchangesUsd += value;
+    if (direction === 'out' && (label?.category === 'bridge' || bridgeAddresses.has(peer))) toBridgesUsd += value;
   }
   return {
-    totalUsd: round(totalUsd, 2),
+    // Subject only: what the investigated wallet actually sent and received.
+    totalUsd: round(subjectUsd, 2),
+    // Transaction wide: every priced leg, whoever its endpoints are.
+    transactionUsd: round(transactionUsd, 2),
+    thirdPartyUsd: round(thirdPartyUsd, 2),
+    thirdPartyCount,
+    directionCounts,
     pricedCount,
     unpricedCount,
     perWallet: [...perWallet.values()].sort((a, b) => b.usd - a.usd).slice(0, 8).map(entry => ({ ...entry, usd: round(entry.usd, 2) })),
@@ -602,7 +625,7 @@ const toRecord = (item, row, investigationId, ownerId, runId, meta) => ({
   investigation_id: investigationId,
   owner_id: ownerId,
   run_id: runId,
-  identity: item.key,
+  identity: item.fingerprint ?? transferFingerprint(item),
   units: item.units,
   chain: 'solana',
   signature: item.signature,
@@ -637,7 +660,10 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
   if (!runId) await entities.PricedTransfer.deleteMany({ investigation_id: investigationId, owner_id: ownerId });
 
   // One pass over this run's rows gives both the continuation set and the totals.
-  const stored = new Set();
+  // Rows are kept per location and compared by content, so a stored row that only
+  // shares a location can never suppress a different transfer on resume.
+  const storedRows = [];
+  const remember = row => { storedRows.push(row); };
   let pricedCount = 0;
   let unpricedCount = 0;
   let totalUsd = 0;
@@ -645,7 +671,7 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
   do {
     const page = await entities.PricedTransfer.filter({ investigation_id: investigationId, owner_id: ownerId, run_id: id }, { limit: 500, cursor });
     for (const row of page.items ?? []) {
-      stored.add(transferLocator(row));
+      remember(row);
       if (row.confidence === 'unpriced') unpricedCount += 1;
       else {
         pricedCount += 1;
@@ -658,10 +684,13 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
   const items = await collectItems(entities, investigation);
   const budgetExhausted = (await readApiCalls(entities)) >= valueMoved.monthlyCallBudget;
 
+  // A transfer is done only when a stored row describes the same transfer: same
+  // location, asset, endpoints and exact amount. Everything else is pending.
+  const { pending } = pendingItems(items, storedRows);
+
   // Every pending transfer of a mint is priced from one ranged history call.
   const groups = new Map();
-  for (const item of items) {
-    if (stored.has(item.locator)) continue;
+  for (const item of pending) {
     const list = groups.get(item.mint);
     if (list) list.push(item);
     else groups.set(item.mint, [item]);
@@ -670,6 +699,7 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
   let retryAfter = 0;
   let rateLimited = false;
   let mintsDone = 0;
+  let written = 0;
   if (!budgetExhausted) {
     for (const [mint, list] of groups) {
       if (mintsDone >= MAX_MINTS_PER_CALL || outOfTime()) break;
@@ -679,7 +709,8 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
         const records = results.map(result => toRecord(result.item, result, investigationId, ownerId, id, meta));
         for (let i = 0; i < records.length; i += 100) await entities.PricedTransfer.bulkCreate(records.slice(i, i + 100));
         for (const record of records) {
-          stored.add(transferLocator(record));
+          remember(record);
+          written += 1;
           if (record.confidence === 'unpriced') unpricedCount += 1;
           else {
             pricedCount += 1;
@@ -698,7 +729,7 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
     }
   }
 
-  const remaining = items.length - stored.size;
+  const remaining = Math.max(0, pending.length - written);
   if (remaining <= 0) {
     const rows = await readAllPriced(entities, investigationId, ownerId);
     const summary = await summarize(entities, investigation, rows);
@@ -794,6 +825,9 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     sources,
     counts,
     ambiguous: index.ambiguous,
+    // How many stored records became how many transfers, and what was duplicated,
+    // conflicting or unresolved. The UI states incomplete coverage from this.
+    reconcile: index.reconcile,
   };
 }
 
@@ -860,11 +894,6 @@ export async function readPricedPage(base44, {
   };
 }
 
-const csvCell = value => {
-  const text = value == null ? '' : String(value);
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-};
-
 export async function buildCsv(base44, investigationId, ownerId) {
   const entities = base44.asServiceRole.entities;
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
@@ -884,49 +913,16 @@ export async function buildCsv(base44, investigationId, ownerId) {
     address => labels.get(address) ?? null,
     address => bridgeNameByProgram.get(address) ?? null,
   );
-  const header = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,churn';
-  const lines = unique.map(row => {
-    const unpricedRow = row.confidence === 'unpriced';
-    return [
-      row.block_time ? new Date(row.block_time * 1000).toISOString() : '',
-      row.signature,
-      row.hop_index,
-      row.symbol || shortMint(row.mint),
-      row.token_name ?? '',
-      row.mint,
-      row.amount,
-      unpricedRow ? '' : row.price_usd,
-      unpricedRow ? '' : row.value_usd,
-      row.source ?? '',
-      row.confidence,
-      row.note ?? '',
-      row.from_address ?? '',
-      row.to_address ?? '',
-      row.direction ?? '',
-      churn.has(transferKey(row)) ? 'yes' : 'no',
-    ].map(csvCell).join(',');
+  // One serializer for the file, exercised by the tests through the same function
+  // the export uses, so the file and the screen can never drift apart.
+  return buildPricedCsv({
+    rows: unique,
+    churn,
+    churnInfo,
+    totals,
+    final,
+    reconcile: prepared.reconcile,
   });
-  const summary = [
-    'summary',
-    `actually_exited_usd,${final.usd}`,
-    `actually_exited_bridges_usd,${final.bridgesUsd}`,
-    `actually_exited_bridges_count,${final.bridgeCount}`,
-    `actually_exited_cex_usd,${final.exchangesUsd}`,
-    `actually_exited_cex_count,${final.exchangeCount}`,
-    `actually_exited_counterparties_usd,${final.counterpartiesUsd}`,
-    `not_traced_further_usd,${final.notTracedUsd}`,
-    `not_traced_further_count,${final.notTracedCount}`,
-    `flash_loan_churn_usd,${churnInfo.usd}`,
-    `flash_loan_churn_transactions,${churnInfo.txCount}`,
-    `flash_loan_churn_legs,${churnInfo.legs}`,
-    `net_value_moved_incl_churn_usd,${totals.netMovedUsd}`,
-    `gross_flow_incl_churn_usd,${totals.grossUsd}`,
-    `net_value_out_excl_churn_usd,${totals.netOutUsd}`,
-    `value_received_excl_churn_usd,${totals.receivedUsd}`,
-    `priced_transfers,${totals.pricedCount}`,
-    `unpriced_transfers,${totals.unpricedCount}`,
-  ];
-  return { csv: [header, ...lines, '', ...summary].join('\n'), count: unique.length };
 }
 
 // ── money flow ─────────────────────────────────────────────

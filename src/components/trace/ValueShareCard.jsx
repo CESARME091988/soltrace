@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { formatUsd } from '@/lib/trace-insights';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
 import { durationText, shortAddress } from '@/lib/value-moved-analytics';
+import { netDirection } from '@/lib/money-format';
 import ValueSankey from '@/components/trace/ValueSankey';
 
 const stamp = seconds => (seconds
@@ -18,6 +19,8 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
   const [busy, setBusy] = useState(false);
   const totals = analytics?.totals;
   const churn = analytics?.churn ?? null;
+  // A net figure reads as a direction; the signed value stays beside it.
+  const netView = netDirection(totals?.netMovedUsd);
 
   async function download() {
     if (!node.current || !totals) return;
@@ -55,9 +58,9 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
               <em>Bridges {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} exits) · CEX {formatUsd(totals.exitedExchangesUsd ?? 0)}</em>
             </div>
             <div>
-              <span>Net value moved</span>
-              <b data-tone="drain">{formatUsd(totals.netMovedUsd)}</b>
-              <em>incl. flash-loan churn</em>
+              <span>{netView.label}</span>
+              <b data-tone="drain">{netView.value}</b>
+              <em>incl. flash-loan churn · signed {netView.signed}</em>
             </div>
           </div>
         </div>

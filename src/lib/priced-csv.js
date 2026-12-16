@@ -1,0 +1,120 @@
+// The priced-transfers CSV, as one serialization used by the export and by the
+// tests. Every figure in the summary block names the population it was computed
+// from, and the signed net movement is exported with its formula so a reader can
+// recalculate it from the rows above.
+import { transferFingerprint, transferIdentity } from '@/lib/transfer-identity';
+
+const csvCell = value => {
+  const text = value == null ? '' : String(value);
+  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
+
+export const PRICED_CSV_HEADER = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,churn,identity,units';
+
+export function buildPricedCsv({
+  rows, churn, churnInfo, totals, final, reconcile = null,
+}) {
+  const lines = rows.map(row => {
+    const unpriced = row.confidence === 'unpriced';
+    return [
+      row.block_time ? new Date(row.block_time * 1000).toISOString() : '',
+      row.signature,
+      row.hop_index ?? '',
+      row.symbol || String(row.mint ?? '').slice(0, 8),
+      row.token_name ?? '',
+      row.mint,
+      row.amount,
+      unpriced ? '' : row.price_usd,
+      unpriced ? '' : row.value_usd,
+      row.source ?? '',
+      row.confidence,
+      row.note ?? '',
+      row.from_address ?? '',
+      row.to_address ?? '',
+      row.direction ?? 'unknown',
+      churn.has(transferIdentity(row)) || row.churn ? 'yes' : 'no',
+      transferFingerprint(row),
+      row.units ?? '',
+    ].map(csvCell).join(',');
+  });
+  const net = Number(totals.netMovedUsd) || 0;
+  const summary = [
+    'summary',
+    `actually_exited_usd,${final.usd}`,
+    `actually_exited_bridges_usd,${final.bridgesUsd}`,
+    `actually_exited_bridges_count,${final.bridgeCount}`,
+    `actually_exited_cex_usd,${final.exchangesUsd}`,
+    `actually_exited_cex_count,${final.exchangeCount}`,
+    `actually_exited_counterparties_usd,${final.counterpartiesUsd}`,
+    `not_traced_further_usd,${final.notTracedUsd}`,
+    `not_traced_further_count,${final.notTracedCount}`,
+    `flash_loan_churn_usd,${churnInfo.usd}`,
+    `flash_loan_churn_transactions,${churnInfo.txCount}`,
+    `flash_loan_churn_legs,${churnInfo.legs}`,
+    // The signed figure, its formula, and the direction it reads as.
+    `net_value_moved_incl_churn_usd,${totals.netMovedUsd}`,
+    'net_movement_formula,outflow_minus_inflow',
+    `net_movement_direction,${net > 0 ? 'outflow' : net < 0 ? 'inflow' : 'balanced'}`,
+    // Subject-only, churn included.
+    `gross_flow_incl_churn_usd,${totals.grossUsd}`,
+    `subject_gross_incl_churn_usd,${totals.subjectGrossUsd}`,
+    `subject_sent_incl_churn_usd,${totals.movedOutUsd}`,
+    `subject_received_incl_churn_usd,${totals.movedInUsd}`,
+    // Subject-only, churn excluded.
+    `net_value_out_excl_churn_usd,${totals.netOutUsd}`,
+    `value_received_excl_churn_usd,${totals.receivedUsd}`,
+    `net_drained_excl_churn_usd,${totals.netDrainedUsd}`,
+    // Transaction-wide, every leg whatever its endpoints.
+    `transaction_gross_incl_churn_usd,${totals.transactionGrossUsd}`,
+    `third_party_legs,${totals.thirdPartyCount}`,
+    `third_party_usd,${totals.thirdPartyUsd}`,
+    `self_transfer_legs,${totals.selfCount}`,
+    // The denominators of every subject dollar and of the coverage figure.
+    `subject_priced_legs,${totals.pricedCount}`,
+    `subject_unpriced_legs,${totals.unpricedCount}`,
+    `transaction_priced_legs,${totals.transactionPricedCount}`,
+    `transaction_unpriced_legs,${totals.transactionUnpricedCount}`,
+    `priced_transfers,${totals.pricedCount}`,
+    `unpriced_transfers,${totals.unpricedCount}`,
+    `duplicate_records,${reconcile?.duplicates ?? totals.duplicates ?? 0}`,
+    `conflicting_legs,${reconcile?.conflictRows ?? totals.conflictRows ?? 0}`,
+    `unresolved_legs,${reconcile?.unresolved ?? totals.unresolved ?? 0}`,
+    `stored_records,${reconcile?.stored ?? totals.stored ?? rows.length}`,
+  ];
+  return { csv: [PRICED_CSV_HEADER, ...lines, '', ...summary].join('\n'), count: rows.length };
+}
+
+// Parse an exported CSV back into its rows and summary, so a test (or a reader)
+// can recalculate the totals from the file itself.
+export function parsePricedCsv(csv) {
+  const cells = line => {
+    const out = [];
+    let value = '';
+    let quoted = false;
+    for (let index = 0; index < line.length; index += 1) {
+      const char = line[index];
+      if (quoted) {
+        if (char === '"' && line[index + 1] === '"') { value += '"'; index += 1; }
+        else if (char === '"') quoted = false;
+        else value += char;
+      } else if (char === '"') quoted = true;
+      else if (char === ',') { out.push(value); value = ''; }
+      else value += char;
+    }
+    out.push(value);
+    return out;
+  };
+  const lines = String(csv ?? '').split('\n').filter(line => line !== '');
+  const header = cells(lines[0] ?? '');
+  const rows = [];
+  const summary = {};
+  for (const line of lines.slice(1)) {
+    const parts = cells(line);
+    if (parts[0] === 'summary') continue;
+    if (parts.length !== header.length) { summary[parts[0]] = parts[1] ?? ''; continue; }
+    const row = {};
+    header.forEach((key, index) => { row[key] = parts[index]; });
+    rows.push(row);
+  }
+  return { header, rows, summary };
+}

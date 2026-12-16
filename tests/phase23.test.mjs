@@ -85,7 +85,7 @@ await test('1b. the frame measures itself once, without chasing scroll', () => {
 await test('2. the strip prints seven scoped figures, each with a full name', () => {
   const items = mod.kpiPrimary(metrics, priced);
   const labels = rows(items).map(([label]) => label);
-  for (const label of ['Transactions', 'Direct wallets', 'Assets', 'Gross flow', 'Net movement', 'Classified exits', 'Price coverage']) {
+  for (const label of ['Transactions', 'Direct wallets', 'Assets', 'Gross flow', 'Net outflow', 'Classified exits', 'Price coverage']) {
     assert.ok(labels.includes(label), `${label} is a visible heading`);
   }
   for (const [, , , full] of rows(items)) assert.ok(full && full.length > 0, 'each figure carries its full label');

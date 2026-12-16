@@ -131,7 +131,7 @@ await test('6. historical pricing updates the KPI figures and the narration', ()
   const before = mod.kpiPrimary(metrics, { summary, totals: null });
   const after = mod.kpiPrimary(metrics, { summary, totals });
   assert.equal(item(before, 'Net movement')[1], '—', 'no net figure before the analytics exist');
-  assert.equal(item(after, 'Net movement')[1], mod.formatUsd(totals.netMovedUsd));
+  assert.equal(item(after, 'Net outflow')[1], mod.formatUsd(totals.netMovedUsd), 'a positive net figure reads as an outflow');
   assert.equal(item(after, 'Gross flow')[1], mod.formatUsd(totals.grossUsd));
   const contextBefore = { wallet: ROOT, priced: null, bridges: { detected: 2, resolved: 0, unresolved: 2 } };
   const contextAfter = { ...contextBefore, priced: { totalUsd: 1000 } };
@@ -171,8 +171,8 @@ await test('8. classified exits match ValueMovedCard, retained counterparties in
 // --- 9. Net movement --------------------------------------------------------
 await test('9. net movement is the analytics total, not a new calculation', () => {
   const items = mod.kpiPrimary(mod.traceMetrics(relayView), { summary, totals });
-  assert.equal(item(items, 'Net movement')[1], mod.formatUsd(totals.netMovedUsd));
-  assert.match(item(items, 'Net movement')[3], /churn/);
+  assert.equal(item(items, 'Net outflow')[1], mod.formatUsd(totals.netMovedUsd));
+  assert.match(item(items, 'Net outflow')[3], /churn/);
   assert.equal(item(items, 'Price coverage')[1], '80%');
 });
 
