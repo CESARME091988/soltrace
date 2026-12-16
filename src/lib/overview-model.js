@@ -14,6 +14,34 @@ import { tokenName } from '@/lib/trace-model';
 const usd = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const round2 = value => Math.round(value * 100) / 100;
 
+// ── pricing states ────────────────────────────────────────
+// Every surface that prints a dollar figure says which of these it is showing,
+// so an absent value is never read as a zero and an estimate is never read as a
+// historical price.
+export const PRICING_STATE = {
+  historical: 'Historical pricing available',
+  partial: 'Historical pricing partially available',
+  pending: 'Historical pricing pending',
+  unavailable: 'Historical pricing unavailable',
+  estimate: 'Current price estimates',
+  unpriced: 'Entirely unpriced activity',
+  zero: 'Zero-valued priced activity',
+  stale: 'Stale historical pricing',
+};
+
+export function pricingState({ basis, priced = 0, unpriced = 0, denominator = 0, stale = false, pending = false } = {}) {
+  if (basis === 'estimate') return 'estimate';
+  if (basis === 'historical') {
+    if (stale) return 'stale';
+    if (priced > 0 && denominator === 0) return 'zero';
+    if (priced > 0 && unpriced > 0) return 'partial';
+    if (priced > 0) return 'historical';
+    return unpriced > 0 ? 'unpriced' : 'unavailable';
+  }
+  if (pending) return 'pending';
+  return unpriced > 0 ? 'unpriced' : 'unavailable';
+}
+
 // ── token amounts ──────────────────────────────────────────
 // A base unit is an integer. Anything else is not an amount, and a missing
 // precision is not zero: such a leg is still counted, and left out of the total.
@@ -83,9 +111,16 @@ export function overviewValue({ totals, summary }) {
   const pricedCount = totals?.pricedCount ?? summary?.pricedCount ?? 0;
   const unpricedCount = totals?.unpricedCount ?? summary?.unpricedCount ?? 0;
   const total = pricedCount + unpricedCount;
+  const gross = usd(totals?.grossUsd ?? summary?.totalUsd);
   // The denominator of a counterparty share: priced, churn-free value the
   // subject itself moved. Every share below is a share of exactly this.
   const comparable = received !== null && sent !== null ? round2(received + sent) : usd(summary?.totalUsd);
+  const state = pricingState({
+    basis: totals || summary ? 'historical' : 'none',
+    priced: pricedCount,
+    unpriced: unpricedCount,
+    denominator: gross ?? comparable ?? 0,
+  });
   return {
     received,
     sent,
@@ -93,7 +128,7 @@ export function overviewValue({ totals, summary }) {
     exchanges: usd(totals?.exitedExchangesUsd) ?? usd(summary?.toExchangesUsd),
     bridges: usd(totals?.exitedBridgesUsd) ?? usd(summary?.toBridgesUsd),
     churn: usd(totals?.churnUsd),
-    gross: usd(totals?.grossUsd ?? summary?.totalUsd),
+    gross,
     netMoved: usd(totals?.netMovedUsd),
     exited: usd(totals?.exitedUsd),
     movedOut: usd(totals?.movedOutUsd),
@@ -105,6 +140,8 @@ export function overviewValue({ totals, summary }) {
     inCount: totals?.inCount ?? 0,
     outCount: totals?.outCount ?? 0,
     basis: totals ? 'historical' : summary ? 'stored summary' : 'none',
+    state,
+    stateLabel: PRICING_STATE[state],
   };
 }
 
@@ -112,6 +149,13 @@ export function overviewValue({ totals, summary }) {
 // Direction comes from who sent to whom, never from a dollar figure, so an
 // unpriced transfer keeps its real direction. A dollar direction is only named
 // when both sides of that counterparty carry comparable priced transfers.
+export const DIRECTION_LABELS = {
+  in: 'Incoming only',
+  out: 'Outgoing only',
+  both: 'Bidirectional',
+  unknown: 'Unknown direction',
+};
+
 function directionOf(row) {
   if (row.inCount && row.outCount) return 'both';
   if (row.outCount) return 'out';
@@ -121,8 +165,9 @@ function directionOf(row) {
 
 // Ranked counterparties over one transfer population and one valuation basis.
 // `priced` is the priced engine's own per-address summary; when it is present it
-// is the only source of dollar figures, and its totals are the denominator.
-export function counterpartyRanking({ entries = [], labelFor, priced = null } = {}) {
+// is the only source of dollar figures, and its totals are the denominator. An
+// empty array is not a pricing run, and neither is a missing one.
+export function counterpartyRanking({ entries = [], labelFor, priced = null, stale = false, pending = false, limit = 6 } = {}) {
   const historical = new Map((priced ?? []).map(entry => [entry.address, entry]));
   const byPeer = new Map();
   for (const entry of entries ?? []) {
@@ -145,7 +190,7 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null } = 
     byPeer.set(address, row);
   }
 
-  const historicalBasis = priced !== null;
+  const historicalBasis = Array.isArray(priced) && priced.length > 0;
   const estimateBasis = !historicalBasis && [...byPeer.values()].some(row => row.pricedIn || row.pricedOut);
   const basis = historicalBasis ? 'historical' : estimateBasis ? 'estimate' : 'none';
 
@@ -171,7 +216,9 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null } = 
       inUsd,
       outUsd,
       usd: amount,
-      hasPriced: pricedIn + pricedOut > 0,
+      // Whether a dollar figure exists at all. A peer with no priced leg is not
+      // a zero-dollar peer, so nothing prints $0 in its place.
+      valued: pricedIn + pricedOut > 0,
       inCount: row.inCount,
       outCount: row.outCount,
       count: row.count,
@@ -190,17 +237,48 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null } = 
   const pricedLegs = rows.reduce((sum, row) => sum + row.priced, 0);
   const unpricedLegs = rows.reduce((sum, row) => sum + row.unpriced, 0);
   for (const row of rows) {
-    row.share = denominator > 0 && row.usd > 0 ? Math.round((row.usd / denominator) * 100) : null;
+    row.share = denominator > 0 && row.valued && row.usd > 0 ? Math.round((row.usd / denominator) * 100) : null;
   }
   rows.sort((a, b) => b.usd - a.usd || b.count - a.count);
+  // The complete eligible population, so a reader can select any counterparty,
+  // not only the ones the compact Overview prints.
+  const all = rows;
+  const top = all.slice(0, limit);
+  // Everything below the cut, summed from its own dollar values rather than by
+  // subtracting rounded percentages, so Other reconciles with the total.
+  const rest = all.slice(limit);
+  const otherUsd = round2(rest.reduce((sum, row) => sum + row.usd, 0));
+  const other = rest.length ? {
+    peers: rest.length,
+    count: rest.reduce((sum, row) => sum + row.count, 0),
+    usd: otherUsd,
+    valued: rest.some(row => row.valued),
+    share: denominator > 0 && otherUsd > 0 ? Math.round((otherUsd / denominator) * 100) : null,
+    priced: rest.reduce((sum, row) => sum + row.priced, 0),
+    unpriced: rest.reduce((sum, row) => sum + row.unpriced, 0),
+    addresses: rest.map(row => row.address),
+  } : null;
+  const displayedUsd = round2(top.reduce((sum, row) => sum + row.usd, 0));
+  const state = pricingState({ basis, priced: pricedLegs, unpriced: unpricedLegs, denominator, stale, pending });
+
   return {
-    rows: rows.slice(0, 6),
+    rows: top,
+    all,
+    other,
     scope: {
       basis,
+      state,
+      stateLabel: PRICING_STATE[state],
       denominator,
+      displayed: top.length,
+      displayedUsd,
+      displayedShare: denominator > 0 && displayedUsd > 0 ? Math.round((displayedUsd / denominator) * 100) : null,
       priced: pricedLegs,
       unpriced: unpricedLegs,
-      peers: rows.length,
+      peers: all.length,
+      pricedPeers: all.filter(row => row.valued).length,
+      unpricedPeers: all.filter(row => !row.valued).length,
+      other: other ? { peers: other.peers, usd: other.usd, share: other.share } : null,
       coverage: pricedLegs + unpricedLegs ? Math.round((pricedLegs / (pricedLegs + unpricedLegs)) * 100) : null,
     },
   };
@@ -264,8 +342,11 @@ export function overviewSignals({ value, counterparties, scope, gaps, poisoning,
   }
   const unknown = [];
   if (value?.unpricedCount) unknown.push(`${value.unpricedCount} transfer${value.unpricedCount === 1 ? ' has' : 's have'} no price point for their time and are left out of the dollar figures.`);
-  if (scope?.basis === 'estimate') unknown.push('No pricing run has been stored for this investigation, so the percentages use current price estimates rather than historical values.');
-  if (scope?.basis === 'none' && (counterparties?.length ?? 0) > 0) unknown.push('No transfer could be valued, so no percentage is claimed.');
+  if (scope?.state === 'estimate') unknown.push('No pricing run has been stored for this investigation, so these percentages use current price estimates rather than historical values.');
+  if (scope?.state === 'pending') unknown.push('Historical pricing has not finished for this investigation, so no percentage is claimed yet.');
+  if (scope?.state === 'stale') unknown.push('The stored prices cover fewer pages than the trace now holds, so these figures describe the earlier run.');
+  if (scope?.state === 'unpriced' && (counterparties?.length ?? 0) > 0) unknown.push('No transfer could be valued, so no percentage is claimed.');
+  if (scope?.state === 'unavailable' && (counterparties?.length ?? 0) > 0) unknown.push('No pricing data is available for this trace, so no dollar figure or percentage is shown.');
   if (unresolved) unknown.push('A bridge initiation does not establish arrival on the destination chain.');
   if (!dayCount) unknown.push('No dated transfer was retrieved, so nothing can be said about timing.');
   return { signals: signals.slice(0, 6), unknown };

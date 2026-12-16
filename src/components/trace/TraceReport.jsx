@@ -55,7 +55,8 @@ import { buildBriefing } from '@/lib/trace-briefing';
 import { selectTransfer as selectTransferLeg } from '@/lib/transfer-select';
 import useLiveNarration from '@/hooks/useLiveNarration';
 import OverviewDashboard from '@/components/trace/overview/OverviewDashboard';
-import { overviewActivity, overviewCounterparties, overviewSentences, overviewSignals, overviewValue } from '@/lib/overview-model';
+import { counterpartyRanking, overviewActivity, overviewSentences, overviewSignals, overviewValue } from '@/lib/overview-model';
+import { metricById } from '@/lib/financial-metrics';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -393,11 +394,21 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // prints. Nothing here requests a price or re-reads a page.
   const overview = useMemo(() => {
     const value = overviewValue({ totals: priced?.analytics?.totals ?? null, summary: priced?.summary ?? null });
-    const counterparties = overviewCounterparties(entries, value, labelFor);
+    // One ranking over the priced engine's own per-address totals, so a share and
+    // the strip's total are the same population on the same basis. When no pricing
+    // run is stored the historical list is null and the ranking says so.
+    const ranking = counterpartyRanking({
+      entries,
+      labelFor,
+      priced: priced?.summary ? (priced.counterparties ?? []) : null,
+      stale: !!priced?.stale,
+      pending: valueQuery.isPending,
+    });
+    const counterparties = ranking.rows;
     const activity = overviewActivity(entries, zone);
     const subjectTransactions = new Set(entries.map(entry => entry.signature)).size;
     const { signals, unknown } = overviewSignals({
-      value, counterparties, gaps, poisoning: poisoned.attempts.length, deposits,
+      value, counterparties, scope: ranking.scope, gaps, poisoning: poisoned.attempts.length, deposits,
       bridged: linkedBridged, repeated: full.repeated, concentration, largest: largest[0] ?? null,
       dayCount: activity.length,
     });
@@ -410,13 +421,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     if (counterparties.length) evidence.push({ label: 'Counterparty evidence', module: 'counterparties' });
     if (activity.length) evidence.push({ label: 'Timeline', module: 'timeline' });
     if (signals.length) evidence.push({ label: 'Signal evidence', module: 'signals' });
-    return { value, counterparties, activity, signals, unknown, sentences, evidence };
-  }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, full, concentration, largest, view.pages]);
+    return { value, counterparties, ranking, scope: ranking.scope, activity, signals, unknown, sentences, evidence };
+  }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, full, concentration, largest, view.pages, valueQuery.isPending]);
 
   // What the reader picked in the Overview, so TRACE explains that selection
   // instead of repeating the module's own text.
   const overviewPick = useMemo(
-    () => (peer ? overview.counterparties.find(row => row.address === peer) ?? null : null),
+    () => (peer ? overview.ranking.all.find(row => row.address === peer) ?? null : null),
     [peer, overview],
   );
 
@@ -567,7 +578,27 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       selection,
       // What the reader picked in the Overview: TRACE explains that selection
       // rather than repeating the module's own text.
-      overview: overviewPick ? { address: overviewPick.address, label: overviewPick.label, share: overviewPick.share, count: overviewPick.count, direction: overviewPick.direction, usd: overviewPick.usd, tokens: overviewPick.tokens } : null,
+      overview: overviewPick ? {
+        address: overviewPick.address,
+        label: overviewPick.label,
+        share: overviewPick.share,
+        count: overviewPick.count,
+        inCount: overviewPick.inCount,
+        outCount: overviewPick.outCount,
+        direction: overviewPick.direction,
+        usd: overviewPick.usd,
+        valued: overviewPick.valued,
+        priced: overviewPick.priced,
+        unpriced: overviewPick.unpriced,
+        basis: overviewPick.basis,
+        tokens: overviewPick.tokens,
+      } : null,
+      pricingState: overview.scope?.stateLabel ?? null,
+      pricingCoverage: overview.scope?.coverage ?? null,
+      metrics: ['grossUsd', 'receivedUsd', 'netOutUsd', 'netMovedUsd', 'netDrainedUsd', 'exitedUsd', 'churnUsd']
+        .map(id => metricById(id))
+        .filter(Boolean)
+        .map(({ id, label, definition, churn, sign }) => ({ id, label, definition, churn, sign })),
       // Everything TRACE may speak about that changes without the page count
       // moving: the filter, the zone, the open transaction and the bridge scope.
       day: day ?? null,
@@ -576,7 +607,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       bridges: bridgeSummary,
       sections: sections.map(section => ({ id: section.id, title: section.title })),
     };
-  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections, day, transfer, bridgeSummary, labels, overviewPick]);
+  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections, day, transfer, bridgeSummary, labels, overviewPick, overview]);
 
   // The workspace reads the same figures and the same selected wallet this
   // document already holds, so no second calculation exists.

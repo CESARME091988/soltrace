@@ -321,3 +321,12 @@
 /* TRACE separates the reading from the alternative and the check. */
 .ws-panel-line[data-kind="alt"] { color: #cbd5e1; }
 .ws-panel-line[data-kind="verify"] { color: #9ff6df; }
+
+/* Four directions, and the band that carries everyone outside the compact list. */
+.ov-peer-dir[data-dir="both"] { color: #f5b942; }
+.ov-peer-dir[data-dir="unknown"] { color: var(--st-text-3); }
+.ov-peer-track i[data-dir="both"] { background: linear-gradient(90deg, rgba(20, 232, 181, 0.9), rgba(240, 82, 104, 0.9)); }
+.ov-peer-track i[data-dir="unknown"] { background: rgba(148, 163, 184, 0.5); }
+.ov-peer-other { margin-top: 6px; }
+.ov-peer-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 10px; color: var(--st-text-3); }
+.ov-peer-foot button { margin-left: auto; padding: 3px 7px; border: 1px solid rgba(38, 52, 73, 0.9); border-radius: 6px; font-size: 10px; color: #9ff6df; background: transparent; }

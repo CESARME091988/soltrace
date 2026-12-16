@@ -727,7 +727,7 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const investigation = found.items?.[0];
   if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null, tokens: {}, counterparties: [], counterpartyScope: null };
   const summary = investigation.valueMovedSummary ?? null;
-  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false, tokens: {} };
+  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false, tokens: {}, counterparties: [], counterpartyScope: null };
   // The trace grew past what the figures cover (a resumed run), and the owner
   // has not yet accepted the older pricing.
   const covered = summary.ackPages ?? summary.tracePages;

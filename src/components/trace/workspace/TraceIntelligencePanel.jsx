@@ -11,16 +11,37 @@ import { moduleById } from '@/components/trace/workspace/modules';
 // ownership, intent or wrongdoing.
 const plural = (value, one, many) => `${value} ${value === 1 ? one : many}`;
 
+// The four directions the evidence can show, in words, with the counts each one
+// rests on. A counterparty that sent and received gets both sides stated.
+function directionSentence(pick) {
+  if (pick.direction === 'both') {
+    return `both directions, ${plural(pick.inCount, 'transfer', 'transfers')} in and ${plural(pick.outCount, 'transfer', 'transfers')} out`;
+  }
+  if (pick.direction === 'unknown') return 'transfers whose direction the retrieved legs do not establish';
+  return `${plural(pick.count, 'transfer', 'transfers')} ${pick.direction === 'out' ? 'out' : 'in'}`;
+}
+
 function readPanel({ metrics, selected, context, moduleId }) {
   const wallet = selected?.address ?? null;
   if (wallet && context?.overview) {
     const pick = context.overview;
+    const sides = directionSentence(pick);
+    const basisName = pick.basis === 'historical' ? 'historically priced' : pick.basis === 'estimate' ? 'estimated' : 'priced';
+    const observation = pick.share !== null
+      ? `This counterparty carries ${pick.share}% of the ${basisName} value this wallet moved, across ${sides}.`
+      : pick.valued
+        ? `This counterparty carries no share of the comparable value, across ${sides}.`
+        : `This counterparty appears in ${sides}, none of which could be priced.`;
     return {
-      observation: pick.share !== null
-        ? `This counterparty carries ${pick.share}% of the priced value this wallet moved, across ${plural(pick.count, 'transfer', 'transfers')} ${pick.direction === 'out' ? 'out' : 'in'}.`
-        : `This counterparty appears in ${plural(pick.count, 'transfer', 'transfers')}, none of which could be priced.`,
-      interpretation: 'A large share is a relationship in the retrieved pages. It can be one settlement, a shared service address or a wallet the subject uses repeatedly.',
-      alternative: 'Nothing here shows who controls either wallet, and one large transfer weighs as much as many small ones.',
+      observation,
+      interpretation: pick.direction === 'both'
+        ? 'Value moved both ways. What it sent and what it received are separate figures, so its net position is smaller than its gross activity, and both sides are shown rather than one being chosen.'
+        : 'A large share is a relationship in the retrieved pages. It can be one settlement, a shared service address or a wallet the subject uses repeatedly.',
+      alternative: pick.basis === 'estimate'
+        ? 'These percentages use current price estimates, not the price at the time of each transfer, so they cannot be compared with historical figures.'
+        : pick.unpriced
+          ? `${plural(pick.unpriced, 'transfer', 'transfers')} with this counterparty carry no price point and are absent from its dollar figure.`
+          : 'Nothing here shows who controls either wallet, and one large transfer weighs as much as many small ones.',
       verify: 'Open its transfers, compare the dates, and check the tokens before drawing a pattern.',
       action: { label: 'Show its transfers', module: 'transactions' },
     };
@@ -162,6 +183,15 @@ export default function TraceIntelligencePanel({ metrics, selected, context, mod
         <p className="ws-panel-label">What the pages show</p>
         {notes.map(line => <p key={line} className="ws-panel-line">{line}</p>)}
         {context?.priced && <p className="ws-panel-line mono">Pricing: {context.priced.pricedCount} priced · {context.priced.unpricedCount} unpriced</p>}
+        {context?.pricingState && <p className="ws-panel-line mono">{context.pricingState}{context.pricingCoverage === null || context.pricingCoverage === undefined ? '' : ` · ${context.pricingCoverage}% of legs priced`}</p>}
+      </div>}
+
+      {explain && context?.metrics?.length > 0 && <div className="ws-panel-block">
+        <p className="ws-panel-label">How these figures differ</p>
+        <p className="ws-panel-line">Gross flow counts every priced leg, round trips included. Value sent and received are the same legs split by direction, also including round trips. Net movement is sent minus received. Net drained removes round trips, so it is the churn-free figure. They differ because of the transfers each one includes, not because one of them is wrong.</p>
+        {context.metrics.map(metric => <p key={metric.id} className="ws-panel-line">
+          <strong>{metric.label}:</strong> {metric.definition} <span className="mono">({metric.sign})</span>
+        </p>)}
       </div>}
 
       {guide && context && <div className="ws-panel-block"><TraceGuidePanel context={context}/></div>}

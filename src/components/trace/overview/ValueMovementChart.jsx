@@ -4,7 +4,7 @@ import { money } from '@/lib/overview-model';
 // The dollar figures are historical values at the time each transfer moved; the
 // coverage line says how much of the evidence could be priced at all.
 export default function ValueMovementChart({ value, onEvidence }) {
-  const { received, sent, net, exchanges, bridges, coverage, pricedCount, unpricedCount } = value;
+  const { received, sent, net, exchanges, bridges, coverage, pricedCount, unpricedCount, stateLabel } = value;
   const scale = Math.max(received ?? 0, sent ?? 0, 1);
   const width = amount => `${Math.max(amount > 0 ? 2 : 0, (amount / scale) * 100)}%`;
   const known = received !== null || sent !== null;
@@ -18,23 +18,24 @@ export default function ValueMovementChart({ value, onEvidence }) {
         <div className="ov-bar-row">
           <span className="ov-bar-label">In</span>
           <div className="ov-bar-track"><i data-dir="in" style={{ width: width(received ?? 0) }}/></div>
-          <span className="ov-bar-value mono">{money(received ?? 0)}</span>
+          <span className="ov-bar-value mono">{received === null ? '—' : money(received)}</span>
         </div>
         <div className="ov-bar-row">
           <span className="ov-bar-label">Out</span>
           <div className="ov-bar-track"><i data-dir="out" style={{ width: width(sent ?? 0) }}/></div>
-          <span className="ov-bar-value mono">{money(sent ?? 0)}</span>
+          <span className="ov-bar-value mono">{sent === null ? '—' : money(sent)}</span>
         </div>
       </div>
-      <p className="ov-net" data-flow={net >= 0 ? 'out' : 'in'}>
-        Net {net >= 0 ? 'outflow' : 'inflow'} <b className="mono">{money(Math.abs(net ?? 0))}</b>
-      </p>
+      {net !== null && <p className="ov-net" data-flow={net >= 0 ? 'out' : 'in'}>
+        Net {net >= 0 ? 'outflow' : 'inflow'} <b className="mono">{money(Math.abs(net))}</b>
+      </p>}
       <dl className="ov-exits">
         <div><dt>To exchanges</dt><dd className="mono">{exchanges === null ? '—' : money(exchanges)}</dd></div>
         <div><dt>To bridges</dt><dd className="mono">{bridges === null ? '—' : money(bridges)}</dd></div>
       </dl>
       <div className="ov-coverage">
-        <span>{coverage === null ? 'No pricing yet' : `${coverage}% priced`}</span>
+        <span>{stateLabel ?? 'No pricing yet'}</span>
+        <span>{coverage === null ? '—' : `${coverage}% priced`}</span>
         <span className="ov-meter" aria-hidden="true"><i style={{ width: `${coverage ?? 0}%` }}/></span>
         <span className="mono">{pricedCount} / {pricedCount + unpricedCount}</span>
       </div>

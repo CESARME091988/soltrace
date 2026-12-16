@@ -7,44 +7,73 @@ import '@/components/trace/workspace/diagnostics.css';
 // preview, so a layout claim can be checked instead of asserted. It reads
 // geometry and element names only: no wallet, amount or transaction text.
 const round = value => Math.round(value * 10) / 10;
+const CLIPS = /(hidden|auto|scroll|clip)/;
+// Every edge is checked, in one order, against the window and every clipper.
+const EDGES = ['top', 'left', 'right', 'bottom'];
+
+function boxOf(rect) {
+  return { w: round(rect.width), h: round(rect.height), top: round(rect.top), bottom: round(rect.bottom), left: round(rect.left), right: round(rect.right) };
+}
 
 function box(element) {
-  if (!element) return null;
-  const rect = element.getBoundingClientRect();
-  return { w: round(rect.width), h: round(rect.height), top: round(rect.top), bottom: round(rect.bottom) };
+  return element ? boxOf(element.getBoundingClientRect()) : null;
 }
 
 const nameOf = element => `${element.tagName.toLowerCase()}.${String(element.className || '').split(' ').filter(Boolean).slice(0, 2).join('.')}`;
 
-// The nearest ancestor that can clip the element, so a control cut off by its
-// own panel is reported rather than blamed on the window.
-function clipper(element) {
+// Every ancestor that can clip, nearest first, so a control cut off by its own
+// panel is never blamed on the window.
+function clippers(element) {
+  const found = [];
   let parent = element.parentElement;
   while (parent && parent !== document.body) {
     const style = window.getComputedStyle(parent);
-    if (/(hidden|auto|scroll|clip)/.test(style.overflowY) || /(hidden|auto|scroll|clip)/.test(style.overflowX)) return parent;
+    if (CLIPS.test(style.overflowX) || CLIPS.test(style.overflowY)) found.push(parent);
     parent = parent.parentElement;
   }
-  return null;
+  return found;
 }
 
-function clipping(selector, viewport) {
-  return [...document.querySelectorAll(selector)]
+// A scroll container's visible box: its border box inset by the border and
+// clipped to its client area.
+function innerBounds(element) {
+  const rect = element.getBoundingClientRect();
+  return {
+    top: rect.top + element.clientTop,
+    left: rect.left + element.clientLeft,
+    right: rect.left + element.clientLeft + element.clientWidth,
+    bottom: rect.top + element.clientTop + element.clientHeight,
+  };
+}
+
+// All four edges, against the viewport and against every clipping ancestor.
+function clipping(root, selector, viewport) {
+  return [...(root ?? document).querySelectorAll(selector)]
     .map(element => {
       const rect = element.getBoundingClientRect();
-      const label = (element.textContent || element.getAttribute('aria-label') || '').trim().slice(0, 28);
       const edges = [];
-      if (rect.top < -1) edges.push('top');
-      if (rect.left < -1) edges.push('left');
-      if (rect.right > viewport.width + 1) edges.push('right');
-      if (rect.bottom > viewport.height + 1) edges.push('bottom');
-      const parent = clipper(element);
-      if (parent) {
-        const bounds = parent.getBoundingClientRect();
-        if (rect.bottom > bounds.bottom + 1) edges.push(`parent:${nameOf(parent)}`);
-        if (rect.right > bounds.right + 1) edges.push(`parent:${nameOf(parent)}:right`);
+      const past = {
+        top: rect.top < -1,
+        left: rect.left < -1,
+        right: rect.right > viewport.width + 1,
+        bottom: rect.bottom > viewport.height + 1,
+      };
+      for (const edge of EDGES) if (past[edge]) edges.push(`viewport:${edge}`);
+      for (const parent of clippers(element)) {
+        const bounds = innerBounds(parent);
+        const inside = {
+          top: rect.top < bounds.top - 1,
+          left: rect.left < bounds.left - 1,
+          right: rect.right > bounds.right + 1,
+          bottom: rect.bottom > bounds.bottom + 1,
+        };
+        for (const edge of EDGES) if (inside[edge]) edges.push(`parent:${nameOf(parent)}:${edge}`);
       }
-      return edges.length ? { control: label, edges } : null;
+      if (!edges.length) return null;
+      return {
+        control: (element.textContent || element.getAttribute('aria-label') || '').trim().slice(0, 28),
+        edges: [...new Set(edges)],
+      };
     })
     .filter(Boolean);
 }
@@ -61,51 +90,52 @@ function scrollers(root) {
 }
 
 export function measureLayout() {
-  const pick = selector => box(document.querySelector(selector));
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  // Both presentations stay mounted; only the active one is visible, so the
-  // active layer is measured and the inactive one is reported, not compared.
+  // Both presentations stay mounted; only the active one is visible. Hidden
+  // layers are named and left out of every measurement, so a zero-size box from
+  // an inactive layer can never be reported as a layout fault.
   const layers = ['capture', 'workspace'].map(stage => {
     const element = document.querySelector(`.trace-stage-layer[data-stage="${stage}"]`);
     const active = element?.getAttribute('data-active') === 'true';
-    return { stage, active, ...(box(element) ?? { w: null, h: null }) };
+    const rect = active && element ? element.getBoundingClientRect() : null;
+    return { stage, active, excluded: !active, ...(rect ? boxOf(rect) : { w: null, h: null }) };
   });
   const activeLayer = document.querySelector('.trace-stage-layer[data-active="true"]');
-  const frame = pick('.st-ws-route');
-  const topbar = pick('.st-topbar');
+  const scope = activeLayer ?? document.body;
+  const pick = selector => box(scope.querySelector(selector));
   const centre = pick('.ws-center');
   const captureVisual = pick('.ai-visual');
-  const capturePanel = pick('.ai-panel');
   const bodyHeight = centre?.h ?? captureVisual?.h ?? null;
   const stageHeight = activeLayer?.getBoundingClientRect().height ?? null;
 
   return {
     window: { innerWidth: viewport.width, innerHeight: viewport.height, dpr: window.devicePixelRatio },
-    chrome: { topbar: topbar?.h ?? null, chromeVar: window.getComputedStyle(document.documentElement).getPropertyValue('--ws-chrome').trim() },
+    measuredScope: activeLayer?.getAttribute('data-stage') ?? 'document',
+    chrome: { topbar: pick('.st-topbar')?.h ?? null, chromeVar: window.getComputedStyle(document.documentElement).getPropertyValue('--ws-chrome').trim() },
     layers,
     activeStage: activeLayer?.getAttribute('data-stage') ?? null,
-    frame,
+    frame: pick('.st-ws-route'),
     stageHeight: stageHeight ? round(stageHeight) : null,
     commandBar: pick('.ws-bar')?.h ?? null,
     kpiStrip: pick('.ws-kpis-wrap')?.h ?? null,
     body: { rail: pick('.ws-rail')?.w ?? null, centre, panel: pick('.ws-panel'), graph: captureVisual ?? pick('.mf-graph') },
-    capture: { top: pick('.ai-top')?.h ?? null, visual: captureVisual, panel: capturePanel, bottom: pick('.ai-bottom')?.h ?? null },
+    capture: { top: pick('.ai-top')?.h ?? null, visual: captureVisual, panel: pick('.ai-panel'), bottom: pick('.ai-bottom')?.h ?? null },
     bodyPercentOfViewport: bodyHeight ? Math.round((bodyHeight / viewport.height) * 100) : null,
-    bodyPercentOfFrame: bodyHeight && frame?.h ? Math.round((bodyHeight / frame.h) * 100) : null,
+    bodyPercentOfFrame: bodyHeight && pick('.st-ws-route')?.h ? Math.round((bodyHeight / pick('.st-ws-route').h) * 100) : null,
     document: {
       scrollHeight: document.documentElement.scrollHeight,
       clientHeight: document.documentElement.clientHeight,
       horizontalOverflow: document.documentElement.scrollWidth - viewport.width,
     },
-    scrollContainers: scrollers(document.querySelector('.st-ws-route')),
+    scrollContainers: scrollers(scope),
     clipped: [
-      ...clipping('.ws-bar-actions button, .ws-bar-actions summary, .ws-bar-actions a', viewport),
-      ...clipping('.ai-controls button', viewport),
-      ...clipping('.ws-panel-actions button', viewport),
-      ...clipping('.ov-evidence button, .ov-panel header button', viewport),
+      ...clipping(scope, '.ws-bar-actions button, .ws-bar-actions summary, .ws-bar-actions a', viewport),
+      ...clipping(scope, '.ai-controls button', viewport),
+      ...clipping(scope, '.ws-panel-actions button', viewport),
+      ...clipping(scope, '.ov-evidence button, .ov-panel header button, .ov-peer-foot button', viewport),
     ],
-    panelExpanded: !!document.querySelector('.ws-inv[data-panel]'),
-    module: document.querySelector('.ws-center')?.getAttribute('data-module') ?? null,
+    panelExpanded: !!scope.querySelector('.ws-inv[data-panel]'),
+    module: scope.querySelector('.ws-center')?.getAttribute('data-module') ?? null,
   };
 }
 
