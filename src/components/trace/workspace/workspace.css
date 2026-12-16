@@ -109,6 +109,15 @@
 .ws-bar-pill[data-state="live"]::before { animation: ws-live 1.9s ease-out infinite; }
 .ws-bar-pill[data-state="settled"] { border-color: rgba(20, 232, 181, 0.4); }
 
+/* Capture status is the run's own state, so the workspace reads the same names. */
+.ws-bar-pill[data-state="capturing"]::before { animation: ws-live 1.9s ease-out infinite; }
+.ws-bar-pill[data-state="complete"] { border-color: rgba(20, 232, 181, 0.4); }
+.ws-bar-pill[data-state="paused"] { border-color: rgba(56, 189, 248, 0.4); color: #9fe4ff; }
+.ws-bar-pill[data-state="paused"]::before { background: #38bdf8; }
+.ws-bar-pill[data-state="stopped"] { border-color: rgba(240, 82, 104, 0.45); color: #ffb3bf; }
+.ws-bar-pill[data-state="stopped"]::before { background: #f05268; }
+.ws-bar-pill[data-state="ready"]::before { background: #94a3b8; }
+
 @keyframes ws-live {
   0% { box-shadow: 0 0 0 0 rgba(20, 232, 181, 0.5); }
   70% { box-shadow: 0 0 0 6px rgba(20, 232, 181, 0); }
@@ -116,6 +125,21 @@
 }
 
 .ws-bar-checkpoint { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; }
+.ws-bar-checkpoint[data-state="saved"] { color: #14e8b5; }
+.ws-bar-checkpoint[data-state="saving"] { color: #f5b942; }
+.ws-bar-checkpoint[data-state="failed"] { color: #f05268; }
+.ws-bar-checkpoint[data-state="partial"], .ws-bar-checkpoint[data-state="empty"] { color: var(--st-text-3); }
+
+.ws-panel-module {
+  margin: 8px 0 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--st-text-3);
+}
+
+.ws-panel-module b { color: #14e8b5; font-weight: 600; }
 
 .ws-bar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 

@@ -19,3 +19,7 @@ export const MODULES = [
 ];
 
 export const moduleById = id => MODULES.find(item => item.id === id) ?? MODULES[0];
+
+// Which module holds a report section. TRACE asks for a section by name; the
+// workspace turns that into the module that is actually mounted.
+export const moduleForSection = section => MODULES.find(item => item.sections.includes(section)) ?? null;

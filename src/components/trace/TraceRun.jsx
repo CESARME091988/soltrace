@@ -4,8 +4,10 @@ import GridStage from '@/components/trace/GridStage';
 import ActiveInvestigation from '@/components/trace/ActiveInvestigation';
 import InvestigationWorkspace from '@/components/trace/workspace/InvestigationWorkspace';
 import { INTRO, introFor } from '@/lib/grid-lifecycle';
-import { presentationFor } from '@/lib/workspace-state';
+import { captureStatus, checkpointFor, initialStage, presentationFor } from '@/lib/workspace-state';
 import { traceMetrics } from '@/lib/trace-metrics';
+import { bridgeHops } from '@/lib/bridge-hops';
+import { poisoning, withoutRows } from '@/lib/trace-insights';
 
 // The run owns two independent lifecycles: capture (the data) and presentation
 // (where the reader is). Capture finishing never moves the reader out of the
@@ -13,7 +15,9 @@ import { traceMetrics } from '@/lib/trace-metrics';
 export default function TraceRun({ trace, tier, allowance, canResume, saved = false, fresh = false, investigationId, name, onTrace }) {
   const { view, busy, wait, pause, resume, stop } = trace;
   const navigate = useNavigate();
-  const [stage, setStage] = useState(saved ? 'workspace' : 'capture');
+  // A new run starts in the capture environment even though its saved route also
+  // reports saved=true; only a reopened investigation opens in the workspace.
+  const [stage, setStage] = useState(() => initialStage({ fresh, saved }));
   // Which introduction this run gets. A saved route is not the same thing as a
   // reopened investigation: only a run that has read no pages yet is new.
   const [intro] = useState(() => introFor({ fresh, pages: view?.pages ?? 0, busy }));
@@ -37,6 +41,14 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     return () => clearTimeout(timer);
   }, [busy, intro, view]);
 
+  // Bridge transfers on the same cleaned scope the report uses: poisoning dust
+  // never becomes a hop, and the count is detected evidence, not a placeholder.
+  const bridgeRecords = useMemo(() => {
+    if (!view) return [];
+    const hidden = poisoning(view).hidden;
+    return bridgeHops(withoutRows(view, hidden), { hidden });
+  }, [view]);
+
   // Counts and addresses for the transition, read from the pages already
   // retrieved. The geometry is decorative; these figures are not.
   const grid = useMemo(() => {
@@ -51,16 +63,25 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
         else if (flow.a === view.root) outbound += 1;
       }
     }
-    return { peers: [...peers], stats: { in: inbound, out: outbound, bridges: 0 } };
-  }, [view]);
+    return { peers: [...peers], stats: { in: inbound, out: outbound, bridges: bridgeRecords.length } };
+  }, [view, bridgeRecords]);
 
-  const metrics = useMemo(() => traceMetrics(view), [view]);
+  const metrics = useMemo(() => traceMetrics(view, { bridged: bridgeRecords }), [view, bridgeRecords]);
 
   if (!view) return null;
 
   const presentation = presentationFor({ stage, pages: view.pages ?? 0, busy, stopped: view.stopped, remaining: view.remaining ?? 0 });
   const exploring = presentation === 'EXPLORING' || presentation === 'DOCUMENT';
   const showGrid = gridMounted && !gridDone;
+  // Capture facts and persistence are reported independently of the module open.
+  const stored = trace.saved ?? {};
+  const capture = captureStatus({ busy, wait, stopped: !!view.stopped, remaining: view.remaining ?? 0, pages: view.pages ?? 0 });
+  const checkpoint = checkpointFor({
+    retrieved: view.pages ?? 0,
+    saved: stored.confirmed ?? 0,
+    pending: stored.pending ?? null,
+    failed: stored.state === 'failed',
+  });
   const reportProps = {
     reportRef: ref,
     view,
@@ -79,8 +100,11 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   return <>
     {reconnect && <p className="tr-reconnect" role="status">Reconnected to the saved run at page {view.pages}. Every page already read is still here.</p>}
     {exploring
-      ? <InvestigationWorkspace view={view} name={name} metrics={metrics} presentation={presentation} busy={busy} reportProps={reportProps} initialDocument={presentation === 'DOCUMENT'} onStartAnother={startAnother}/>
+      ? <InvestigationWorkspace view={view} name={name} metrics={metrics} capture={capture} checkpoint={checkpoint}
+        busy={busy} wait={wait} canResume={canResume} reportProps={reportProps} initialDocument={presentation === 'DOCUMENT'}
+        onPause={pause} onResume={resume} onStop={stop} onReturnToVisualization={() => setStage('capture')} onStartAnother={startAnother}/>
       : <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume} metrics={metrics}
+        capture={capture} checkpoint={checkpoint}
         onPause={pause} onResume={resume} onStop={stop}
         onExplore={() => setStage('workspace')} onFullReport={() => setStage('document')} onStartAnother={startAnother}/>}
     {showGrid && <div className="trace-grid-fixed">

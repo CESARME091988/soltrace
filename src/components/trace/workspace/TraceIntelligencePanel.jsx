@@ -3,6 +3,7 @@ import { ChevronRight, PanelRightClose } from 'lucide-react';
 import { mountTraceEntity } from '@/lib/trace-entity';
 import TraceNarrator from '@/components/trace-guide/TraceNarrator';
 import Address from '@/components/Address';
+import { moduleById } from '@/components/trace/workspace/modules';
 
 // TRACE stays in the workspace: the entity, the current context, what the
 // figures mean, and the ways further in.
@@ -15,7 +16,7 @@ const nextSteps = [
   ['Open full report', 'document'],
 ];
 
-export default function TraceIntelligencePanel({ metrics, selected, context, live, onModule, onCollapse }) {
+export default function TraceIntelligencePanel({ metrics, selected, context, live, moduleId, onModule, onCollapse }) {
   const canvas = useRef(null);
   useEffect(() => mountTraceEntity(canvas.current), []);
 
@@ -39,7 +40,18 @@ export default function TraceIntelligencePanel({ metrics, selected, context, liv
 
     <div className="ws-panel-entity" aria-hidden="true"><canvas ref={canvas}/></div>
 
+    <p className="ws-panel-module">Module <b>{moduleById(moduleId).label}</b>
+      {context?.zone ? <span> · {context.zone === 'utc' ? 'UTC' : 'local time'}</span> : null}
+      {context?.day ? <span> · filtered to {context.day}</span> : null}
+    </p>
+
     {context && <TraceNarrator context={context} live={live}/>}
+
+    {context?.transfer && <div className="ws-panel-block">
+      <p className="ws-panel-label">Selected transaction</p>
+      <p className="ws-panel-line mono">{context.transfer.signature.slice(0, 20)}…</p>
+      <p className="ws-panel-note">{context.transfer.ambiguous ? 'This transaction carries more than one transfer; the panel asks which one to inspect.' : 'The transfer panel is open on this evidence.'}</p>
+    </div>}
 
     {wallet && <div className="ws-panel-selection">
       <p className="ws-panel-label">Selected wallet</p>

@@ -36,3 +36,36 @@ export function completionIntro(metrics) {
     : 'No direct counterparty appears in the pages read, so there is no relationship to follow yet.';
   return `${opening} ${middle} Let’s explore how value moved through this wallet.`;
 }
+
+// Where the reader starts. A reopened investigation opens in the workspace, but a
+// new run always begins in the capture environment: the saved route also reports
+// saved=true for a run it has just created.
+export function initialStage({ fresh = false, saved = false } = {}) {
+  return !fresh && saved ? 'workspace' : 'capture';
+}
+
+// Capture facts only, so the status reads the same whichever module is open and
+// never depends on where the reader is looking.
+export function captureStatus({ busy = false, wait = false, stopped = false, remaining = 0, pages = 0 } = {}) {
+  if (busy) return { state: 'capturing', label: wait ? 'Waiting on a rate limit' : 'Retrieving pages' };
+  if (stopped) return { state: 'stopped', label: 'Stopped' };
+  if (remaining > 0) return { state: 'paused', label: 'Paused' };
+  if (pages > 0) return { state: 'complete', label: 'Complete' };
+  return { state: 'ready', label: 'Ready' };
+}
+
+const countPages = n => `${n} ${n === 1 ? 'page' : 'pages'}`;
+
+// The checkpoint states what was confirmed written to the investigation, never
+// what was merely retrieved.
+export function checkpointFor({ retrieved = 0, saved = 0, pending = null, failed = false } = {}) {
+  if (failed) return { state: 'failed', text: `${countPages(retrieved)} retrieved, the last save failed.` };
+  if (pending !== null) return { state: 'saving', text: `${countPages(retrieved)} retrieved, saving ${countPages(pending)}…` };
+  if (!saved) return { state: 'empty', text: retrieved ? `${countPages(retrieved)} retrieved, none saved yet.` : 'No checkpoint yet.' };
+  if (saved < retrieved) return { state: 'partial', text: `${countPages(saved)} saved, ${countPages(retrieved)} retrieved.` };
+  return { state: 'saved', text: `${countPages(saved)} saved to this investigation.` };
+}
+
+// Two published contexts are the same when they serialise the same. The report
+// republishes on every render, and only a real evidence change may reach TRACE.
+export const sameContext = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

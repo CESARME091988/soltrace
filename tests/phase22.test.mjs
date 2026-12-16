@@ -170,7 +170,7 @@ await test('the entrance is not wrapped in the report layout', () => {
   const css = read('src/components/trace/entrance.css');
   assert.match(css, /\.tr-entrance \.tr-lookup-question\s*\{[^}]*font-size:\s*clamp\(26px/);
   assert.match(css, /max-width:\s*1560px/);
-  assert.match(css, /grid-template-columns:\s*48% 52%/);
+  assert.match(css, /grid-template-columns:\s*minmax\(0, 48fr\) minmax\(0, 52fr\)/);
 });
 
 await test('the grid transition overlays the viewport instead of a document wrapper', () => {
@@ -192,7 +192,8 @@ await test('every workspace module maps to existing report sections', () => {
 });
 
 await test('the KPI strip prints each figure once and scoped', () => {
-  const strip = read('src/components/trace/workspace/KpiStrip.jsx');
+  // The figures and their scopes live in the strip's item builder.
+  const strip = read('src/components/trace/workspace/KpiStrip.jsx') + read('src/components/trace/workspace/kpi-items.js');
   assert.match(strip, /Direct counterparties/);
   assert.match(strip, /Direct assets/);
   assert.match(strip, /Pages retrieved/);

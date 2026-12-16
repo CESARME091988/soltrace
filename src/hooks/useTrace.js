@@ -10,12 +10,15 @@ const MAX_RETRIES = 5;
 
 // Runs the trace page by page as a background job: progress is written to the
 // investigation, so a closed tab resumes from the last saved page.
-export default function useTrace(onAccessDenied, onPreviewChange, initialJob) {
+export default function useTrace(onAccessDenied, onPreviewChange, initialJob, initialSaved = 0) {
   const active = useRef(initialJob ?? null);
   const seq = useRef(0);
   const [view, show] = useState(() => initialJob ? snapshot(initialJob) : null);
   const [busy, loading] = useState(false);
   const [wait, delay] = useState(false);
+  // What was confirmed written to the investigation, which is not the same thing
+  // as what was retrieved: a page is saved only once the write returned.
+  const [saved, setSaved] = useState({ confirmed: initialSaved, pending: null, state: 'idle' });
   const timer = useRef(null);
   const saveProgress = useServerFn(recordTraceProgress);
 
@@ -25,7 +28,10 @@ export default function useTrace(onAccessDenied, onPreviewChange, initialJob) {
 
   function persist(j, status) {
     if (!j?.investigationId) return;
-    void saveProgress({ data: { id: j.investigationId, pages: j.pages, status } }).catch(() => null);
+    setSaved(previous => ({ ...previous, pending: j.pages, state: 'saving' }));
+    void saveProgress({ data: { id: j.investigationId, pages: j.pages, status } })
+      .then(() => setSaved({ confirmed: j.pages, pending: null, state: 'saved' }))
+      .catch(() => setSaved(previous => ({ ...previous, pending: null, state: 'failed' })));
   }
 
   async function run(j) {
@@ -106,5 +112,5 @@ export default function useTrace(onAccessDenied, onPreviewChange, initialJob) {
     persist(active.current, 'stopped');
   }
 
-  return { view, busy, wait, start, pause, stop, resume: () => run(active.current) };
+  return { view, busy, wait, saved, start, pause, stop, resume: () => run(active.current) };
 }

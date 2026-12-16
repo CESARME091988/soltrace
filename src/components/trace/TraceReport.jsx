@@ -66,7 +66,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
@@ -148,6 +148,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     [allHops, crossChainState.rows, crossChainState.wallets],
   );
   const linkedBridged = useMemo(() => outboundHops(linkedHops), [linkedHops]);
+  // One bridge scope for every surface: what was detected, and how many
+  // destinations the lookup actually resolved.
+  const bridgeSummary = useMemo(() => {
+    const resolved = linkedHops.filter(hop => hop.enrichment === 'resolved' || hop.enrichment === 'likely').length;
+    return { detected: linkedHops.length, resolved, unresolved: linkedHops.length - resolved };
+  }, [linkedHops]);
   const crossChainTimeline = useMemo(
     () => crossChainTimelineEntries(linkedBridged, crossChainState.wallets),
     [linkedBridged, crossChainState.wallets],
@@ -350,6 +356,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // Opening a section from anywhere else in the document, without losing the
   // full-page view when that is the one in use.
   const focusSection = id => {
+    // In the workspace the section may not be mounted at all: ask for the module
+    // that holds it instead of scrolling to nothing.
+    if (modules) { window.dispatchEvent(new CustomEvent('soltrace:open-module', { detail: { section: id } })); return; }
     if (mode === 'full') document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     else openSection(id);
   };
@@ -515,9 +524,15 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         first: focusedTimes.length ? Math.min(...focusedTimes) : null,
       } : null,
       selection,
+      // Everything TRACE may speak about that changes without the page count
+      // moving: the filter, the zone, the open transaction and the bridge scope.
+      day: day ?? null,
+      zone,
+      transfer: transfer ? { signature: transfer.row.sig, legId: transfer.legId, ambiguous: !!transfer.ambiguous } : null,
+      bridges: bridgeSummary,
       sections: sections.map(section => ({ id: section.id, title: section.title })),
     };
-  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections]);
+  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections, day, transfer, bridgeSummary, labels]);
 
   // The workspace reads the same figures and the same selected wallet this
   // document already holds, so no second calculation exists.
@@ -526,7 +541,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     const flows = peer ? full.peers.get(peer) : null;
     onSelection?.(peer ? { address: peer, label: labelFor(peer)?.entity ?? null, in: flows?.in.length ?? 0, out: flows?.out.length ?? 0 } : null);
   }, [peer, full, labelFor, onSelection]);
-  useEffect(() => { onPriced?.(priced?.summary ?? null); }, [priced, onPriced]);
+  // The priced payload already carries the analytics totals the value card
+  // prints, so the strip shows the same figures without another request.
+  useEffect(() => {
+    onPriced?.(priced ? { summary: priced.summary ?? null, totals: priced.analytics?.totals ?? null } : null);
+  }, [priced, onPriced]);
+  useEffect(() => { onLive?.(liveLine); }, [liveLine, onLive]);
 
   // TRACE asks the document to open a section or focus a wallet; both use the
   // controls that already exist here, so nothing is remounted.

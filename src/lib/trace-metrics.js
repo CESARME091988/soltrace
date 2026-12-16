@@ -32,7 +32,11 @@ export function traceMetrics(view, { bridged = [] } = {}) {
   }
   addresses.delete(view?.root);
   const legs = [...findings.peers.values()].reduce((sum, peer) => sum + peer.in.length + peer.out.length, 0);
-  const bridgeSignatures = new Set((bridged ?? []).map(hop => hop.signature).filter(Boolean));
+  const bridgeList = bridged ?? [];
+  const bridgeSignatures = new Set(bridgeList.map(hop => hop.signature).filter(Boolean));
+  // A destination is resolved only when the bridge lookup returned it. Pending
+  // and unavailable hops stay unresolved; they are never reported as zero.
+  const bridgeResolved = bridgeList.filter(hop => hop.enrichment === 'resolved' || hop.enrichment === 'likely').length;
   // A transaction that invoked a known bridge program. This is read from the
   // retrieved programs, never assumed.
   const bridgePrograms = rows.filter(row => (row.programs ?? []).some(program => BRIDGE_PROGRAMS.has(program))).length;
@@ -49,6 +53,8 @@ export function traceMetrics(view, { bridged = [] } = {}) {
     assets: findings.assets,
     allAssets: allAssets.size,
     bridgeTransfers: bridgeSignatures.size,
+    bridgeResolved,
+    bridgeUnresolved: bridgeList.length - bridgeResolved,
     bridgePrograms,
     inbound: findings.incoming,
     outbound: findings.outgoing,

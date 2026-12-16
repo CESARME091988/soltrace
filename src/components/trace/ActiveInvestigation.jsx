@@ -11,7 +11,7 @@ const plural = (value, one, many) => `${value} ${value === 1 ? one : many}`;
 // The investigation environment. It is never replaced because the data finished:
 // the capture lifecycle and the visual lifecycle are separate. Every figure comes
 // from the shared metrics, so it always matches the workspace and TRACE.
-export default function ActiveInvestigation({ view, name, tier, allowance, busy, wait, canResume, metrics, onPause, onResume, onStop, onExplore, onFullReport, onStartAnother }) {
+export default function ActiveInvestigation({ view, name, tier, allowance, busy, wait, canResume, metrics, capture, checkpoint, onPause, onResume, onStop, onExplore, onFullReport, onStartAnother }) {
   const [elapsed, setElapsed] = useState(0);
   const [minimized, setMinimized] = useState(false);
   const [replay, setReplay] = useState(0);
@@ -39,23 +39,19 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
   if (!view) return null;
 
   const percent = view.budget > 0 ? Math.min(100, Math.round((pages / view.budget) * 100)) : null;
-  const status = busy
-    ? (wait ? 'Waiting on a rate limit, then retrying the same page' : 'Reading pages')
-    : view.stopped ? 'Stopped' : view.remaining ? 'Paused, resumes from the last saved page' : 'Capture complete';
-  const state = busy ? (wait ? 'wait' : 'running') : view.stopped ? 'stopped' : view.remaining ? 'paused' : 'complete';
-  // Persistence is stated only where it is known.
-  const checkpoint = !pages
-    ? 'No page saved yet.'
-    : busy
-      ? `Page ${pages} retrieved. Saved pages are written when the run pauses or completes.`
-      : `${plural(pages, 'page', 'pages')} saved to this investigation.`;
+  // Capture status and persistence come from the run, so this stage and the
+  // workspace can never disagree about either.
+  const status = capture.label;
+  // The visual state keeps its own names; the status text comes from the run.
+  const state = capture.state === 'capturing' ? (wait ? 'wait' : 'running') : capture.state;
 
   const facts = [
     ['Pages retrieved', pages],
     ['Unique transactions', metrics.transactions],
     ['Direct counterparties', metrics.counterparties],
     ['Direct assets', metrics.assets],
-    ['Bridge activity', metrics.bridgePrograms],
+    ['Bridge program transactions', metrics.bridgePrograms],
+    ['Detected bridge transfers', metrics.bridgeTransfers],
     ['Trace depth', traceDepthLabel(view.depth)],
     ['Page budget', view.budget ? budgetLabel(view.budget) : 'No ceiling'],
     ['Elapsed this session', clock(elapsed)],
@@ -90,7 +86,7 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
         </dl>
         <div className="ai-checkpoint">
           <p className="ai-kpi-label">Confirmed checkpoint</p>
-          <p className="ai-kpi-note">{checkpoint}</p>
+          <p className="ai-kpi-note">{checkpoint.text}</p>
           {percent !== null && <div className="ai-bar" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>}
           {percent !== null && <p className="ai-kpi-foot">A budget is a ceiling on pages read, not a share of the wallet’s history.</p>}
         </div>

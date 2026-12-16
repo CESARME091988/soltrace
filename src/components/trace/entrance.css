@@ -12,7 +12,9 @@
 }
 
 .tr-entrance .tr-lookup {
-  grid-template-columns: 48% 52%;
+  /* 48/52 of the space left after the gap: percentages would add the gap on top
+     of 100% and overflow the row. */
+  grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
   height: 100%;
   min-height: 0;
   padding: 0;

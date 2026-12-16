@@ -12,7 +12,7 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
   const [shouldStart] = useState(() => autoStart && job.pages === 0);
   const free = isFreeInvestigation(investigation);
   const startNew = useStartInvestigation(userId, free ? undefined : investigation.tier);
-  const trace = useTrace(() => setExpired(true), undefined, job);
+  const trace = useTrace(() => setExpired(true), undefined, job, pages.length);
   const { resume } = trace;
   useEffect(() => {
     if (free) return;
@@ -35,15 +35,13 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
     if (expired && trace.busy) trace.pause();
   }, [expired, trace.busy]);
   return <section>
-    <div className="flex flex-wrap gap-x-4 gap-y-2">
-      <Link to="/trace" hash="investigation-history" className="underline">Back to saved investigations</Link>
-      <Link to="/" target="_blank" rel="noopener noreferrer" className="underline">Open workspace in a new tab ↗</Link>
-      <Link to="/trace" hash="shared-investigations" className="underline">Shared investigations</Link>
-    </div>
-    {!expired && <p className="text-sm">Keep this tab open to continue tracing, or reopen the investigation from Saved investigations and resume from the last saved page.</p>}
     {expired ? <p role="status">This investigation’s access window has ended.</p> : <>
       {startNew.isError && <p role="alert">Could not start a new investigation for that wallet. Try again.</p>}
       <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} name={investigation.name} canResume saved fresh={shouldStart} onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
     </>}
+    <nav className="flex flex-wrap gap-x-4 gap-y-2 pt-3 text-sm" aria-label="Investigation navigation">
+      <Link to="/trace" hash="investigation-history" className="underline">Back to saved investigations</Link>
+      <Link to="/trace" hash="shared-investigations" className="underline">Shared investigations</Link>
+    </nav>
   </section>;
 }
