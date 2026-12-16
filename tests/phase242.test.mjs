@@ -93,7 +93,7 @@ await test('2. every pricing state has a distinct label and is reachable', () =>
 
 await test('3. fully unpriced counterparties never become $0 and carry no share', () => {
   const rows = historical([pricedRow('out', 'A', 0, 'unpriced', 'k1'), pricedRow('in', 'B', 0, 'unpriced', 'k2')]);
-  const ranked = counterpartyRanking({ entries: [entryOf('A', false, null), entryOf('B', true, null)], priced: [...rows.byAddress.values()] });
+  const ranked = counterpartyRanking({ entries: [entryOf('A', false, null), entryOf('B', true, null)], priced: [...rows.byAddress.values()], scope: rows.scope });
   assert.equal(ranked.scope.state, 'unpriced');
   assert.equal(ranked.scope.denominator, 0);
   assert.ok(ranked.rows.every(row => row.share === null), 'no share is claimed');
@@ -103,7 +103,7 @@ await test('3. fully unpriced counterparties never become $0 and carry no share'
 
 await test('4. a partially priced bidirectional counterparty states both sides', () => {
   const rows = historical([pricedRow('out', 'A', 500, 'exact', 'k1'), pricedRow('in', 'A', 0, 'unpriced', 'k2')]);
-  const ranked = counterpartyRanking({ entries: [entryOf('A', false, 500), entryOf('A', true, null)], priced: [...rows.byAddress.values()] });
+  const ranked = counterpartyRanking({ entries: [entryOf('A', false, 500), entryOf('A', true, null)], priced: [...rows.byAddress.values()], scope: rows.scope });
   const row = ranked.rows[0];
   assert.equal(row.direction, 'both');
   assert.equal(row.inCount, 1);
@@ -120,12 +120,12 @@ await test('5. historical data arriving later re-ranks without losing a wallet',
   const before = counterpartyRanking({ entries, priced: null });
   assert.equal(before.scope.basis, 'estimate');
   const rows = historical([pricedRow('out', 'A', 300), pricedRow('in', 'B', 200)]);
-  const after = counterpartyRanking({ entries, priced: [...rows.byAddress.values()] });
+  const after = counterpartyRanking({ entries, priced: [...rows.byAddress.values()], scope: rows.scope });
   assert.equal(after.scope.basis, 'historical');
   assert.deepEqual(after.all.map(row => row.address).sort(), before.all.map(row => row.address).sort());
   assert.equal(after.scope.denominator, 500);
   assert.equal(entries.length, 2, 'the input entries are not mutated');
-  assert.equal(JSON.stringify(counterpartyRanking({ entries, priced: [...rows.byAddress.values()] })), JSON.stringify(after), 'the ranking is deterministic');
+  assert.equal(JSON.stringify(counterpartyRanking({ entries, priced: [...rows.byAddress.values()], scope: rows.scope })), JSON.stringify(after), 'the ranking is deterministic');
 });
 
 // --- 2. concentration -------------------------------------------------------
@@ -164,7 +164,7 @@ await test('9. a pricing update re-ranks without resetting the selected wallet',
   const first = counterpartyRanking({ entries, priced: null });
   assert.equal(first.all.find(row => row.address === 'B').usd, 700);
   const rows = historical([pricedRow('out', 'A', 300), pricedRow('out', 'B', 1000)]);
-  const second = counterpartyRanking({ entries, priced: [...rows.byAddress.values()] });
+  const second = counterpartyRanking({ entries, priced: [...rows.byAddress.values()], scope: rows.scope });
   const picked = second.all.find(row => row.address === 'B');
   assert.ok(picked, 'the selected address still resolves after pricing lands');
   assert.equal(picked.usd, 1000);
@@ -195,7 +195,7 @@ const mixedEntries = [
   entryOf('B', false, 250), entryOf('B', true, null),
   entryOf('C', false, null),
 ];
-const mixedRanked = counterpartyRanking({ entries: mixedEntries, priced: [...mixedHistorical.byAddress.values()] });
+const mixedRanked = counterpartyRanking({ entries: mixedEntries, priced: [...mixedHistorical.byAddress.values()], scope: mixedHistorical.scope });
 
 await test('11. the Overview, the priced engine and the KPI strip share one denominator', () => {
   assert.equal(mixedHistorical.scope.denominator, 750);
@@ -213,7 +213,7 @@ await test('11. the Overview, the priced engine and the KPI strip share one deno
 await test('12. a historical figure is never replaced by a current estimate', () => {
   const entries = [entryOf('A', false, 9999)];
   const rows = historical([pricedRow('out', 'A', 10)]);
-  const ranked = counterpartyRanking({ entries, priced: [...rows.byAddress.values()] });
+  const ranked = counterpartyRanking({ entries, priced: [...rows.byAddress.values()], scope: rows.scope });
   assert.equal(ranked.rows[0].usd, 10, 'the stored price point wins over the estimate');
   assert.equal(ranked.rows[0].basis, 'historical');
   assert.equal(ranked.scope.state, 'historical');
@@ -225,7 +225,8 @@ await test('13. the signals state the pricing basis and never claim a figure it 
   const estimate = counterpartyRanking({ entries: nineEntries, priced: null });
   const estimated = overviewSignals({ value: { unpricedCount: 0 }, counterparties: estimate.rows, scope: estimate.scope, gaps: [], poisoning: 0, deposits: [], bridged: [], repeated: 0, concentration: null, largest: null, dayCount: 1 });
   assert.ok(estimated.unknown.some(line => /current price estimates/.test(line)));
-  const unpriced = counterpartyRanking({ entries: [entryOf('A', false, null)], priced: [...historical([pricedRow('out', 'A', 0, 'unpriced')]).byAddress.values()] });
+  const unpricedRows = historical([pricedRow('out', 'A', 0, 'unpriced')]);
+  const unpriced = counterpartyRanking({ entries: [entryOf('A', false, null)], priced: [...unpricedRows.byAddress.values()], scope: unpricedRows.scope });
   const none = overviewSignals({ value: { unpricedCount: 1 }, counterparties: unpriced.rows, scope: unpriced.scope, gaps: [], poisoning: 0, deposits: [], bridged: [], repeated: 0, concentration: null, largest: null, dayCount: 1 });
   assert.ok(none.unknown.some(line => /No transfer could be valued/.test(line)));
 });

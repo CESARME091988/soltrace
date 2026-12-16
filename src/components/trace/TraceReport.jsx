@@ -401,6 +401,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       entries,
       labelFor,
       priced: priced?.summary ? (priced.counterparties ?? []) : null,
+      // The array is only eligible together with the scope that produced it.
+      scope: priced?.counterpartyScope ?? null,
       stale: !!priced?.stale,
       pending: valueQuery.isPending,
     });

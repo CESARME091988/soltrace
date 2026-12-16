@@ -79,3 +79,21 @@ export function summarizeCounterparties(rows, wallet, { churn = new Set(), keyOf
     },
   };
 }
+
+// A historical counterparty array is only eligible when the scope that produced it
+// is present and compatible. A populated array on its own is not a pricing run, so
+// the ranking never reads dollars from one: it falls back to the evidence its own
+// entries carry and says the scope was rejected.
+export function historicalScope(scope, peers = 0) {
+  if (!scope || typeof scope !== 'object' || scope.basis !== 'historical') return null;
+  const priced = Number(scope.priced);
+  const count = Number(scope.count);
+  const denominator = Number(scope.denominator);
+  if (!Number.isFinite(priced) || priced < 0) return null;
+  if (!Number.isFinite(count) || count < priced) return null;
+  if (!Number.isFinite(denominator) || denominator < 0) return null;
+  // The scope describes legs; it can never describe fewer legs than the array has
+  // addresses, so an array from another run is refused rather than mixed in.
+  if (peers > 0 && count < peers) return null;
+  return { ...scope, basis: 'historical' };
+}

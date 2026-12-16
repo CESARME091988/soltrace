@@ -34,7 +34,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   // A wallet picked anywhere in the panel (a card, a table row) focuses the graph.
   const [moneyFocus, setMoneyFocus] = useState(null);
   // Flash-loan churn is hidden from the flow visuals by default, so the graph
-  // reads as value that moved rather than the same funds cycling.
+  // reads as value that moved rather than a matched return movement.
   const [hideChurn, setHideChurn] = useState(true);
   const cancelRef = useRef(false);
   useEffect(() => {
@@ -169,7 +169,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
 
     {totals && <>
       <div className="vm-headline">
-        <div className="vm-headline-fig" data-main="true" title={`Value that left the wallet and never came back, after flash-loan churn is removed. Bridges ${formatUsd(totals.exitedBridgesUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Counterparties that kept a remainder ${formatUsd(totals.exitedCounterpartiesUsd ?? 0)}. Every counterparty is netted: what the wallet sent it minus what it sent back, so a wallet that forwarded and returned the funds nets to nothing. Not traced further ${formatUsd(totals.exitedNotTracedUsd ?? 0)} across ${totals.exitedNotTracedCount ?? 0} counterparties the trace never saw move the funds again, which are disclosed rather than counted as exits.`}>
+        <div className="vm-headline-fig" data-main="true" title={`Priced value the wallet sent with no corresponding return observed in the retrieved history, after flash-loan churn is removed. Bridges ${formatUsd(totals.exitedBridgesUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Counterparties that kept a remainder ${formatUsd(totals.exitedCounterpartiesUsd ?? 0)}. Every counterparty is netted: what the wallet sent it minus what it sent back, so a counterparty that received and sent back a comparable amount nets to nothing. Not traced further ${formatUsd(totals.exitedNotTracedUsd ?? 0)} across ${totals.exitedNotTracedCount ?? 0} counterparties for which no further movement was retrieved, disclosed rather than counted as exits.`}>
           <span className="vm-headline-label">Actually exited</span>
           <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.exitedUsd)}</strong>
           <span className="vm-headline-split">
@@ -178,15 +178,15 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
             {' · '}Counterparties {formatUsd(totals.exitedCounterpartiesUsd ?? 0)}
           </span>
         </div>
-        <div className="vm-headline-fig" title="Everything the wallet sent minus everything it received, flash-loan churn included. It is not the loss: churn moves the same funds through the wallet again.">
+        <div className="vm-headline-fig" title="Everything the wallet sent minus everything it received, flash-loan churn included. It is not a loss: churn counts value that moved through the wallet and back.">
           <span className="vm-headline-label">Net value moved (incl. churn)</span>
           <strong className="vm-headline-value">{formatUsd(totals.netMovedUsd)}</strong>
         </div>
-        <span className="vm-gross" title="The sum of every transfer, counting the same funds once per hop along the traced path, flash-loan churn included.">
+        <span className="vm-gross" title="The sum of every transfer, counting each observed leg once along the traced path, flash-loan churn included.">
           Gross flow incl. flash-loan churn {formatUsd(totals.grossUsd)}
         </span>
       </div>
-      <p className="vm-headline-note">Totals include flash-loan churn — the same funds cycling through the wallet. “Actually exited” is what left.</p>
+      <p className="vm-headline-note">Totals include flash-loan churn: matched return movements through the wallet. “Actually exited” is the priced value with no corresponding return observed.</p>
       {churn?.legs > 0 && <div className="vm-churn">
         <span className="vm-churn-badge">
           {churn.txCount} flash-loan tx · {formatUsd(churn.usd)} cycled{churn.seconds ? ` in ${durationText(churn.seconds)}` : ''}

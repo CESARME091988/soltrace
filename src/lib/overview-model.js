@@ -10,6 +10,7 @@
 // population holds.
 import { dayKey } from '@/lib/trace-time';
 import { tokenName } from '@/lib/trace-model';
+import { historicalScope } from '@/lib/counterparty-scope';
 
 const usd = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const round2 = value => Math.round(value * 100) / 100;
@@ -167,7 +168,7 @@ function directionOf(row) {
 // `priced` is the priced engine's own per-address summary; when it is present it
 // is the only source of dollar figures, and its totals are the denominator. An
 // empty array is not a pricing run, and neither is a missing one.
-export function counterpartyRanking({ entries = [], labelFor, priced = null, stale = false, pending = false, limit = 6 } = {}) {
+export function counterpartyRanking({ entries = [], labelFor, priced = null, scope = null, stale = false, pending = false, limit = 6 } = {}) {
   const historical = new Map((priced ?? []).map(entry => [entry.address, entry]));
   const byPeer = new Map();
   for (const entry of entries ?? []) {
@@ -190,7 +191,11 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sta
     byPeer.set(address, row);
   }
 
-  const historicalBasis = Array.isArray(priced) && priced.length > 0;
+  // A populated array is only a pricing run when the scope that produced it is
+  // present and compatible. Without it the dollars are ignored entirely and the
+  // ranking falls back to the evidence its own entries carry.
+  const historicalBasis = Array.isArray(priced) && priced.length > 0 && !!historicalScope(scope, priced.length);
+  const rejected = Array.isArray(priced) && priced.length > 0 && !historicalBasis;
   const estimateBasis = !historicalBasis && [...byPeer.values()].some(row => row.pricedIn || row.pricedOut);
   const basis = historicalBasis ? 'historical' : estimateBasis ? 'estimate' : 'none';
 
@@ -267,6 +272,7 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sta
     other,
     scope: {
       basis,
+      rejected,
       state,
       stateLabel: PRICING_STATE[state],
       denominator,
@@ -284,8 +290,8 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sta
   };
 }
 
-export function overviewCounterparties(entries, value, labelFor, priced = null) {
-  return counterpartyRanking({ entries, labelFor, priced }).rows;
+export function overviewCounterparties(entries, value, labelFor, priced = null, scope = null) {
+  return counterpartyRanking({ entries, labelFor, priced, scope }).rows;
 }
 
 // ── activity ──────────────────────────────────────────────

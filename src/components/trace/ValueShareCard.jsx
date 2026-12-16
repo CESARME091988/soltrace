@@ -70,7 +70,7 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
             <div className="vm-share-tile">
               <span>Flash-loan churn</span>
               <b>{churn?.legs > 0 ? formatUsd(churn.usd) : 'None detected'}</b>
-              <em>{churn?.legs > 0 ? `${churn.txCount} tx${churn.seconds ? ` in ${durationText(churn.seconds)}` : ''} · excluded from actually exited` : 'No leg and return of the same funds'}</em>
+              <em>{churn?.legs > 0 ? `${churn.txCount} tx${churn.seconds ? ` in ${durationText(churn.seconds)}` : ''} · excluded from actually exited` : 'No matching return movement observed'}</em>
             </div>
             <div className="vm-share-tile">
               <span>Largest single transfer</span>
@@ -80,7 +80,7 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
             <div className="vm-share-tile">
               <span>Gross flow (all hops)</span>
               <b>{formatUsd(totals.grossUsd)}</b>
-              <em>Counts the same funds once per hop, churn included.</em>
+              <em>Counts each observed leg once, churn included.</em>
             </div>
           </div>
         </div>

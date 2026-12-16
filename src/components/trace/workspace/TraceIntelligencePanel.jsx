@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, PanelRightClose } from 'lucide-react';
-import { mountTraceEntity } from '@/lib/trace-entity';
+import useTraceEntity from '@/hooks/useTraceEntity';
 import TraceGuidePanel from '@/components/trace-guide/TraceGuidePanel';
 import Address from '@/components/Address';
 import { moduleById } from '@/components/trace/workspace/modules';
@@ -128,7 +128,10 @@ export default function TraceIntelligencePanel({ metrics, selected, context, mod
   const canvas = useRef(null);
   const [guide, setGuide] = useState(false);
   const [explain, setExplain] = useState(false);
-  useEffect(() => mountTraceEntity(canvas.current), []);
+  // The entity reads the reader: an open dialogue makes it listen or explain, a
+  // selection focuses it, and each new selection sends one discovery pulse.
+  const entity = useTraceEntity(canvas, guide ? 'listening' : explain ? 'explaining' : selected?.address ? 'focusing' : 'idle');
+  useEffect(() => { if (selected?.address) entity.current?.pulse(); }, [selected?.address, entity]);
 
   const wallet = selected?.address ?? null;
   const read = readPanel({ metrics, selected, context, moduleId });

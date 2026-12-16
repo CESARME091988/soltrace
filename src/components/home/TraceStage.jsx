@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { mountTraceEntity } from '@/lib/trace-entity';
+import useTraceEntity from '@/hooks/useTraceEntity';
 import SampleDialog from '@/components/home/SampleDialog';
 import '@/components/home/stage.css';
 
@@ -11,7 +11,7 @@ export default function TraceStage() {
   const [sample, setSample] = useState(false);
   const [quiet, setQuiet] = useState(false);
 
-  useEffect(() => mountTraceEntity(canvas.current), []);
+  useTraceEntity(canvas, 'idle');
 
   useEffect(() => {
     try {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import TraceAddressField from '@/components/trace/TraceAddressField';
 import { createFileRoute } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import PreviewWalletMap from '@/components/trace/PreviewWalletMap';
 import TraceWorkspace from '@/components/trace/TraceWorkspace';
 import TraceFormGuide from '@/components/trace/TraceFormGuide';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { mountTraceEntity } from '@/lib/trace-entity';
+import useTraceEntity from '@/hooks/useTraceEntity';
 import useAvailableHeight from '@/hooks/useAvailableHeight';
 import '@/components/home/stage.css';
 import '@/components/report/report.css';
@@ -49,7 +49,8 @@ function TraceLookup({ address, testTier }) {
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
   const access = useQuery({ queryKey: ['trace-access', user?.id, testTier ?? 'free-full'], enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
 
-  useEffect(() => mountTraceEntity(canvas.current), []);
+  // Attentive while the investigator is in the address field, idle otherwise.
+  useTraceEntity(canvas, focus ? 'attentive' : 'idle');
 
   const wallet = draft.trim();
   const pass = access.data?.pass;
