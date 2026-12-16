@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Link } from '@tanstack/react-router';
 import useStartInvestigation from '@/hooks/useStartInvestigation';
 import { replayInvestigation } from '@/lib/investigation-progress';
 import { isFreeInvestigation } from '@/lib/investigation-access';
@@ -39,9 +38,5 @@ export default function SavedInvestigation({ investigation, pages, autoStart, on
       {startNew.isError && <p role="alert">Could not start a new investigation for that wallet. Try again.</p>}
       <TraceRun trace={trace} tier={investigation.tier} investigationId={investigation.id} name={investigation.name} canResume saved fresh={shouldStart} onTrace={wallet => { if (!trace.busy && !startNew.isPending) startNew.mutate({ wallet, depth: 1 }); }}/>
     </>}
-    <nav className="flex flex-wrap gap-x-4 gap-y-2 pt-3 text-sm" aria-label="Investigation navigation">
-      <Link to="/trace" hash="investigation-history" className="underline">Back to saved investigations</Link>
-      <Link to="/trace" hash="shared-investigations" className="underline">Shared investigations</Link>
-    </nav>
   </section>;
 }

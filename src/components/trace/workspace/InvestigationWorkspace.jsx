@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Maximize2, Minimize2, Network, Pause, Play, Square } from 'lucide-react';
-import useAvailableHeight from '@/hooks/useAvailableHeight';
+import { ChevronUp, Download, Maximize2, Network, Pause, Play, Square } from 'lucide-react';
 import { moduleById, moduleForSection } from '@/components/trace/workspace/modules';
 import WorkspaceSidebar from '@/components/trace/workspace/WorkspaceSidebar';
 import KpiStrip from '@/components/trace/workspace/KpiStrip';
 import TraceIntelligencePanel from '@/components/trace/workspace/TraceIntelligencePanel';
 import TraceReport from '@/components/trace/TraceReport';
 import ShareReport from '@/components/share/ShareReport';
+import InvestigationNav from '@/components/trace/InvestigationNav';
 import Address from '@/components/Address';
 import { sameContext } from '@/lib/workspace-state';
 import '@/components/trace/workspace/workspace.css';
@@ -14,34 +14,50 @@ import '@/components/trace/workspace/workspace.css';
 // The investigation workstation: one viewport, a module rail, the analytical
 // centre and TRACE beside it. The document view is the same report instance, so
 // switching between them keeps every selection and every loaded figure.
+//
+// The workspace is never unmounted. It is mounted beside the environment inside
+// the run's stage, so returning to the visualization and coming back changes
+// nothing here.
 export default function InvestigationWorkspace({
-  view, name, metrics, capture, checkpoint, busy, wait, canResume,
-  reportProps, initialDocument = false,
+  view, name, metrics, capture, checkpoint, busy, wait, canResume, priced, onPriced,
+  reportProps, initialDocument = false, focusModule = null,
   onPause, onResume, onStop, onReturnToVisualization, onStartAnother,
 }) {
-  const shell = useRef(null);
-  useAvailableHeight(shell);
   const [moduleId, setModuleId] = useState('network');
   const [showDocument, setShowDocument] = useState(initialDocument);
   const [collapsed, setCollapsed] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [context, setContext] = useState(null);
   const [selection, setSelection] = useState(null);
-  const [priced, setPriced] = useState(null);
   const [live, setLive] = useState(null);
+  const shell = useRef(null);
 
   // The report republishes on every render; only a real evidence change is
   // stored, so listening can never re-trigger it.
   const publishContext = useCallback(next => setContext(previous => (sameContext(previous, next) ? previous : next)), []);
   const publishSelection = useCallback(next => setSelection(previous => (sameContext(previous, next) ? previous : next)), []);
-  const publishPriced = useCallback(next => setPriced(previous => (sameContext(previous, next) ? previous : next)), []);
   const publishLive = useCallback(next => setLive(previous => (sameContext(previous, next) ? previous : next)), []);
 
+  // Below the wide layout TRACE starts collapsed, so the network is visible the
+  // moment the investigation opens and no drawer has to be closed first.
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 1240px)').matches) setPanelOpen(false);
+  }, []);
+
+  // A contextual action on the completed environment names the module it wants.
+  // It arrives as a prop because the workspace may mount on the same click.
+  useEffect(() => {
+    if (!focusModule) return;
+    setShowDocument(false);
+    setModuleId(moduleById(focusModule).id);
+  }, [focusModule]);
+
   // TRACE asks for a report section; the workspace opens the module that holds
-  // it instead of scrolling to a section that is not mounted.
+  // it instead of scrolling to a section that is not mounted. The completed
+  // environment asks for a module by name.
   useEffect(() => {
     const onOpen = event => {
-      const target = moduleForSection(event.detail?.section);
+      const target = event.detail?.module ? moduleById(event.detail.module) : moduleForSection(event.detail?.section);
       if (!target) return;
       setShowDocument(false);
       setModuleId(target.id);
@@ -57,6 +73,8 @@ export default function InvestigationWorkspace({
     ? { ...metrics, bridgeTransfers: context.bridges.detected, bridgeResolved: context.bridges.resolved, bridgeUnresolved: context.bridges.unresolved }
     : metrics;
   const canResumeCapture = !busy && (view.remaining > 0) && !view.stopped;
+  // The one line the collapsed TRACE bar keeps in view.
+  const peek = live?.stats ?? `${metrics.pages} ${metrics.pages === 1 ? 'page' : 'pages'} · ${metrics.counterparties} ${metrics.counterparties === 1 ? 'counterparty' : 'counterparties'}`;
 
   function open(target) {
     if (target === 'document') { setShowDocument(true); return; }
@@ -69,7 +87,7 @@ export default function InvestigationWorkspace({
     else shell.current?.requestFullscreen?.();
   }
 
-  return <section className="ws" ref={shell} data-panel={panelOpen || undefined} aria-label="Investigation workspace">
+  return <section className="ws-inv" ref={shell} data-panel={panelOpen || undefined} aria-label="Investigation workspace">
     <header className="ws-bar">
       <div className="ws-bar-id">
         <p className="ws-bar-eyebrow">Investigation</p>
@@ -90,6 +108,10 @@ export default function InvestigationWorkspace({
         <button type="button" onClick={() => open('reports')} title="Export this investigation"><Download size={15} aria-hidden="true"/><span>Export</span></button>
         <button type="button" onClick={toggleFullscreen} title="Fullscreen workspace"><Maximize2 size={15} aria-hidden="true"/><span>Fullscreen</span></button>
         <button type="button" onClick={() => setShowDocument(value => !value)} aria-pressed={showDocument}>{showDocument ? 'Return to network' : 'Full report'}</button>
+        <details className="ws-bar-more">
+          <summary aria-label="More investigation links">More</summary>
+          <InvestigationNav className="ws-bar-more-list"/>
+        </details>
       </div>
     </header>
 
@@ -103,13 +125,15 @@ export default function InvestigationWorkspace({
           modules={showDocument ? null : module.sections}
           onGuideContext={publishContext}
           onSelection={publishSelection}
-          onPriced={publishPriced}
+          onPriced={onPriced}
           onLive={publishLive}
         />
       </div>
-      {panelOpen
-        ? <TraceIntelligencePanel metrics={shown} selected={selection} context={context} live={live} moduleId={moduleId} onModule={open} onCollapse={() => setPanelOpen(false)}/>
-        : <button type="button" className="ws-panel-open" onClick={() => setPanelOpen(true)} aria-label="Open TRACE panel"><Minimize2 size={15} aria-hidden="true"/></button>}
+      <TraceIntelligencePanel metrics={shown} selected={selection} context={context} live={live} moduleId={moduleId}
+        peek={peek} expanded={panelOpen} onModule={open} onCollapse={() => setPanelOpen(false)} onExpand={() => setPanelOpen(true)}/>
+      {!panelOpen && <button type="button" className="ws-panel-open" onClick={() => setPanelOpen(true)} aria-label="Open TRACE intelligence" title="Open TRACE intelligence">
+        <ChevronUp size={15} aria-hidden="true"/><span>TRACE</span>
+      </button>}
     </div>
   </section>;
 }

@@ -328,6 +328,43 @@
 
 .ai-compact-facts dd { margin: 3px 0 0; font-size: 16px; color: #f1f5f9; }
 
+/* The completed investigation: the observation, then only the actions its own
+   evidence supports. */
+.ai-brief {
+  display: grid;
+  gap: 8px;
+  padding: 11px 13px;
+  border: 1px solid rgba(20, 232, 181, 0.22);
+  border-radius: 12px;
+  background: rgba(20, 232, 181, 0.05);
+}
+
+.ai-brief-head {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #14e8b5;
+}
+
+.ai-brief-actions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+
+.ai-brief-actions button {
+  padding: 7px 11px;
+  border: 1px solid rgba(20, 232, 181, 0.28);
+  border-radius: 9px;
+  font-size: 12px;
+  color: #d9fbff;
+  background: rgba(10, 24, 32, 0.9);
+}
+
+.ai-brief-actions button:hover { border-color: #14e8b5; color: #14e8b5; }
+
+.ai-nav { display: flex; flex-wrap: wrap; gap: 14px; font-size: 11.5px; }
+.ai-nav a { color: var(--st-text-3); text-decoration: underline; }
+.ai-nav a:hover { color: #14e8b5; }
+
 @media (max-width: 1080px) {
   .ai-grid { grid-template-columns: minmax(0, 1fr); }
   .ai-visual { min-height: 320px; }

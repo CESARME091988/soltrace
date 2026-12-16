@@ -1,31 +1,54 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import GridStage from '@/components/trace/GridStage';
 import ActiveInvestigation from '@/components/trace/ActiveInvestigation';
 import InvestigationWorkspace from '@/components/trace/workspace/InvestigationWorkspace';
 import { INTRO, introFor } from '@/lib/grid-lifecycle';
-import { captureStatus, checkpointFor, initialStage, presentationFor } from '@/lib/workspace-state';
+import { captureStatus, checkpointFor, initialStage, presentationFor, sameContext } from '@/lib/workspace-state';
 import { traceMetrics } from '@/lib/trace-metrics';
 import { bridgeHops } from '@/lib/bridge-hops';
 import { poisoning, withoutRows } from '@/lib/trace-insights';
+import useAvailableHeight from '@/hooks/useAvailableHeight';
+import '@/components/trace/stage.css';
 
 // The run owns two independent lifecycles: capture (the data) and presentation
 // (where the reader is). Capture finishing never moves the reader out of the
 // environment; only an explicit action does.
+//
+// Both presentations stay mounted inside one measured stage. Switching between
+// the environment, the workspace and the full report only changes which layer
+// takes input, so the report, its selections, its drafts and the entity's own
+// animation are never rebuilt.
 export default function TraceRun({ trace, tier, allowance, canResume, saved = false, fresh = false, investigationId, name, onTrace }) {
   const { view, busy, wait, pause, resume, stop } = trace;
   const navigate = useNavigate();
   // A new run starts in the capture environment even though its saved route also
   // reports saved=true; only a reopened investigation opens in the workspace.
   const [stage, setStage] = useState(() => initialStage({ fresh, saved }));
+  // The workspace mounts the first time the reader opens it and is never
+  // unmounted afterwards, so a run that stays in the environment starts no
+  // report request it does not need.
+  const [workspaceMounted, setWorkspaceMounted] = useState(stage !== 'capture');
+  // A module the completed environment asked for, before the workspace existed.
+  const [focusModule, setFocusModule] = useState(null);
   // Which introduction this run gets. A saved route is not the same thing as a
   // reopened investigation: only a run that has read no pages yet is new.
   const [intro] = useState(() => introFor({ fresh, pages: view?.pages ?? 0, busy }));
   const [gridMounted, setGridMounted] = useState(false);
   const [gridDone, setGridDone] = useState(intro !== INTRO.CINEMATIC);
   const [reconnect, setReconnect] = useState(intro === INTRO.RECONNECT);
+  // Pricing is published by the report once, and read by both presentations, so
+  // the environment and the strip can never disagree about it.
+  const [priced, setPriced] = useState(null);
   const wasBusy = useRef(busy);
   const ref = useRef(null);
+  const stageRef = useRef(null);
+  useAvailableHeight(stageRef);
+
+  const publishPriced = useCallback(next => setPriced(previous => (sameContext(previous, next) ? previous : next)), []);
+
+  // Once the workspace has been opened it stays mounted for the life of the run.
+  useEffect(() => { if (stage !== 'capture') setWorkspaceMounted(true); }, [stage]);
 
   // The cinematic mounts when the real run becomes active, never before it.
   useEffect(() => { if (intro === INTRO.CINEMATIC && busy) setGridMounted(true); }, [intro, busy]);
@@ -72,6 +95,9 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
 
   const presentation = presentationFor({ stage, pages: view.pages ?? 0, busy, stopped: view.stopped, remaining: view.remaining ?? 0 });
   const exploring = presentation === 'EXPLORING' || presentation === 'DOCUMENT';
+  // Mounted the first time it is opened, then kept: a later switch back to the
+  // environment must not discard it.
+  const workspaceReady = workspaceMounted || stage !== 'capture';
   const showGrid = gridMounted && !gridDone;
   // Capture facts and persistence are reported independently of the module open.
   const stored = trace.saved ?? {};
@@ -96,17 +122,30 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     onTrace,
   };
   const startAnother = () => navigate({ to: '/trace' });
+  // A contextual action on the completed environment opens the workspace on the
+  // module that holds its evidence. It is passed as a prop rather than an event,
+  // because the workspace may mount on the same click.
+  const openModule = moduleId => {
+    setFocusModule(moduleId);
+    setStage('workspace');
+  };
 
   return <>
     {reconnect && <p className="tr-reconnect" role="status">Reconnected to the saved run at page {view.pages}. Every page already read is still here.</p>}
-    {exploring
-      ? <InvestigationWorkspace view={view} name={name} metrics={metrics} capture={capture} checkpoint={checkpoint}
-        busy={busy} wait={wait} canResume={canResume} reportProps={reportProps} initialDocument={presentation === 'DOCUMENT'}
-        onPause={pause} onResume={resume} onStop={stop} onReturnToVisualization={() => setStage('capture')} onStartAnother={startAnother}/>
-      : <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume} metrics={metrics}
-        capture={capture} checkpoint={checkpoint}
-        onPause={pause} onResume={resume} onStop={stop}
-        onExplore={() => setStage('workspace')} onFullReport={() => setStage('document')} onStartAnother={startAnother}/>}
+    <div className="trace-stage" ref={stageRef}>
+      <div className="trace-stage-layer" data-stage="capture" data-active={!exploring} aria-hidden={exploring || undefined}>
+        <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume} metrics={metrics}
+          priced={priced} capture={capture} checkpoint={checkpoint}
+          onPause={pause} onResume={resume} onStop={stop} onModule={openModule}
+          onExplore={() => setStage('workspace')} onFullReport={() => setStage('document')} onStartAnother={startAnother}/>
+      </div>
+      <div className="trace-stage-layer" data-stage="workspace" data-active={exploring} aria-hidden={!exploring || undefined}>
+        {workspaceReady && <InvestigationWorkspace view={view} name={name} metrics={metrics} capture={capture} checkpoint={checkpoint}
+          busy={busy} wait={wait} canResume={canResume} priced={priced} onPriced={publishPriced}
+          reportProps={reportProps} initialDocument={presentation === 'DOCUMENT'} focusModule={focusModule}
+          onPause={pause} onResume={resume} onStop={stop} onReturnToVisualization={() => setStage('capture')} onStartAnother={startAnother}/>}
+      </div>
+    </div>
     {showGrid && <div className="trace-grid-fixed">
       <GridStage wallet={view.root} peers={grid.peers} stats={grid.stats} running={busy} onFinish={() => { setGridDone(true); setGridMounted(false); }}/>
     </div>}

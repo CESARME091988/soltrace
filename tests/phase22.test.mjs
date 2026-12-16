@@ -115,7 +115,7 @@ await test('the completion introduction uses the real counts', () => {
   const line = mod.completionIntro({ pages: 2, transactions: 15, counterparties: 7, assets: 3 });
   assert.match(line, /15 transactions/);
   assert.match(line, /2 retrieved pages/);
-  assert.match(line, /7 wallets traded/);
+  assert.match(line, /7 counterparties exchanged/);
   assert.doesNotMatch(line, /undefined|NaN/);
 });
 
@@ -157,7 +157,8 @@ await test('the workspace measures the height it actually has', () => {
 
 await test('the shell sizes itself from the measured height, with no global overflow lock', () => {
   const css = read('src/components/trace/workspace/workspace.css');
-  assert.match(css, /\.ws\s*\{[^}]*height:\s*var\(--ws-h/);
+  assert.match(read('src/components/trace/stage.css'), /\.trace-stage\s*\{[^}]*height:\s*var\(--ws-h/);
+  assert.match(css, /\.ws-inv\s*\{[^}]*height:\s*100%/);
   assert.match(css, /min-height:\s*0/);
   assert.match(css, /\.ws-center\s*\{[^}]*overflow:\s*auto/);
   assert.doesNotMatch(css, /(html|body)\s*\{[^}]*overflow:\s*hidden/);

@@ -11,7 +11,7 @@ export default function WorkspaceSidebar({ active, onSelect, collapsed, onToggle
     </button>
     <ul>
       {MODULES.map(({ id, label, Icon }) => <li key={id}>
-        <button type="button" data-active={id === active || undefined} title={label} aria-current={id === active ? 'page' : undefined} onClick={() => onSelect(id)}>
+        <button type="button" data-active={id === active || undefined} title={label} aria-label={label} aria-current={id === active ? 'page' : undefined} onClick={() => onSelect(id)}>
           <Icon size={16} aria-hidden="true"/>
           {!collapsed && <span>{label}</span>}
         </button>

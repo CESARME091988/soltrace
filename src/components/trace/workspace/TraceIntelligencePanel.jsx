@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ChevronRight, PanelRightClose } from 'lucide-react';
+import { ChevronRight, ChevronUp, PanelRightClose } from 'lucide-react';
 import { mountTraceEntity } from '@/lib/trace-entity';
 import TraceNarrator from '@/components/trace-guide/TraceNarrator';
 import Address from '@/components/Address';
@@ -16,7 +16,7 @@ const nextSteps = [
   ['Open full report', 'document'],
 ];
 
-export default function TraceIntelligencePanel({ metrics, selected, context, live, moduleId, onModule, onCollapse }) {
+export default function TraceIntelligencePanel({ metrics, selected, context, live, moduleId, peek, expanded = true, onModule, onCollapse, onExpand }) {
   const canvas = useRef(null);
   useEffect(() => mountTraceEntity(canvas.current), []);
 
@@ -32,10 +32,16 @@ export default function TraceIntelligencePanel({ metrics, selected, context, liv
     metrics.bridgeTransfers ? `${metrics.bridgeTransfers} bridge ${metrics.bridgeTransfers === 1 ? 'transfer was' : 'transfers were'} detected. An initiation is not proof of arrival on the other chain.` : null,
   ].filter(Boolean);
 
-  return <aside className="ws-panel" aria-label="TRACE intelligence">
+  // The head row is also the mobile peek: it is the part left on screen when the
+  // sheet is collapsed, so it carries the current one-line observation.
+  return <aside className="ws-panel" data-open={expanded || undefined} aria-label="TRACE intelligence">
     <div className="ws-panel-head">
       <p className="ws-panel-eyebrow">TRACE <i>/</i> intelligence</p>
-      <button type="button" onClick={onCollapse} aria-label="Collapse TRACE panel"><PanelRightClose size={15} aria-hidden="true"/></button>
+      <span className="ws-panel-peek">{peek}</span>
+      <button type="button" onClick={expanded ? onCollapse : onExpand} aria-expanded={expanded}
+        aria-label={expanded ? 'Minimize TRACE panel' : 'Open TRACE intelligence'}>
+        {expanded ? <PanelRightClose size={15} aria-hidden="true"/> : <ChevronUp size={15} aria-hidden="true"/>}
+      </button>
     </div>
 
     <div className="ws-panel-entity" aria-hidden="true"><canvas ref={canvas}/></div>
@@ -71,7 +77,7 @@ export default function TraceIntelligencePanel({ metrics, selected, context, liv
         {nextSteps.map(([label, target]) => <li key={label}>
           <button type="button" onClick={() => onModule(target)}>
             {label}
-            {target === 'document' ? <ChevronRight size={13} aria-hidden="true"/> : <ChevronRight size={13} aria-hidden="true"/>}
+            <ChevronRight size={13} aria-hidden="true"/>
           </button>
         </li>)}
       </ul>

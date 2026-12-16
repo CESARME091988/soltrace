@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { traceDepthLabel, budgetLabel } from '@/lib/trace-model';
-import { completionIntro } from '@/lib/workspace-state';
+import { completionBriefing } from '@/lib/workspace-state';
 import LiveNetwork from '@/components/trace/LiveNetwork';
 import Address from '@/components/Address';
+import InvestigationNav from '@/components/trace/InvestigationNav';
 import '@/components/trace/active-investigation.css';
 
 const clock = seconds => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
@@ -11,7 +12,7 @@ const plural = (value, one, many) => `${value} ${value === 1 ? one : many}`;
 // The investigation environment. It is never replaced because the data finished:
 // the capture lifecycle and the visual lifecycle are separate. Every figure comes
 // from the shared metrics, so it always matches the workspace and TRACE.
-export default function ActiveInvestigation({ view, name, tier, allowance, busy, wait, canResume, metrics, capture, checkpoint, onPause, onResume, onStop, onExplore, onFullReport, onStartAnother }) {
+export default function ActiveInvestigation({ view, name, tier, allowance, busy, wait, canResume, metrics, priced, capture, checkpoint, onPause, onResume, onStop, onModule, onExplore, onFullReport, onStartAnother }) {
   const [elapsed, setElapsed] = useState(0);
   const [minimized, setMinimized] = useState(false);
   const [replay, setReplay] = useState(0);
@@ -27,14 +28,18 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
   const pages = view?.pages ?? 0;
   const complete = !!view && !busy && !view.stopped && !(view.remaining > 0) && pages > 0;
 
+  // The completed investigation opens with the strongest observation the pages
+  // support, and offers only the actions that observation makes possible.
+  const brief = useMemo(() => completionBriefing({ metrics, priced }), [metrics, priced]);
+
   const narration = useMemo(() => {
-    if (complete) return [completionIntro(metrics)];
+    if (complete) return [brief.headline, ...brief.lines];
     if (!pages) return ['Nothing read yet. The first page is one wallet’s history, newest first.'];
     const lines = [`${plural(pages, 'page', 'pages')} read: ${plural(metrics.transactions, 'transaction', 'transactions')} involving ${plural(metrics.counterparties, 'direct counterparty', 'direct counterparties')}.`];
     if (metrics.repeated) lines.push(`${plural(metrics.repeated, 'counterparty appears', 'counterparties appear')} in more than one transfer, which is where a pattern starts to show.`);
     if (metrics.bridgePrograms) lines.push(`${plural(metrics.bridgePrograms, 'transaction invokes', 'transactions invoke')} a bridge program. An initiation is not proof of arrival on the other chain.`);
     return lines;
-  }, [complete, pages, metrics]);
+  }, [complete, pages, metrics, brief]);
 
   if (!view) return null;
 
@@ -99,6 +104,15 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
       {narration.map(line => <p key={line} className="ai-narration-line">{line}</p>)}
     </div>
 
+    {complete && brief.actions.length > 0 && <div className="ai-brief">
+      <p className="ai-brief-head">Where to go next</p>
+      <ul className="ai-brief-actions">
+        {brief.actions.map(action => <li key={action.id}>
+          <button type="button" onClick={() => onModule(action.module)}>{action.label}</button>
+        </li>)}
+      </ul>
+    </div>}
+
     <div className="ai-controls">
       {busy && <button type="button" onClick={onPause}>Pause</button>}
       {!busy && view.remaining > 0 && !view.stopped && <button type="button" className="action" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Resume'}</button>}
@@ -109,6 +123,7 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
       <button type="button" aria-pressed={minimized} onClick={() => setMinimized(value => !value)}>{minimized ? 'Show animation' : 'Minimize animation'}</button>
       <button type="button" onClick={onStartAnother}>Start another investigation</button>
     </div>
+    <InvestigationNav className="ai-nav"/>
     {view.msg && <p className="ai-msg">{view.msg}</p>}
     {busy && <p className="ai-msg">You can leave this page. The job keeps its place and resumes when you reopen the investigation.</p>}
   </section>;

@@ -77,7 +77,7 @@ await test('2. a run that finishes stays COMPLETE with its environment on screen
     assert.equal(mod.presentationFor({ stage: 'capture', pages: 1, busy: false, remaining: 0 }), 'COMPLETE');
   }
   const run = read('src/components/trace/TraceRun.jsx');
-  assert.equal((run.match(/setStage\('workspace'\)/g) ?? []).length, 1, 'only the explicit action opens the workspace');
+  assert.equal((run.match(/setStage\('workspace'\)/g) ?? []).length, 2, 'only an explicit action opens the workspace, never a finishing capture');
   assert.match(run, /onExplore=\{\(\) => setStage\('workspace'\)\}/);
 });
 
@@ -160,9 +160,9 @@ await test('7. two detected Relay bridge transfers count as two everywhere', () 
 // --- 8. Classified exits ----------------------------------------------------
 await test('8. classified exits match ValueMovedCard, retained counterparties included', () => {
   const items = mod.kpiItems(mod.traceMetrics(relayView), { summary, totals });
-  assert.equal(item(items, 'Classified exits')[1], mod.formatUsd(totals.exitedUsd));
-  assert.notEqual(item(items, 'Classified exits')[1], mod.formatUsd(totals.exitedBridgesUsd + totals.exitedExchangesUsd));
-  assert.match(item(items, 'Classified exits')[2], /counterparties/);
+  assert.equal(item(items, 'Exits')[1], mod.formatUsd(totals.exitedUsd));
+  assert.notEqual(item(items, 'Exits')[1], mod.formatUsd(totals.exitedBridgesUsd + totals.exitedExchangesUsd));
+  assert.match(item(items, 'Exits')[2], /counterparties/);
 });
 
 // --- 9. Net movement --------------------------------------------------------
@@ -170,7 +170,7 @@ await test('9. net movement is the analytics total, not a new calculation', () =
   const items = mod.kpiItems(mod.traceMetrics(relayView), { summary, totals });
   assert.equal(item(items, 'Net movement')[1], mod.formatUsd(totals.netMovedUsd));
   assert.match(item(items, 'Net movement')[2], /churn/);
-  assert.equal(item(items, 'Pricing coverage')[1], '80%');
+  assert.equal(item(items, 'Price coverage')[1], '80%');
 });
 
 // --- 10. TRACE evidence actions --------------------------------------------
@@ -213,9 +213,13 @@ await test('13. every reporting, sharing and export action stays reachable', () 
   const report = read('src/components/trace/TraceReport.jsx');
   assert.match(report, /TraceCaseExport/);
   assert.match(report, /TracePdfDownload/);
+  // The index links moved out of the page and into the run's own bars, so the
+  // workstation is never followed by extra navigation.
+  const nav = read('src/components/trace/InvestigationNav.jsx');
+  assert.match(nav, /hash="investigation-history"/);
+  assert.match(nav, /hash="shared-investigations"/);
   const saved = read('src/components/trace/SavedInvestigation.jsx');
-  assert.match(saved, /hash="investigation-history"/);
-  assert.match(saved, /hash="shared-investigations"/);
+  assert.doesNotMatch(saved, /<nav/, 'no navigation is rendered under the workstation');
   assert.doesNotMatch(saved, /Open workspace in a new tab/, 'the legacy duplicate link is gone');
   assert.doesNotMatch(saved, /Keep this tab open/, 'the legacy instruction above the workstation is gone');
 });

@@ -608,6 +608,12 @@
   max-width: none;
 }
 
+/* The workstation frame measures its own height, so it takes the full width. */
+.st-app .st-doc .rwrap:has(.trace-stage) {
+  width: 100%;
+  max-width: none;
+}
+
 .st-app .st-doc .doc-identity,
 .st-app .st-doc .doc-band,
 .st-app .st-doc .doc-evidence {

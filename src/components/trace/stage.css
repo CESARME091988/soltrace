@@ -1,0 +1,37 @@
+/* One stage, two presentations. Both stay mounted so the environment, the report
+   and every selection survive a switch; only the visible layer takes input. */
+
+.trace-stage {
+  position: relative;
+  height: var(--ws-h, calc(100dvh - 64px));
+  min-height: 0;
+  min-width: 0;
+}
+
+.trace-stage-layer {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+/* The environment keeps its own scroll: it is taller than the frame on short
+   screens and nothing may be cut off. */
+.trace-stage-layer[data-stage="capture"] { overflow-y: auto; overscroll-behavior: contain; }
+.trace-stage-layer[data-stage="workspace"] { overflow: hidden; }
+
+.trace-stage-layer[data-active="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.trace-stage-layer .ai-stage { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .trace-stage-layer { transition: none; }
+}

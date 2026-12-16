@@ -1,8 +1,8 @@
 /* The investigation workstation. One viewport: the bar and the KPI strip are
    fixed rows, and only the analytical centre scrolls, inside its own panel. */
 
-.ws {
-  height: var(--ws-h, calc(100dvh - 64px));
+.ws-inv {
+  height: 100%;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 8px;
@@ -158,54 +158,125 @@
 .ws-bar-actions button:hover { border-color: #14e8b5; color: #14e8b5; }
 .ws-bar-actions button[aria-pressed="true"] { border-color: rgba(20, 232, 181, 0.5); color: #14e8b5; }
 
+/* The two ways back to the trace index live in the bar, never under the
+   workstation, so the page itself never grows past one viewport. */
+.ws-bar-more { position: relative; }
+
+.ws-bar-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--st-text-2);
+  background: rgba(16, 24, 39, 0.9);
+  cursor: pointer;
+  list-style: none;
+}
+
+.ws-bar-more > summary::-webkit-details-marker { display: none; }
+.ws-bar-more[open] > summary { border-color: #14e8b5; color: #14e8b5; }
+
+.ws-bar-more-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 50;
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--st-border);
+  border-radius: 10px;
+  background: #0b1120;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.ws-bar-more-list a {
+  padding: 7px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  color: var(--st-text-2);
+}
+
+.ws-bar-more-list a:hover { background: rgba(20, 232, 181, 0.1); color: #14e8b5; }
+
 /* ---- KPI strip: printed once, scoped ---- */
+.ws-kpis-wrap { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+
 .ws-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(102px, 1fr));
   gap: 6px;
   margin: 0;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .ws-kpi {
-  padding: 7px 10px;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 8px 10px;
   border: 1px solid rgba(56, 189, 248, 0.16);
   border-radius: 10px;
   background: linear-gradient(180deg, rgba(15, 32, 48, 0.9), rgba(8, 14, 22, 0.9));
   min-width: 0;
 }
 
+/* A short label that never truncates: the full name is the tooltip and the
+   accessible name, so a narrow tile keeps its meaning. */
 .ws-kpi dt {
   font-family: var(--font-mono);
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--st-text-3);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #aab6c8;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ws-kpi dd {
-  margin: 3px 0 0;
-  font-size: 16px;
-  line-height: 1.05;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.1;
   color: #f1f5f9;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-.ws-kpi-note { display: block; margin-top: 2px; font-size: 9.5px; color: var(--st-text-3); }
+.ws-kpi-note { display: block; font-size: 10px; line-height: 1.35; color: var(--st-text-3); }
+
+/* The value figures fold on narrower desktops and are never dropped. */
+.ws-kpis-more { display: none; }
+
+@media (max-width: 1400px) {
+  .ws-kpis-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 10px;
+    border: 1px solid var(--st-border);
+    border-radius: 10px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    color: var(--st-text-3);
+    background: rgba(10, 18, 30, 0.9);
+  }
+  .ws-kpis-wrap:not([data-expanded]) .ws-kpi[data-secondary] { display: none; }
+}
 
 /* ---- Main: rail, centre, TRACE ---- */
 .ws-main {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 34px;
+  grid-template-columns: auto minmax(0, 1fr) 46px;
   gap: 10px;
   min-height: 0;
   min-width: 0;
 }
 
-.ws[data-panel] .ws-main { grid-template-columns: auto minmax(0, 1fr) minmax(300px, 360px); }
+.ws-inv[data-panel] .ws-main { grid-template-columns: auto minmax(0, 1fr) minmax(300px, 360px); }
 
 .ws-rail {
   display: flex;
@@ -295,7 +366,9 @@
 
 /* ---- TRACE panel ---- */
 .ws-panel {
-  display: flex;
+  /* Hidden while collapsed on desktop; the icon strip reopens it. The mobile
+     sheet is displayed even when collapsed, so its peek row stays visible. */
+  display: none;
   flex-direction: column;
   gap: 9px;
   min-height: 0;
@@ -306,7 +379,23 @@
   overflow-y: auto;
 }
 
-.ws-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ws-inv[data-panel] .ws-panel { display: flex; }
+
+.ws-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; }
+
+/* The current one-line observation. It is the whole visible row of the
+   collapsed mobile sheet, so it names the state instead of an icon. */
+.ws-panel-peek {
+  display: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--st-text-3);
+}
 
 .ws-panel-eyebrow {
   margin: 0;
@@ -384,17 +473,26 @@
 .ws-panel-foot { margin: auto 0 0; font-size: 10px; line-height: 1.45; color: var(--st-text-3); }
 
 .ws-panel-open {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
   align-self: start;
-  padding: 7px 5px;
+  padding: 8px 5px;
   border: 1px solid var(--st-border);
   border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
   color: var(--st-text-3);
   background: rgba(10, 18, 30, 0.8);
 }
 
+.ws-panel-open:hover { border-color: #14e8b5; color: #14e8b5; }
+
 /* ---- Smaller screens: the rail shrinks, TRACE becomes a drawer ---- */
 @media (max-width: 1240px) {
-  .ws[data-panel] .ws-main { grid-template-columns: auto minmax(0, 1fr); }
+  .ws-inv[data-panel] .ws-main { grid-template-columns: auto minmax(0, 1fr); }
   .ws-panel {
     position: fixed;
     top: calc(var(--nav-h, 64px) + 8px);
@@ -407,11 +505,40 @@
 }
 
 @media (max-width: 900px) {
-  .ws { padding: 8px; }
+  /* The sheet is fixed over the bottom edge, so the frame reserves its peek. */
+  .ws-inv { padding: 8px 8px 72px; }
   .ws-bar { gap: 8px; }
+  .ws-bar-actions button span { display: none; }
+  .ws-bar-actions button { padding: 7px 9px; }
   .ws-rail { width: 54px; }
+  .ws-rail button { min-height: 40px; }
   .ws-rail button span { display: none; }
   .ws-kpis { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .ws-main, .ws-inv[data-panel] .ws-main { grid-template-columns: 54px minmax(0, 1fr); }
+
+  /* TRACE becomes a bottom sheet: collapsed it keeps one row of entity, the
+     current observation and its control, and the network stays visible. */
+  .ws-panel {
+    display: flex;
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 58dvh;
+    z-index: 60;
+    border-radius: 16px;
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.5);
+    transform: translateY(calc(100% - 58px));
+    transition: transform 200ms ease;
+  }
+  .ws-inv[data-panel] .ws-panel { transform: none; }
+  .ws-panel-peek { display: block; }
+  .ws-panel-open { display: none; }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .ws-panel { transition: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
