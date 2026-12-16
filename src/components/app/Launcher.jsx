@@ -4,6 +4,7 @@ import AppModuleIcon from '@/components/app/AppModuleIcon';
 import { visibleModules } from '@/components/app/modules';
 import { cases } from '@/components/workspace/tree-data';
 import WhatsNew from '@/components/app/WhatsNew';
+import TraceWelcome from '@/components/trace-guide/TraceWelcome';
 import { useAuth } from '@/lib/AuthContext';
 
 export default function Launcher() {
@@ -12,6 +13,8 @@ export default function Launcher() {
   return <>
     <div className="st-home">
       <div className="st-home-main">
+        <TraceWelcome />
+
         <section className="st-hero">
           <p className="st-eyebrow">SolTrace workspace</p>
           <h1>Solana intelligence, <span>organized</span>.</h1>

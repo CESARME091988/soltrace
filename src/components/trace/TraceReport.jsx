@@ -48,6 +48,7 @@ import { useFeedback } from '@/components/feedback/FeedbackProvider';
 import InvestigationMap from '@/components/trace/InvestigationMap';
 import SectionView from '@/components/trace/SectionView';
 import { Bot, List, Network } from 'lucide-react';
+import { useTraceGuide } from '@/components/trace-guide/TraceGuideProvider';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -62,6 +63,8 @@ export default function TraceReport(props) {
 
 function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly }) {
   const balances = useWalletBalances({ wallet: view.root });
+  // The guided layer only reads from this report; it never drives it.
+  const guide = useTraceGuide();
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
   const solPrice = useQuery({ queryKey: ['sol-price'], queryFn: () => getSolPrice(), staleTime: 600000, retry: false });
@@ -364,6 +367,67 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       body: <div className="doc-body"><TraceCaseExport report={report} snapshot={{ root: clean.root, peers: full.peers, labels }}/></div>,
     },
   ];
+
+  // What the Trace guide is allowed to talk about. It is derived from the same
+  // figures this document prints, and publishing it changes nothing here.
+  const guideContext = useMemo(() => {
+    const signatures = new Set(view.rows.map(row => row.sig));
+    const focusedPeer = peer ? full.peers.get(peer) : null;
+    const focusedTimes = focusedPeer ? [...focusedPeer.in, ...focusedPeer.out].map(flow => flow.t?.time).filter(Boolean) : [];
+    const top = largest[0] ?? null;
+    return {
+      investigationId: investigationId ?? null,
+      wallet: view.root,
+      name: name || '',
+      partial,
+      pages: view.pages ?? 0,
+      remaining: view.remaining ?? 0,
+      transactions: signatures.size,
+      legs: entries.length,
+      peers: full.peers.size,
+      failed: view.rows.filter(row => row.failed).length,
+      from: range?.first ?? null,
+      to: range?.last ?? null,
+      activeDays: range?.activeDays ?? 0,
+      zone,
+      largest: top ? { inbound: top.inbound, token: top.token, units: top.units, decimals: top.decimals, usd: top.usd ?? null, counterparty: top.counterparty, signature: top.signature, time: top.time } : null,
+      priced: priced?.summary ? {
+        totalUsd: priced.summary.totalUsd,
+        pricedCount: priced.summary.pricedCount,
+        unpricedCount: priced.summary.unpricedCount,
+        toExchangesUsd: priced.summary.toExchangesUsd,
+        toBridgesUsd: priced.summary.toBridgesUsd,
+        tracePages: priced.summary.tracePages,
+      } : null,
+      bridgeCount: linkedBridged.length,
+      poisoning: poisoned.attempts.length,
+      deposits: deposits.length,
+      focused: focusedPeer ? {
+        address: peer,
+        label: labelFor(peer)?.entity ?? '',
+        in: focusedPeer.in.length,
+        out: focusedPeer.out.length,
+        first: focusedTimes.length ? Math.min(...focusedTimes) : null,
+      } : null,
+      sections: sections.map(section => ({ id: section.id, title: section.title })),
+    };
+  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, sections]);
+
+  useEffect(() => { guide.publish(guideContext); }, [guideContext, guide.publish]);
+  // Leaving the report clears the guide's case, so it never narrates a case that
+  // is no longer on screen.
+  useEffect(() => () => guide.publish(null), [guide.publish]);
+  // The guide asks the document to open a section or focus a wallet; both use
+  // the controls that already exist here, so nothing is remounted.
+  useEffect(() => {
+    const onGuide = event => {
+      const detail = event.detail ?? {};
+      if (detail.type === 'section' && detail.id) focusSection(detail.id);
+      if (detail.type === 'wallet' && detail.address) focusWallet(detail.address);
+    };
+    window.addEventListener('soltrace:trace-guide', onGuide);
+    return () => window.removeEventListener('soltrace:trace-guide', onGuide);
+  }, [mode]);
 
   const toggleSection = id => setExpanded(current => {
     const next = new Set(current);
