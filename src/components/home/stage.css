@@ -241,14 +241,23 @@
 .tr-lookup-panel .trace-check input { width: auto; margin: 0; accent-color: #14e8b5; }
 .tr-lookup-panel .trace-window { margin-top: 12px; }
 
-.trace-wallet-button {
+button.action.trace-wallet-button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
   margin-top: 14px;
+  /* The shared .action rule takes its background from --green, which only exists
+     inside .report; on this entrance that left dark text on a transparent button. */
+  color: #04140f;
+  background: #14e8b5;
+  border: 1px solid rgba(20, 232, 181, 0.5);
+  border-radius: 6px;
+  font-weight: 600;
 }
+
+.trace-wallet-button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .trace-form-error { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: #ffb3bf; }
 
