@@ -30,7 +30,7 @@ const INSETS = { top: 46, right: 10, bottom: 66, left: 10 };
 
 const TWEEN_MS = 420;
 
-export default function NetworkStage({ graph, running = false, selected: controlled = null, onSelect }) {
+export default function NetworkStage({ graph, running = false, selected: controlled = undefined, onSelect }) {
   const frame = useRef(null);
   const tween = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
