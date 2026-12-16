@@ -5,7 +5,8 @@ import { Download, Maximize2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
 import { autoFloorIndex, buildFlowView, focusSets, pathFocus } from '@/lib/money-flow-view';
-import { ROLE_LABEL, ROLE_TONE, compactUsd } from '@/lib/money-flow';
+import { ROLE_LABEL, ROLE_TONE } from '@/lib/money-flow';
+import { usd } from '@/lib/money-format';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
 import { exportSvgPng } from '@/lib/money-flow-png';
 import MoneyFlowCanvas from '@/components/trace/MoneyFlowCanvas';
@@ -92,6 +93,10 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
   const focused = flow?.nodes?.find(node => node.address === focusAddress) ?? null;
   const labels = useMemo(() => new Map((flow?.nodes ?? []).map(node => [node.id, node.label])), [flow]);
   const totalUsd = useMemo(() => (flowView?.edges ?? []).reduce((sum, edge) => sum + edge.usd, 0), [flowView]);
+  // A path is shown only when it reaches the same floor the graph uses, so the
+  // list and the drawing can never disagree about the minimum.
+  const paths = useMemo(() => (flow?.paths ?? []).filter(path => path.usd >= minUsd), [flow, minUsd]);
+  const largestUsd = useMemo(() => (flow?.edges ?? []).reduce((best, edge) => Math.max(best, edge.usd), 0), [flow]);
   const movedUsd = useMemo(() => (flowView?.edges ?? [])
     .filter(edge => cursor == null || !edge.first || edge.first <= cursor)
     .reduce((sum, edge) => sum + edge.usd, 0), [flowView, cursor]);
@@ -137,11 +142,11 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
 
     {view === 'network' ? <div className="mf-network">{networkGraph}</div> : <>
       <div className="mf-toolbar">
-        <label className="mf-floor" title="Transfers below this value are rolled into the Other node of their column. The starting value is picked so at most 12 wallets show.">
-          <span>Min value</span>
+        <label className="mf-floor" title="Transfers below this value are not drawn: they are counted in the Other node of their column, and top paths below it are hidden. The starting value is picked so at most 12 wallets show.">
+          <span>Min transfer value</span>
           <input type="range" min="0" max={FLOORS.length - 1} step="1" value={activeFloor}
             aria-label="Minimum transfer value shown" onChange={event => setFloorIndex(Number(event.target.value))}/>
-          <b>{minUsd ? compactUsd(minUsd) : 'All'}</b>
+          <b>{minUsd ? usd(minUsd) : 'All'}</b>
         </label>
         <button type="button" className="st-btn-quiet" aria-pressed={showPrograms} onClick={() => setShowPrograms(value => !value)}>Show programs</button>
         <button type="button" className="st-btn-quiet" aria-pressed={animate} onClick={() => setAnimate(value => !value)}>Particles</button>
@@ -167,6 +172,10 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
           {query.isPending ? <p className="mf-hint">Building the flow…</p>
             : query.isError ? <p className="mf-hint">The money flow could not be loaded.</p>
               : !flowView ? <p className="mf-hint">No priced transfers to map yet.</p>
+                : flowView.empty ? <div className="mf-hint" role="status">
+                  <p>No transfer reaches {usd(minUsd)}. The largest transfer in this trace is {usd(largestUsd)}.</p>
+                  <button type="button" className="st-btn-quiet" onClick={() => setFloorIndex(0)}>Reset filters</button>
+                </div>
                 : <MoneyFlowCanvas
                   key={`${fitKey}:${minUsd}:${showPrograms}:${vertical}`}
                   view={flowView}
@@ -181,12 +190,12 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
         <aside className="mf-rail">
           {focused && <MoneyFlowPanel investigationId={investigationId} node={focused}
             onClear={() => setFocusAddress(null)} onTrace={onTrace} onPin={onPinWallet} busy={disabled}/>}
-          <MoneyFlowPaths paths={flow?.paths} onPick={pickPath} active={pathId}/>
+          <MoneyFlowPaths paths={paths} onPick={pickPath} active={pathId} minUsd={minUsd}/>
         </aside>
       </div>
 
-      <MoneyFlowTime stops={stops} cursor={cursor} onChange={changeCursor} playing={playing}
-        onPlay={changePlay} movedUsd={movedUsd} totalUsd={totalUsd}/>
+      {!flowView?.empty && <MoneyFlowTime stops={stops} cursor={cursor} onChange={changeCursor} playing={playing}
+        onPlay={changePlay} movedUsd={movedUsd} totalUsd={totalUsd}/>}
 
       <footer className="mf-legend">
         <span className="mf-legend-group">
@@ -197,7 +206,7 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
           <span><i className="mf-line" style={{ background: '#a78bfa' }}/>⇄ swap</span>
         </span>
         {flowView?.hidden?.wallets > 0 && <span className="mf-legend-note">
-          {flowView.hidden.wallets} wallets under {compactUsd(minUsd)} rolled into Other ({compactUsd(flowView.hidden.usd)})
+          {flowView.hidden.wallets} wallets under {usd(minUsd)} rolled into Other ({usd(flowView.hidden.usd)})
         </span>}
         <a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a>
       </footer>

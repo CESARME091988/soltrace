@@ -1,6 +1,7 @@
 // Shared analytics over priced transfers: dedupe, round trips, subject totals,
 // time buckets, token mix, destinations and top wallets.
 // Pure functions, no I/O — the server and the UI read the same numbers.
+import { hopOf, transferIdentity, transferLocator } from '@/lib/transfer-identity';
 
 const CHURN_SECONDS = 60;
 // A flash loan comes back a little different in size once fees and slippage are
@@ -12,13 +13,82 @@ const BUCKET_STEPS = [300, 900, 3600, 21600, 86400];
 export const usdOf = row => (row.confidence === 'unpriced' ? 0 : Number(row.value_usd) || 0);
 export const isPriced = row => row.confidence !== 'unpriced';
 
-const amountKey = row => Number(row.amount).toPrecision(12);
-// hop_index is the transfer's instruction position inside its transaction, so two
-// identical amounts moved by different instructions of one transaction are two
-// separate transfers, not one.
-const dedupeKey = row => [row.signature, row.hop_index ?? 0, row.mint, amountKey(row), row.from_address, row.to_address].join('|');
+// One identity for a transfer, shared with persistence, the price index, the
+// timeline, the exports and the tests. It carries the leg's own index and its
+// exact amount, so two legs of one transaction that share endpoints and differ
+// only in size are never collapsed into one.
+const dedupeKey = row => transferIdentity(row);
 
 export const transferKey = row => dedupeKey(row);
+
+// The price index the report reads: one chip per transfer leg, keyed by the
+// locator (signature plus the leg's index). A key that would carry two different
+// legs is marked ambiguous and left without a chip, so no price is ever attached
+// to a transfer it was not computed from.
+export function priceIndex(rows, wallet) {
+  const chips = {};
+  const edges = {};
+  const sources = new Set();
+  const ambiguous = [];
+  const disputed = new Set();
+  let pricedCount = 0;
+  let unpricedCount = 0;
+  for (const row of rows ?? []) {
+    const unpricedRow = row.confidence === 'unpriced';
+    const key = transferLocator(row);
+    const chip = {
+      v: unpricedRow ? null : Number(row.value_usd) || 0,
+      c: row.confidence,
+      p: unpricedRow ? null : Number(row.price_usd) || 0,
+      s: row.source ?? '',
+      t: row.point_time ?? 0,
+      n: row.note ?? '',
+      a: Number(row.amount) || 0,
+      m: row.mint ?? '',
+      h: hopOf(row),
+    };
+    const known = chips[key];
+    if (disputed.has(key)) {
+      // Already ambiguous: it stays without a chip, whatever arrives next.
+    } else if (known && (known.a !== chip.a || known.m !== chip.m)) {
+      delete chips[key];
+      disputed.add(key);
+      ambiguous.push(key);
+    } else {
+      chips[key] = chip;
+    }
+    if (!unpricedRow) sources.add(row.source ?? 'coin_history');
+    const peer = row.from_address === wallet ? row.to_address : row.from_address;
+    if (peer) {
+      const direction = row.from_address === wallet ? 'out' : 'in';
+      const edgeKey = `${direction}:${peer}`;
+      const edge = edges[edgeKey] ?? { usd: 0, priced: false, nearest: false };
+      if (unpricedRow) {
+        edges[edgeKey] = edge;
+      } else {
+        edge.usd += Number(row.value_usd) || 0;
+        edge.priced = true;
+        if (row.confidence === 'nearest') edge.nearest = true;
+        edges[edgeKey] = edge;
+      }
+    }
+    if (unpricedRow) unpricedCount += 1; else pricedCount += 1;
+  }
+  const edgeTotals = {};
+  for (const [key, edge] of Object.entries(edges)) {
+    edgeTotals[key] = {
+      usd: edge.priced ? round(edge.usd) : null,
+      confidence: !edge.priced ? 'unpriced' : edge.nearest ? 'nearest' : 'exact',
+    };
+  }
+  return {
+    chips,
+    edgeTotals,
+    sources: [...sources],
+    ambiguous,
+    counts: { total: (rows ?? []).length, priced: pricedCount, unpriced: unpricedCount },
+  };
+}
 
 const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 

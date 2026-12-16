@@ -12,6 +12,29 @@
       "type": "string",
       "maxLength": 64
     },
+    "identity": {
+      "type": "string",
+      "maxLength": 240
+    },
+    "chain": {
+      "type": "string",
+      "enum": [
+        "solana",
+        "ethereum",
+        "base",
+        "arbitrum",
+        "polygon",
+        "bnb",
+        "bitcoin",
+        "tron",
+        "other"
+      ],
+      "default": "solana"
+    },
+    "units": {
+      "type": "string",
+      "maxLength": 40
+    },
     "signature": {
       "type": "string",
       "maxLength": 90

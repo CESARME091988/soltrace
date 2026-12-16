@@ -1,4 +1,5 @@
 import { compactUsd, shortAddr } from '@/lib/money-flow';
+import { usd } from '@/lib/money-format';
 
 const duration = (start, end) => {
   if (!start || !end || end <= start) return 'single moment';
@@ -15,8 +16,14 @@ const duration = (start, end) => {
 const startUtc = start => (start ? `${new Date(start * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '');
 
 // The five biggest value paths from the subject to where the money stopped.
-export default function MoneyFlowPaths({ paths, onPick, active }) {
-  if (!paths?.length) return null;
+export default function MoneyFlowPaths({ paths, onPick, active, minUsd = 0 }) {
+  if (!paths?.length) {
+    if (!(minUsd > 0)) return null;
+    return <section className="mf-paths" aria-label="Top paths">
+      <header><h4>Top paths</h4><span>Biggest value routes to a final destination</span></header>
+      <p className="mf-hint">No path reaches {usd(minUsd)}.</p>
+    </section>;
+  }
   return <section className="mf-paths" aria-label="Top paths">
     <header>
       <h4>Top paths</h4>

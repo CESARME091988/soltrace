@@ -3,6 +3,7 @@ import { tokenName } from '@/lib/trace-model';
 import { matchBridge, orderDestination } from '@/lib/bridges';
 import { isCexCategory } from '@/lib/entity-labels';
 import { WRAPPED_SOL_MINT } from '@/lib/known-accounts';
+import { usd } from '@/lib/money-format';
 
 const stables = new Set([
   'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
@@ -34,11 +35,7 @@ export const transferUsd = (f, solPrice, chip = null) => {
   return usdValue(f.token, f.units, f.decimals, solPrice);
 };
 
-export const formatUsd = value => value == null
-  ? '—'
-  : value >= 1
-    ? `$${value.toLocaleString('en-US', { maximumFractionDigits: value >= 1000 ? 0 : 2 })}`
-    : `$${value.toLocaleString('en-US', { maximumFractionDigits: 4 })}`;
+export const formatUsd = value => usd(value);
 
 export const amountText = (units, decimals, token) => `${formatUnits(units, decimals)} ${tokenName(token)}`;
 
@@ -297,13 +294,16 @@ export function buildTimeline(view, labelFor, solPrice) {
   const entries = [];
   for (const row of view.rows) {
     if (row.failed) continue;
-    for (const f of row.transfers) {
+    // The leg's own index identifies it inside its transaction, so two identical
+    // transfers of one transaction stay two rows and are priced separately.
+    for (const [legIndex, f] of (row.transfers ?? []).entries()) {
       if (f.a === f.b || BigInt(f.units) <= 0n) continue;
       const inbound = f.b === view.root;
       if (!inbound && f.a !== view.root) continue;
       const counterparty = inbound ? f.a : f.b;
       entries.push({
-        key: `${row.sig}:${counterparty}:${f.token}:${f.units}:${inbound ? 'in' : 'out'}`,
+        key: `${row.sig}:${legIndex}`,
+        legIndex,
         time: row.time,
         inbound,
         token: f.token,

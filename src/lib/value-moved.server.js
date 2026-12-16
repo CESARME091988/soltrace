@@ -11,7 +11,8 @@ import { labelIndex } from '@/lib/entity-labels';
 import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
-import { buildValueAnalytics, prepareRows, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
+import { buildValueAnalytics, prepareRows, priceIndex, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
+import { transferIdentity, transferLocator } from '@/lib/transfer-identity';
 import { summarizeCounterparties } from '@/lib/counterparty-scope';
 import { buildMoneyFlow } from '@/lib/money-flow';
 
@@ -505,21 +506,26 @@ async function collectItems(entities, investigation) {
       if (units <= 0n) return;
       const amount = humanAmount(units, flow.decimals);
       if (!(amount > 0)) return;
-      const key = `${row.sig}:${index}`;
-      if (items.has(key)) return;
       const mint = flow.token === SOL ? SOL : String(flow.token ?? '');
       if (!mint) return;
-      items.set(key, {
-        key,
+      const leg = {
         signature: row.sig,
         hopIndex: index,
         blockTime: row.time,
         mint,
         symbol: SOL_MINTS.has(mint) ? 'SOL' : tokenSymbol(mint),
         amount,
+        units: units.toString(),
         from: flow.a,
         to: flow.b,
-      });
+      };
+      // The canonical identity is what makes two legs of one transaction distinct
+      // even when they share endpoints, and what stops a duplicated page from
+      // pricing the same leg twice.
+      leg.key = transferIdentity(leg);
+      leg.locator = transferLocator(leg);
+      if (items.has(leg.key)) return;
+      items.set(leg.key, leg);
     });
   }
   return [...items.values()].slice(0, valueMoved.maxTransfersPerRun);
@@ -596,6 +602,9 @@ const toRecord = (item, row, investigationId, ownerId, runId, meta) => ({
   investigation_id: investigationId,
   owner_id: ownerId,
   run_id: runId,
+  identity: item.key,
+  units: item.units,
+  chain: 'solana',
   signature: item.signature,
   hop_index: item.hopIndex,
   block_time: item.blockTime,
@@ -636,7 +645,7 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
   do {
     const page = await entities.PricedTransfer.filter({ investigation_id: investigationId, owner_id: ownerId, run_id: id }, { limit: 500, cursor });
     for (const row of page.items ?? []) {
-      stored.add(`${row.signature}:${row.hop_index}`);
+      stored.add(transferLocator(row));
       if (row.confidence === 'unpriced') unpricedCount += 1;
       else {
         pricedCount += 1;
@@ -652,7 +661,7 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
   // Every pending transfer of a mint is priced from one ranged history call.
   const groups = new Map();
   for (const item of items) {
-    if (stored.has(item.key)) continue;
+    if (stored.has(item.locator)) continue;
     const list = groups.get(item.mint);
     if (list) list.push(item);
     else groups.set(item.mint, [item]);
@@ -670,7 +679,7 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
         const records = results.map(result => toRecord(result.item, result, investigationId, ownerId, id, meta));
         for (let i = 0; i < records.length; i += 100) await entities.PricedTransfer.bulkCreate(records.slice(i, i + 100));
         for (const record of records) {
-          stored.add(`${record.signature}:${record.hop_index}`);
+          stored.add(transferLocator(record));
           if (record.confidence === 'unpriced') unpricedCount += 1;
           else {
             pricedCount += 1;
@@ -735,45 +744,11 @@ export async function readValueMoved(base44, investigationId, ownerId) {
 
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const wallet = investigation.wallet;
-  const chips = {};
-  const edges = {};
-  const sources = new Set();
-  let pricedCount = 0;
-  let unpricedCount = 0;
-  for (const row of rows) {
-    const unpricedRow = row.confidence === 'unpriced';
-    if (!unpricedRow) sources.add(row.source ?? 'coin_history');
-    chips[`${row.signature}|${row.from_address}|${row.to_address}`] = {
-      v: unpricedRow ? null : Number(row.value_usd) || 0,
-      c: row.confidence,
-      p: unpricedRow ? null : Number(row.price_usd) || 0,
-      s: row.source ?? '',
-      t: row.point_time ?? 0,
-      n: row.note ?? '',
-    };
-    const peer = row.from_address === wallet ? row.to_address : row.from_address;
-    if (peer) {
-      const direction = row.from_address === wallet ? 'out' : 'in';
-      const key = `${direction}:${peer}`;
-      const edge = edges[key] ?? { usd: 0, priced: false, nearest: false };
-      if (unpricedRow) {
-        edges[key] = edge;
-      } else {
-        edge.usd += Number(row.value_usd) || 0;
-        edge.priced = true;
-        if (row.confidence === 'nearest') edge.nearest = true;
-        edges[key] = edge;
-      }
-    }
-    if (unpricedRow) unpricedCount += 1; else pricedCount += 1;
-  }
-  const edgeTotals = {};
-  for (const [key, edge] of Object.entries(edges)) {
-    edgeTotals[key] = {
-      usd: edge.priced ? round(edge.usd, 2) : null,
-      confidence: !edge.priced ? 'unpriced' : edge.nearest ? 'nearest' : 'exact',
-    };
-  }
+  // One chip per transfer leg, keyed by the leg's own identity. Two legs of one
+  // transaction that share endpoints but differ in size or asset keep their own
+  // price; a key that would carry two different legs is left ambiguous.
+  const index = priceIndex(rows, wallet);
+  const { chips, edgeTotals, sources, counts } = index;
   // Deduped, round-trip-aware figures for the headline and the new visuals.
   // The stored summary keeps its own (gross) meaning for older traces.
   const labels = await labelLookup(entities);
@@ -816,8 +791,9 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     counterpartyScope: counterparties.scope,
     wallet,
     tokens,
-    sources: [...sources],
-    counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount },
+    sources,
+    counts,
+    ambiguous: index.ambiguous,
   };
 }
 

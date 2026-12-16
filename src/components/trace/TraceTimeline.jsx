@@ -10,6 +10,7 @@ import { hopChain, hopAddress } from '@/lib/bridge-hops';
 import { explorerTxUrl } from '@/lib/cross-chain-config';
 import { clockText, dayKey, zoneLabel } from '@/lib/trace-time';
 import PriceChip from '@/components/trace/PriceChip';
+import { transferLocator } from '@/lib/transfer-identity';
 import '@/components/trace/timeline-zone.css';
 
 // Every time in the timeline is read in the document's chosen zone and carries
@@ -139,7 +140,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
         <div className="tl-what">
           <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
           <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
-          {chips && <PriceChip entry={chips[`${row.entry.signature}|${row.entry.inbound ? row.entry.counterparty : root}|${row.entry.inbound ? root : row.entry.counterparty}`]}/>}
+          {chips && <PriceChip entry={chips[transferLocator({ signature: row.entry.signature, hopIndex: row.entry.legIndex })]}/>}
           <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
           <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
         </div>

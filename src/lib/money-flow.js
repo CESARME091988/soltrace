@@ -2,6 +2,7 @@
 // direction, with programs and mints recognised so they never become nodes.
 // Pure — the server builds the model, the UI only lays it out.
 import { prepareRows, isPriced, usdOf, shortAddress, transferKey, exitFinder } from '@/lib/value-moved-analytics';
+import { usd } from '@/lib/money-format';
 
 // Not wallets: instruction programs and the mints themselves. A swap through one
 // of these is drawn as an icon on the edge between the two wallets it moved
@@ -75,7 +76,9 @@ export function compactUsd(value) {
   if (abs >= 1e9) return `$${(number / 1e9).toFixed(1)}B`;
   if (abs >= 1e6) return `$${(number / 1e6).toFixed(1)}M`;
   if (abs >= 1e3) return `$${(number / 1e3).toFixed(1)}K`;
-  return `$${Math.round(number)}`;
+  // Under a thousand the exact figure is short enough to print, and a flow of a
+  // few cents must never read as $0.
+  return usd(number);
 }
 
 const r2 = value => Math.round((Number(value) || 0) * 100) / 100;

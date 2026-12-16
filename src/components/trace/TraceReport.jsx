@@ -57,6 +57,7 @@ import useLiveNarration from '@/hooks/useLiveNarration';
 import OverviewDashboard from '@/components/trace/overview/OverviewDashboard';
 import { counterpartyRanking, overviewActivity, overviewSentences, overviewSignals, overviewValue } from '@/lib/overview-model';
 import { metricById } from '@/lib/financial-metrics';
+import { transferLocator } from '@/lib/transfer-identity';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -78,10 +79,16 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // Value moved stays absent (and the document unchanged) until an investigation is priced.
   const valueQuery = useQuery({ queryKey: ['value-moved', investigationId], queryFn: () => getValueMoved({ data: { investigationId } }), enabled: !!investigationId, staleTime: 15000, retry: false });
   const priced = valueQuery.data ?? null;
+  // A price belongs to one transfer leg, so the lookup is that leg's own locator
+  // (its signature plus its index inside the transaction). An address pair is not
+  // an identity: one transaction can carry several legs between the same wallets.
   const priceFor = useMemo(() => {
     const chips = priced?.chips;
     if (!chips) return null;
-    return row => chips[`${row.signature}|${row.from}|${row.to}`] ?? null;
+    return row => chips[transferLocator({
+      signature: row.signature ?? row.sig,
+      hopIndex: row.hopIndex ?? row.hop_index ?? row.legIndex,
+    })] ?? null;
   }, [priced]);
   const saveCase = useServerFn(saveCaseFile);
   const addEvent = useServerFn(addCaseEvent);
@@ -277,7 +284,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     setTransferReturn(null);
   };
   const selectedLeg = transfer?.legId ? transfer.legs.find(item => item.id === transfer.legId) ?? null : null;
-  const legChip = transfer && selectedLeg ? priceFor?.({ signature: transfer.row.sig, from: selectedLeg.from, to: selectedLeg.to }) ?? null : null;
+  const legChip = transfer && selectedLeg ? priceFor?.({ signature: transfer.row.sig, hopIndex: selectedLeg.index }) ?? null : null;
   const pickAddress = address => { setPeer(current => current === address ? null : address); setFilament(null); };
   const pickFilament = id => setFilament(current => current === id ? null : id);
   const clear = () => { setPeer(null); setFilament(null); };

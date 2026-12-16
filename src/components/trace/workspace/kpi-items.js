@@ -20,7 +20,7 @@ const coverage = priced => {
   if (typeof pricedCount !== 'number' || typeof unpriced !== 'number') return null;
   const total = pricedCount + unpriced;
   if (!total) return null;
-  return { percent: Math.round((pricedCount / total) * 100), unpriced };
+  return { percent: Math.round((pricedCount / total) * 100), unpriced, priced: pricedCount, total };
 };
 
 export function kpiPrimary(metrics, priced) {
@@ -37,7 +37,7 @@ export function kpiPrimary(metrics, priced) {
     { id: 'gross', label: 'Gross flow', full: 'Gross priced flow, churn included', value: usd(gross), tone: 'mint' },
     { id: 'net', label: 'Net movement', full: 'Outflow minus inflow, churn included', value: usd(net), tone: 'cyan' },
     { id: 'exits', label: 'Classified exits', full: 'Classified exits: exchanges, bridges and retained counterparties', value: usd(exits), tone: 'violet' },
-    { id: 'coverage', label: 'Price coverage', full: 'Pricing coverage', value: price ? `${price.percent}%` : '—', tone: 'muted', note: price ? `${price.unpriced} unpriced` : 'not priced yet' },
+    { id: 'coverage', label: 'Price coverage', full: 'Priced transfer legs divided by all priced and unpriced legs', value: price ? `${price.percent}%` : '—', tone: 'muted', note: price ? `${price.priced} of ${price.total} legs priced · ${price.unpriced} unpriced` : 'not priced yet' },
   ];
 }
 

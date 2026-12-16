@@ -11,6 +11,7 @@
 import { dayKey } from '@/lib/trace-time';
 import { tokenName } from '@/lib/trace-model';
 import { historicalScope } from '@/lib/counterparty-scope';
+import { usd as usdText } from '@/lib/money-format';
 
 const usd = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const round2 = value => Math.round(value * 100) / 100;
@@ -359,8 +360,7 @@ export function overviewSignals({ value, counterparties, scope, gaps, poisoning,
 }
 
 function money(value) {
-  const digits = Math.abs(value) >= 1000 ? 0 : 2;
-  return `$${value.toLocaleString('en-US', { maximumFractionDigits: digits })}`;
+  return usdText(value);
 }
 
 // ── brief ─────────────────────────────────────────────────

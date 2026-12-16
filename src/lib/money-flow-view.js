@@ -2,6 +2,7 @@
 // pair, and everything under the value floor rolled into an Other node per
 // column. Pure geometry — the canvas only draws what this returns.
 import { tokenTone } from '@/lib/money-flow';
+import { usd } from '@/lib/money-format';
 
 export const COLUMNS = ['SOURCES', 'SUBJECT', 'HOP 1', 'HOP 2', 'FINAL'];
 
@@ -24,10 +25,29 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
     ? flow.edges
     : [...flow.edges.filter(edge => !edge.program), ...(flow.swaps ?? [])];
 
+  // The floor is the reader's instruction, never a suggestion: a transfer below it
+  // is not drawn, and when nothing reaches it the view says so instead of quietly
+  // showing everything again.
   const kept = allEdges.filter(edge => edge.usd >= minUsd);
-  // A floor above every transfer would leave a blank canvas, so the biggest
-  // flows always survive it.
-  const edges = kept.length ? kept : allEdges.filter(edge => edge.usd > 0);
+  const below = allEdges.filter(edge => edge.usd < minUsd);
+  if (minUsd > 0 && !kept.length) {
+    const wallets = new Set();
+    for (const edge of below) { wallets.add(edge.source); wallets.add(edge.target); }
+    wallets.delete(wallet);
+    return {
+      wallet,
+      nodes: [],
+      edges: [],
+      bounds: { width: 0, height: 0 },
+      vertical,
+      columns: COLUMNS.map((label, index) => ({ label, index, count: 0, at: PAD_X + index * COL_W })),
+      hidden: { wallets: wallets.size, usd: below.reduce((sum, edge) => sum + edge.usd, 0), count: below.length },
+      minUsd,
+      maxUsd: 0,
+      empty: true,
+    };
+  }
+  const edges = kept;
 
   const used = new Set([wallet]);
   for (const edge of edges) { used.add(edge.source); used.add(edge.target); }
@@ -62,7 +82,7 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
     return distance <= 1 ? 2 : 3;
   };
 
-  const hidden = kept.length ? allEdges.filter(edge => edge.usd < minUsd) : [];
+  const hidden = below;
   const groups = new Map();
   for (const edge of hidden) {
     const target = byId.get(edge.target);
@@ -197,6 +217,7 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
     hidden: {
       wallets: new Set([...otherNodes.values()].flatMap(node => [...node.wallets])).size,
       usd: [...otherNodes.values()].reduce((sum, node) => sum + node.usd, 0),
+      count: below.length,
     },
     minUsd,
     maxUsd,
@@ -235,7 +256,7 @@ function compactEdge(value) {
   if (number >= 1e9) return `$${(number / 1e9).toFixed(1)}B`;
   if (number >= 1e6) return `$${(number / 1e6).toFixed(1)}M`;
   if (number >= 1e3) return `$${(number / 1e3).toFixed(1)}K`;
-  return `$${Math.round(number)}`;
+  return usd(number);
 }
 
 // Focus: the wallet, its direct edges, and the whole path back to the subject.
