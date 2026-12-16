@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { traceDepthLabel, budgetLabel } from '@/lib/trace-model';
 import { completionBriefing } from '@/lib/workspace-state';
 import LiveNetwork from '@/components/trace/LiveNetwork';
+import { buildNetworkGraph } from '@/lib/network-graph';
 import Address from '@/components/Address';
 import '@/components/trace/active-investigation.css';
 import '@/components/trace/capture-fit.css';
@@ -35,6 +36,12 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
   // The completed investigation opens with the strongest observation the pages
   // support, and offers only the actions that observation makes possible.
   const brief = useMemo(() => completionBriefing({ metrics, priced }), [metrics, priced]);
+
+  // One normalized graph for the whole stage. The peer map is keyed by address and
+  // its values are transfer arrays, so the adapter is the only place that turns
+  // them into counts: the renderer never does arithmetic on an array or invents an
+  // identity from an index.
+  const network = useMemo(() => buildNetworkGraph({ root: view?.root, peers: metrics.peers }), [view?.root, metrics]);
 
   const narration = useMemo(() => {
     if (complete) return [brief.headline, ...brief.lines];
@@ -85,7 +92,7 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
       <div className="ai-visual">
         {minimized
           ? <p className="ai-visual-off">Animation minimized. The figures on the right stay live.</p>
-          : <LiveNetwork key={replay} peers={[...metrics.peers.values()]} running={busy}/>}
+          : <LiveNetwork key={replay} graph={network} running={busy}/>}
       </div>
       <aside className="ai-panel" aria-label="Live intelligence">
         <p className="ai-panel-title">Live intelligence</p>

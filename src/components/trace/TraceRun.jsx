@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import GridStage from '@/components/trace/GridStage';
+import EnterGrid from '@/components/trace/EnterGrid';
 import ActiveInvestigation from '@/components/trace/ActiveInvestigation';
 import InvestigationWorkspace from '@/components/trace/workspace/InvestigationWorkspace';
 import { INTRO, introFor } from '@/lib/grid-lifecycle';
 import { captureStatus, checkpointFor, initialStage, presentationFor, sameContext } from '@/lib/workspace-state';
 import { traceMetrics } from '@/lib/trace-metrics';
+import { buildNetworkGraph } from '@/lib/network-graph';
 import { bridgeHops } from '@/lib/bridge-hops';
 import { poisoning, withoutRows } from '@/lib/trace-insights';
 import useAvailableHeight from '@/hooks/useAvailableHeight';
@@ -50,8 +51,9 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   // Once the workspace has been opened it stays mounted for the life of the run.
   useEffect(() => { if (stage !== 'capture') setWorkspaceMounted(true); }, [stage]);
 
-  // The cinematic mounts when the real run becomes active, never before it.
-  useEffect(() => { if (intro === INTRO.CINEMATIC && busy) setGridMounted(true); }, [intro, busy]);
+  // A fresh run always gets its introduction. The sequence runs on its own clock,
+  // so retrieval finishing first neither shortens it nor blocks the results.
+  useEffect(() => { if (intro === INTRO.CINEMATIC) setGridMounted(true); }, [intro]);
 
   // A run that starts reading again after a pause reconnects quietly; nothing is
   // replayed and no page already read is dropped.
@@ -72,23 +74,6 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     return bridgeHops(withoutRows(view, hidden), { hidden });
   }, [view]);
 
-  // Counts and addresses for the transition, read from the pages already
-  // retrieved. The geometry is decorative; these figures are not.
-  const grid = useMemo(() => {
-    const peers = new Set();
-    let inbound = 0;
-    let outbound = 0;
-    for (const row of view?.rows ?? []) {
-      for (const flow of row.transfers ?? []) {
-        const other = flow.a === view.root ? flow.b : flow.a;
-        if (other && other !== view.root) peers.add(other);
-        if (flow.b === view.root) inbound += 1;
-        else if (flow.a === view.root) outbound += 1;
-      }
-    }
-    return { peers: [...peers], stats: { in: inbound, out: outbound, bridges: bridgeRecords.length } };
-  }, [view, bridgeRecords]);
-
   // One metric contract: the strip, TRACE and the Overview all read the same
   // cleaned scope the report uses, so a direct counterparty is never 27 in one
   // place and 25 in another. The excluded lookalike rows are counted, not
@@ -98,6 +83,11 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     const clean = poisoned.hidden?.size ? withoutRows(view, poisoned.hidden) : view;
     return { ...traceMetrics(clean, { bridged: bridgeRecords }), excluded: poisoned.attempts.length };
   }, [view, bridgeRecords]);
+
+  // The cinematic and the network share one normalized graph, built from the same
+  // cleaned scope the figures use, so no two surfaces can disagree about which
+  // counterparties exist.
+  const network = useMemo(() => buildNetworkGraph({ root: view?.root, peers: metrics.peers }), [view?.root, metrics]);
 
   if (!view) return null;
 
@@ -155,7 +145,10 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
       </div>
     </div>
     {showGrid && <div className="trace-grid-fixed">
-      <GridStage wallet={view.root} peers={grid.peers} stats={grid.stats} running={busy} onFinish={() => { setGridDone(true); setGridMounted(false); }}/>
+      <EnterGrid wallet={view.root} graph={network}
+        complete={!!view && !busy && !view.stopped && !(view.remaining > 0) && (view.pages ?? 0) > 0}
+        onFinish={() => { setGridDone(true); setGridMounted(false); }}
+        onOpenResults={() => { setGridDone(true); setGridMounted(false); setStage('workspace'); }}/>
     </div>}
   </>;
 }

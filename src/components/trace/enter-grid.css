@@ -1,0 +1,144 @@
+/* Enter the grid: the cinematic that introduces an investigation. It runs on its
+   own clock, so a fast retrieval still gets a coherent sequence and a slow one is
+   never delayed by it. */
+
+.eg-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  background: #040912;
+}
+
+.eg-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.eg-top {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.eg-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #14e8b5;
+}
+
+.eg-eyebrow i { color: #38bdf8; font-style: normal; }
+
+.eg-wallet {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #c8f7ee;
+}
+
+.eg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.eg-actions button {
+  border: 1px solid rgba(127, 215, 255, 0.36);
+  border-radius: 9px;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  color: #9fe4ff;
+  background: rgba(4, 9, 18, 0.72);
+}
+
+.eg-actions button:hover { border-color: #14e8b5; color: #14e8b5; }
+
+.eg-actions button[data-primary="true"] {
+  border-color: rgba(20, 232, 181, 0.6);
+  color: #04140f;
+  background: #14e8b5;
+  font-weight: 600;
+}
+
+.eg-ready {
+  position: absolute;
+  top: 64px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid rgba(20, 232, 181, 0.5);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: #c8f7ee;
+  background: rgba(6, 26, 24, 0.82);
+}
+
+.eg-ready span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #14e8b5;
+}
+
+.eg-bottom {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 16px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  pointer-events: none;
+}
+
+.eg-caption {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #d9fbff;
+}
+
+.eg-caption span {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7fd7ff;
+}
+
+.eg-counts {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: right;
+  color: #9fe4ff;
+}
+
+.eg-counts b { color: #f1f5f9; font-weight: 600; }
+
+@media (max-width: 720px) {
+  .eg-bottom { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .eg-counts { text-align: left; }
+  .eg-caption { font-size: 12px; }
+}

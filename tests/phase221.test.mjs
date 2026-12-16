@@ -79,8 +79,9 @@ await test('2. a run that finishes stays COMPLETE with its environment on screen
     assert.equal(mod.presentationFor({ stage: 'capture', pages: 1, busy: false, remaining: 0 }), 'COMPLETE');
   }
   const run = read('src/components/trace/TraceRun.jsx');
-  assert.equal((run.match(/setStage\('workspace'\)/g) ?? []).length, 2, 'only an explicit action opens the workspace, never a finishing capture');
+  assert.equal((run.match(/setStage\('workspace'\)/g) ?? []).length, 3, 'only explicit actions open the workspace, never a finishing capture');
   assert.match(run, /onExplore=\{\(\) => setStage\('workspace'\)\}/);
+  assert.match(run, /onOpenResults=\{\(\) => \{[^}]*setStage\('workspace'\)/, 'the cinematic offers the results explicitly');
 });
 
 // --- 3. Reopening an existing investigation ---------------------------------

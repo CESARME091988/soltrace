@@ -130,7 +130,9 @@
 /* ---- Center: the network, then the intelligence panel ---- */
 .ai-grid {
   display: grid;
-  grid-template-columns: 72fr 28fr;
+  /* The network takes about four fifths of the stage; the live figures keep the
+     rest and never need outer scrolling. */
+  grid-template-columns: 78fr 22fr;
   gap: 10px;
   align-items: stretch;
   min-height: 0;
@@ -140,12 +142,11 @@
   position: relative;
   min-height: 0;
   height: 100%;
-  border: 1px solid rgba(38, 52, 73, 0.85);
-  border-radius: 14px;
   overflow: hidden;
-  background:
-    radial-gradient(60% 60% at 50% 48%, rgba(13, 60, 90, 0.5), rgba(4, 9, 18, 0) 72%),
-    #04070f;
+  /* The network stage draws its own frame, so the wrapper adds none. */
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .ai-network {
@@ -409,7 +410,7 @@
 .ai-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 @media (max-width: 1180px) {
-  .ai-grid { grid-template-columns: 68fr 32fr; }
+  .ai-grid { grid-template-columns: 74fr 26fr; }
   .ai-kpis { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
 }
 
