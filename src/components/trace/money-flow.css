@@ -1,6 +1,6 @@
 /* Money flow: five-column value graph, top paths, focused wallet panel, replay. */
 
-.mf { display: grid; gap: 10px; }
+.mf { display: grid; gap: 8px; }
 .mf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .mf-head h3 {
   margin: 0;
@@ -58,11 +58,11 @@
 }
 .mf-crumb button:hover { text-decoration: underline; }
 
-.mf-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw, 430px); gap: 12px; align-items: start; }
+.mf-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(280px, 24%, 340px); gap: 10px; align-items: stretch; min-height: 0; }
 .mf-graph {
   position: relative;
   min-width: 0;
-  height: clamp(360px, 56vh, 620px);
+  height: clamp(440px, 64vh, 780px);
   overflow: hidden;
   border: 1px solid var(--st-border, #263449);
   border-radius: 12px;

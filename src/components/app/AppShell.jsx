@@ -15,6 +15,11 @@ import '@/components/workspace/evidence.css';
 import '@/components/workspace/graphics.css';
 import '@/components/workspace/document.css';
 import '@/components/app/app.css';
+import '@/components/app/workstation.css';
+
+// An open investigation is a workstation, not a document page: it owns its own
+// single-viewport frame, so the shell gives it one chrome row and nothing else.
+const isWorkstation = pathname => /^\/trace\/[^/]+\/?$/.test(pathname);
 
 export default function AppShell({ children }) {
   const pathname = useRouterState({ select: state => state.location.pathname });
@@ -23,19 +28,32 @@ export default function AppShell({ children }) {
   const grokBot = useGrokBot();
   const feedback = useFeedback();
   const module = moduleForPath(pathname);
-  const documentView = /^\/(case-file|wlfi|shared)\//.test(pathname) || /^\/trace\/[^/]+$/.test(pathname);
+  const workstation = isWorkstation(pathname);
+  const documentView = /^\/(case-file|wlfi|shared)\//.test(pathname) || workstation;
 
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0);
   }, [pathname, hash]);
 
-  return <div className="st-app">
-    <TokenBanner />
-    <GlobalTopBar module={module} onOpenCommand={() => setCommandOpen(true)} onOpenGrokBot={grokBot.openGuide} onOpenFeedback={() => feedback.open()} />
-    {module && <ModuleNavigation module={module} />}
-    <main className="st-main" data-doc-tools={documentView ? 'true' : undefined}>
-      {documentView && <DocumentToolbar />}
-      <div className="st-doc ws">{children}</div>
+  return <div className="st-app" data-mode={workstation ? 'workstation' : undefined}>
+    {!workstation && <TokenBanner />}
+    <GlobalTopBar
+      module={workstation ? null : module}
+      workstation={workstation}
+      tokenMenu={workstation
+        ? <details className="st-token-pop">
+          <summary aria-label="Token contract and community links">$TRACE</summary>
+          <div className="st-token-pop-body"><TokenBanner /></div>
+        </details>
+        : null}
+      onOpenCommand={() => setCommandOpen(true)}
+      onOpenGrokBot={grokBot.openGuide}
+      onOpenFeedback={() => feedback.open()}
+    />
+    {module && !workstation && <ModuleNavigation module={module} />}
+    <main className={workstation ? 'st-main st-main--ws' : 'st-main'}>
+      {documentView && !workstation && <DocumentToolbar />}
+      <div className={workstation ? 'st-doc ws st-doc--ws' : 'st-doc ws'}>{children}</div>
     </main>
     <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
   </div>;

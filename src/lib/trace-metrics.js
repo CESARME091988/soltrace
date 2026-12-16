@@ -32,6 +32,13 @@ export function traceMetrics(view, { bridged = [] } = {}) {
   }
   addresses.delete(view?.root);
   const legs = [...findings.peers.values()].reduce((sum, peer) => sum + peer.in.length + peer.out.length, 0);
+  // Two different scopes, both printed and both labelled: every unique
+  // transaction in the retrieved pages, and the ones this wallet took part in.
+  // They are never reported as the same figure.
+  const subjectTransactions = new Set([...findings.peers.values()]
+    .flatMap(peer => [...peer.in, ...peer.out])
+    .map(flow => flow.t?.sig)
+    .filter(Boolean)).size;
   const bridgeList = bridged ?? [];
   const bridgeSignatures = new Set(bridgeList.map(hop => hop.signature).filter(Boolean));
   // A destination is resolved only when the bridge lookup returned it. Pending
@@ -47,6 +54,7 @@ export function traceMetrics(view, { bridged = [] } = {}) {
     // Unique transactions in the retrieved pages: the same figure the report
     // and the narrator print.
     transactions: new Set(rows.map(row => row.sig)).size,
+    subjectTransactions,
     legs,
     counterparties: findings.peers.size,
     addresses: addresses.size,

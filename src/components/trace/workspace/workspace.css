@@ -1,101 +1,95 @@
-/* The investigation workstation. One viewport: the bar and the KPI strip are
-   fixed rows, and only the analytical centre scrolls, inside its own panel. */
+/* The investigation workstation.
+   One viewport, four rows: command bar, intelligence strip, the analytical
+   body, and nothing else. Only the analytical centre scrolls, inside its own
+   panel, so the page itself never grows past the frame it was given. */
 
 .ws-inv {
   height: 100%;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 8px;
   min-height: 0;
-  padding: 10px 12px;
+  display: grid;
+  grid-template-rows: 56px auto minmax(0, 1fr);
+  gap: 6px;
+  padding: 6px 8px 8px;
   color: var(--st-text);
   background:
-    radial-gradient(60% 70% at 18% 0%, rgba(20, 232, 181, 0.07), rgba(4, 9, 18, 0) 70%),
-    radial-gradient(50% 70% at 96% 100%, rgba(153, 69, 255, 0.1), rgba(4, 9, 18, 0) 72%),
+    radial-gradient(60% 70% at 18% 0%, rgba(20, 232, 181, 0.06), rgba(4, 9, 18, 0) 70%),
+    radial-gradient(50% 70% at 96% 100%, rgba(153, 69, 255, 0.09), rgba(4, 9, 18, 0) 72%),
     #040912;
 }
 
-/* ---- Top investigation bar ---- */
+/* ---- Command bar: one row, no card, no eyebrow ---- */
 .ws-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, auto);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 18px;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  border: 1px solid rgba(38, 52, 73, 0.9);
-  border-radius: 12px;
-  background: rgba(10, 18, 30, 0.85);
+  gap: 12px;
   min-width: 0;
+  padding: 0 4px;
+  border-bottom: 1px solid rgba(38, 52, 73, 0.9);
 }
 
-.ws-bar-id { min-width: 0; }
-
-.ws-bar-eyebrow {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: #14e8b5;
-}
+.ws-bar-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
 .ws-bar-name {
-  margin: 2px 0 3px;
+  margin: 0;
   font-family: var(--font-heading);
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
   color: #f1f5f9;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 34ch;
 }
 
-.ws-bar-wallet { margin: 0; }
+.ws-bar-wallet { min-width: 0; }
 
 .ws-bar-wallet .address {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border: 1px solid rgba(56, 189, 248, 0.26);
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
   border-radius: 999px;
   font-size: 11px;
   color: #9fe4ff;
-  background: rgba(56, 189, 248, 0.07);
+  background: rgba(56, 189, 248, 0.06);
 }
 
 .ws-bar-wallet .address svg { width: 12px; height: 12px; }
+
+.ws-bar-network {
+  padding: 2px 7px;
+  border: 1px solid rgba(153, 69, 255, 0.32);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #c4a4ff;
+  white-space: nowrap;
+}
 
 .ws-bar-state {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-  font-size: 11px;
+  min-width: 0;
+  font-size: 12px;
   color: var(--st-text-3);
-}
-
-.ws-bar-network {
-  padding: 2px 8px;
-  border: 1px solid rgba(153, 69, 255, 0.35);
-  border-radius: 999px;
-  color: #c4a4ff;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
 }
 
 .ws-bar-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
+  padding: 3px 9px;
   border: 1px solid rgba(148, 163, 184, 0.3);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: #d9fbff;
+  white-space: nowrap;
 }
 
 .ws-bar-pill::before {
@@ -106,10 +100,6 @@
   background: #14e8b5;
 }
 
-.ws-bar-pill[data-state="live"]::before { animation: ws-live 1.9s ease-out infinite; }
-.ws-bar-pill[data-state="settled"] { border-color: rgba(20, 232, 181, 0.4); }
-
-/* Capture status is the run's own state, so the workspace reads the same names. */
 .ws-bar-pill[data-state="capturing"]::before { animation: ws-live 1.9s ease-out infinite; }
 .ws-bar-pill[data-state="complete"] { border-color: rgba(20, 232, 181, 0.4); }
 .ws-bar-pill[data-state="paused"] { border-color: rgba(56, 189, 248, 0.4); color: #9fe4ff; }
@@ -124,58 +114,59 @@
   100% { box-shadow: 0 0 0 0 rgba(20, 232, 181, 0); }
 }
 
-.ws-bar-checkpoint { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; }
+.ws-bar-checkpoint {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ws-bar-checkpoint[data-state="saved"] { color: #14e8b5; }
 .ws-bar-checkpoint[data-state="saving"] { color: #f5b942; }
 .ws-bar-checkpoint[data-state="failed"] { color: #f05268; }
 .ws-bar-checkpoint[data-state="partial"], .ws-bar-checkpoint[data-state="empty"] { color: var(--st-text-3); }
 
-.ws-panel-module {
-  margin: 8px 0 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--st-text-3);
-}
-
-.ws-panel-module b { color: #14e8b5; font-weight: 600; }
-
-.ws-bar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-.ws-bar-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+.ws-bar-ctl {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   border: 1px solid var(--st-border);
-  border-radius: 8px;
-  font-size: 11px;
+  border-radius: 7px;
   color: var(--st-text-2);
-  background: rgba(16, 24, 39, 0.9);
 }
 
-.ws-bar-actions button:hover { border-color: #14e8b5; color: #14e8b5; }
-.ws-bar-actions button[aria-pressed="true"] { border-color: rgba(20, 232, 181, 0.5); color: #14e8b5; }
+.ws-bar-ctl:hover { border-color: #14e8b5; color: #14e8b5; }
+.ws-bar-ctl:disabled { opacity: 0.45; }
 
-/* The two ways back to the trace index live in the bar, never under the
-   workstation, so the page itself never grows past one viewport. */
-.ws-bar-more { position: relative; }
+.ws-bar-actions { display: flex; align-items: center; gap: 4px; min-width: 0; }
 
+.ws-bar-actions > button,
 .ws-bar-more > summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border: 1px solid var(--st-border);
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--st-text-2);
-  background: rgba(16, 24, 39, 0.9);
-  cursor: pointer;
-  list-style: none;
+  background: transparent;
+  white-space: nowrap;
 }
 
+.ws-bar-actions > button:hover,
+.ws-bar-more > summary:hover { border-color: rgba(20, 232, 181, 0.4); color: #14e8b5; }
+.ws-bar-actions > button[aria-pressed="true"] { border-color: rgba(20, 232, 181, 0.5); color: #14e8b5; background: rgba(20, 232, 181, 0.08); }
+/* The one primary action in the bar. */
+.ws-bar-actions > button:first-child { border-color: rgba(148, 163, 184, 0.24); }
+
+.ws-bar-more { position: relative; }
+
+.ws-bar-more > summary { cursor: pointer; list-style: none; border-color: rgba(148, 163, 184, 0.24); }
 .ws-bar-more > summary::-webkit-details-marker { display: none; }
 .ws-bar-more[open] > summary { border-color: #14e8b5; color: #14e8b5; }
 
@@ -186,7 +177,7 @@
   z-index: 50;
   display: grid;
   gap: 2px;
-  min-width: 190px;
+  min-width: 208px;
   padding: 6px;
   border: 1px solid var(--st-border);
   border-radius: 10px;
@@ -194,116 +185,155 @@
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
 }
 
-.ws-bar-more-list a {
+.ws-bar-more-nav { display: grid; gap: 1px; }
+
+.ws-bar-more-list a,
+.ws-bar-more-list button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
   padding: 7px 9px;
   border-radius: 7px;
   font-size: 11.5px;
+  text-align: left;
   color: var(--st-text-2);
 }
 
-.ws-bar-more-list a:hover { background: rgba(20, 232, 181, 0.1); color: #14e8b5; }
+.ws-bar-more-list a:hover,
+.ws-bar-more-list button:hover { background: rgba(20, 232, 181, 0.1); color: #14e8b5; }
 
-/* ---- KPI strip: printed once, scoped ---- */
-.ws-kpis-wrap { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.ws-bar-more-list button[aria-pressed="true"] { color: #14e8b5; }
+
+/* ---- Intelligence strip: one surface, hairline separators ---- */
+.ws-kpis-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 4px;
+}
 
 .ws-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(102px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: stretch;
   margin: 0;
   min-width: 0;
-  flex: 1 1 auto;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 10px;
+  background: rgba(10, 18, 30, 0.72);
+  overflow: hidden;
 }
 
 .ws-kpi {
   display: grid;
-  align-content: start;
-  gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid rgba(56, 189, 248, 0.16);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgba(15, 32, 48, 0.9), rgba(8, 14, 22, 0.9));
+  align-content: center;
+  gap: 1px;
   min-width: 0;
+  padding: 8px 12px;
 }
 
-/* A short label that never truncates: the full name is the tooltip and the
-   accessible name, so a narrow tile keeps its meaning. */
+.ws-kpi + .ws-kpi { border-left: 1px solid rgba(38, 52, 73, 0.9); }
+
 .ws-kpi dt {
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: #aab6c8;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #94a3b8;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ws-kpi dd {
   margin: 0;
-  font-size: 17px;
-  line-height: 1.1;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.15;
   color: #f1f5f9;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.ws-kpi-note { display: block; font-size: 10px; line-height: 1.35; color: var(--st-text-3); }
+.ws-kpi[data-tone="mint"] dd { color: #14e8b5; }
+.ws-kpi[data-tone="violet"] dd { color: #c4a4ff; }
+.ws-kpi[data-tone="cyan"] dd { color: #9fe4ff; }
+.ws-kpi[data-tone="muted"] dd { color: #aab6c8; }
 
-/* The value figures fold on narrower desktops and are never dropped. */
-.ws-kpis-more { display: none; }
-
-@media (max-width: 1400px) {
-  .ws-kpis-more {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0 10px;
-    border: 1px solid var(--st-border);
-    border-radius: 10px;
-    font-size: 10.5px;
-    white-space: nowrap;
-    color: var(--st-text-3);
-    background: rgba(10, 18, 30, 0.9);
-  }
-  .ws-kpis-wrap:not([data-expanded]) .ws-kpi[data-secondary] { display: none; }
+.ws-kpis-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  align-self: center;
+  padding: 0 10px;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 9px;
+  font-size: 11.5px;
+  color: var(--st-text-3);
+  background: rgba(10, 18, 30, 0.72);
+  white-space: nowrap;
 }
 
-/* ---- Main: rail, centre, TRACE ---- */
+.ws-kpis-toggle:hover { border-color: rgba(20, 232, 181, 0.4); color: #14e8b5; }
+.ws-kpis-toggle svg[data-flip] { transform: rotate(180deg); }
+
+.ws-kpis-details {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 2px 14px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 10px;
+  background: rgba(8, 14, 24, 0.9);
+}
+
+.ws-kpis-details dt { font-size: 10.5px; color: #94a3b8; }
+.ws-kpis-details dd { margin: 1px 0 0; font-size: 12.5px; color: #f1f5f9; font-variant-numeric: tabular-nums; }
+
+/* ---- Analytical body: rail, centre, TRACE ---- */
 .ws-main {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 46px;
-  gap: 10px;
+  grid-template-columns: 180px minmax(0, 1fr) clamp(300px, 19vw, 340px);
+  gap: 8px;
   min-height: 0;
   min-width: 0;
 }
 
-.ws-inv[data-panel] .ws-main { grid-template-columns: auto minmax(0, 1fr) minmax(300px, 360px); }
+.ws-inv:not([data-panel]) .ws-main { grid-template-columns: 180px minmax(0, 1fr) 44px; }
 
 .ws-rail {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  width: 208px;
+  gap: 2px;
+  width: 180px;
   min-height: 0;
-  padding: 8px 6px;
+  padding: 6px 5px;
   border: 1px solid rgba(38, 52, 73, 0.9);
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(10, 18, 30, 0.72);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.ws-rail[data-collapsed] { width: 54px; }
-
-.ws-rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.ws-rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
 
 .ws-rail button {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 7px 9px;
+  min-height: 36px;
+  padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: 7px;
+  font-size: 12.5px;
   color: var(--st-text-2);
   text-align: left;
   white-space: nowrap;
@@ -313,7 +343,7 @@
 .ws-rail button:hover { background: rgba(56, 189, 248, 0.08); color: #cfe9ff; }
 
 .ws-rail button[data-active] {
-  border-color: rgba(20, 232, 181, 0.4);
+  border-color: rgba(20, 232, 181, 0.34);
   background: rgba(20, 232, 181, 0.1);
   color: #14e8b5;
 }
@@ -326,25 +356,32 @@
   color: var(--st-text-3);
 }
 
-.ws-rail-new { margin-top: auto; border-top: 1px solid rgba(38, 52, 73, 0.7); border-radius: 0; padding-top: 10px; }
+.ws-rail-new { margin-top: auto; border-top: 1px solid rgba(38, 52, 73, 0.7); border-radius: 0; padding-top: 6px; }
+
+/* Short desktops: tighter rows before any scrolling is introduced. */
+@media (max-height: 820px) {
+  .ws-rail button { min-height: 32px; font-size: 12px; }
+  .ws-rail { padding: 5px 4px; }
+}
 
 .ws-center {
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid rgba(38, 52, 73, 0.9);
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(6, 11, 20, 0.9);
 }
 
 /* Module bodies reuse the report's own components; only the frame is new. */
-.ws-module { padding: 12px 14px 18px; }
+.ws-module { padding: 10px 12px 14px; }
 
-.ws-module-section + .ws-module-section { margin-top: 16px; }
+.ws-module-section + .ws-module-section { margin-top: 12px; }
 
 .ws-module-section > header {
-  margin: 0 0 8px;
-  padding-bottom: 7px;
+  margin: 0 0 6px;
+  padding-bottom: 5px;
   border-bottom: 1px solid rgba(38, 52, 73, 0.7);
 }
 
@@ -357,34 +394,37 @@
   color: #14e8b5;
 }
 
-.ws-module-section > header p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--st-text-3); }
+.ws-module-section > header p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--st-text-3); }
 
 .ws-module-empty { margin: 0; padding: 20px 4px; font-size: 12.5px; color: var(--st-text-3); }
 
-/* The document keeps its own natural scrolling inside the centre panel. */
-.ws-center--doc { padding: 0 18px; }
+/* The printable report keeps its own scrolling and its legacy presentation. */
+.ws-center[data-module="document"] { padding: 0 16px; }
 
-/* ---- TRACE panel ---- */
+/* ---- TRACE: integrated companion ---- */
 .ws-panel {
-  /* Hidden while collapsed on desktop; the icon strip reopens it. The mobile
-     sheet is displayed even when collapsed, so its peek row stays visible. */
-  display: none;
+  display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   min-height: 0;
-  padding: 9px 10px;
+  padding: 8px;
   border: 1px solid rgba(38, 52, 73, 0.9);
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(10, 18, 30, 0.72);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.ws-inv[data-panel] .ws-panel { display: flex; }
+/* Collapsed on desktop it keeps a narrow strip that still names itself. */
+.ws-panel:not([data-open]) { align-items: center; padding: 6px 4px; gap: 6px; overflow: hidden; }
+.ws-panel:not([data-open]) .ws-panel-head { flex-direction: column; min-height: 0; }
+.ws-panel:not([data-open]) .ws-panel-eyebrow,
+.ws-panel:not([data-open]) .ws-panel-peek,
+.ws-panel:not([data-open]) .ws-panel-entity,
+.ws-panel:not([data-open]) .ws-panel-body { display: none; }
 
-.ws-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; }
+.ws-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; }
 
-/* The current one-line observation. It is the whole visible row of the
-   collapsed mobile sheet, so it names the state instead of an icon. */
 .ws-panel-peek {
   display: none;
   flex: 1 1 auto;
@@ -401,38 +441,50 @@
   margin: 0;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #14e8b5;
+  white-space: nowrap;
 }
 
 .ws-panel-eyebrow i { color: #38bdf8; font-style: normal; }
 
 .ws-panel-head button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   border: 1px solid var(--st-border);
   border-radius: 7px;
-  padding: 3px 6px;
   color: var(--st-text-3);
 }
 
-.ws-panel-entity { position: relative; height: 132px; min-height: 0; }
+.ws-panel-head button:hover { border-color: #14e8b5; color: #14e8b5; }
 
-.ws-panel-entity canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+.ws-panel-entity { position: relative; height: clamp(110px, 17vh, 150px); min-height: 0; flex: none; }
+
+.ws-panel-entity canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+
+.ws-panel-body { display: grid; gap: 8px; min-height: 0; }
+
+.ws-panel-context {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
 }
 
 .ws-panel-selection, .ws-panel-block {
-  padding: 8px 9px;
+  padding: 7px 8px;
   border: 1px solid rgba(56, 189, 248, 0.16);
-  border-radius: 9px;
+  border-radius: 8px;
   background: rgba(8, 16, 26, 0.7);
 }
 
 .ws-panel-label {
-  margin: 0 0 4px;
+  margin: 0 0 3px;
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.1em;
@@ -443,98 +495,116 @@
 .ws-panel-selection .address {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 11px;
   color: #9fe4ff;
 }
 
 .ws-panel-selection .address svg { width: 12px; height: 12px; }
 
-.ws-panel-note, .ws-panel-line { margin: 4px 0 0; font-size: 11px; line-height: 1.5; color: var(--st-text-2); }
+.ws-panel-note, .ws-panel-line { margin: 3px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--st-text-2); }
 
-.ws-panel-actions { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+/* The observation gets the panel's full width, never a column beside a button. */
+.ws-panel-observation { margin: 0; font-size: 12.5px; line-height: 1.55; color: #f1f5f9; }
+
+.ws-panel-read { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--st-text-2); }
+
+.ws-panel-next { margin: 0; font-size: 11.5px; line-height: 1.5; color: #c4a4ff; }
+
+.ws-panel-foot { margin: auto 0 0; font-size: 10px; line-height: 1.45; color: var(--st-text-3); }
+
+.ws-panel-actions { display: grid; grid-template-columns: 1fr; gap: 4px; }
 
 .ws-panel-actions button {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 6px;
-  width: 100%;
-  padding: 5px 7px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  font-size: 11px;
-  text-align: left;
+  height: 32px;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 8px;
+  font-size: 11.5px;
   color: var(--st-text-2);
 }
 
-.ws-panel-actions button:hover { border-color: rgba(20, 232, 181, 0.4); color: #14e8b5; }
+.ws-panel-actions button:first-child { border-color: rgba(20, 232, 181, 0.4); color: #14e8b5; background: rgba(20, 232, 181, 0.08); }
+.ws-panel-actions button:hover { border-color: #14e8b5; color: #14e8b5; }
 
-.ws-panel-foot { margin: auto 0 0; font-size: 10px; line-height: 1.45; color: var(--st-text-3); }
-
-.ws-panel-open {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  align-self: start;
-  padding: 8px 5px;
-  border: 1px solid var(--st-border);
-  border-radius: 9px;
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
-  color: var(--st-text-3);
-  background: rgba(10, 18, 30, 0.8);
+/* ---- Narrower desktops: TRACE becomes an overlay, then a sheet ---- */
+@media (max-width: 1400px) {
+  .ws-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ws-kpi:nth-child(5) { border-left: 0; }
+  .ws-kpi:nth-child(n+5) { border-top: 1px solid rgba(38, 52, 73, 0.9); }
+  .ws-kpis-wrap { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
-.ws-panel-open:hover { border-color: #14e8b5; color: #14e8b5; }
-
-/* ---- Smaller screens: the rail shrinks, TRACE becomes a drawer ---- */
 @media (max-width: 1240px) {
-  .ws-inv[data-panel] .ws-main { grid-template-columns: auto minmax(0, 1fr); }
+  .ws-inv:not([data-panel]) .ws-main,
+  .ws-main { grid-template-columns: 180px minmax(0, 1fr); }
   .ws-panel {
     position: fixed;
-    top: calc(var(--nav-h, 64px) + 8px);
+    top: calc(50px + 8px);
     right: 8px;
     bottom: 8px;
-    width: min(360px, 90vw);
+    width: min(340px, 90vw);
     z-index: 45;
     box-shadow: -14px 0 40px rgba(0, 0, 0, 0.5);
   }
+  .ws-panel:not([data-open]) { display: none; }
+  .ws-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .ws-bar-state { grid-column: 1 / -1; order: 3; }
+}
+
+@media (max-width: 1080px) {
+  .ws-bar-actions > button span { display: none; }
+  .ws-bar-actions > button { padding: 0 8px; }
+  .ws-bar-name { font-size: 17px; }
 }
 
 @media (max-width: 900px) {
-  /* The sheet is fixed over the bottom edge, so the frame reserves its peek. */
-  .ws-inv { padding: 8px 8px 72px; }
-  .ws-bar { gap: 8px; }
-  .ws-bar-actions button span { display: none; }
-  .ws-bar-actions button { padding: 7px 9px; }
-  .ws-rail { width: 54px; }
-  .ws-rail button { min-height: 40px; }
+  .ws-inv { grid-template-rows: auto auto minmax(0, 1fr); padding: 4px 6px 66px; }
+  .ws-bar { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 6px 2px; }
+  .ws-bar-id { flex-wrap: wrap; gap: 6px; }
+  .ws-bar-state { grid-column: auto; order: 0; flex-wrap: wrap; }
+  .ws-bar-actions { justify-content: flex-start; flex-wrap: wrap; }
+  .ws-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ws-kpi { padding: 7px 10px; }
+  .ws-kpi + .ws-kpi { border-left: 0; }
+  .ws-kpi:nth-child(even) { border-left: 1px solid rgba(38, 52, 73, 0.9); }
+  .ws-kpi:nth-child(n+3) { border-top: 1px solid rgba(38, 52, 73, 0.9); }
+  .ws-kpi dd { font-size: 17px; }
+  .ws-main, .ws-inv:not([data-panel]) .ws-main { grid-template-columns: 52px minmax(0, 1fr); }
+  .ws-rail { width: 52px; padding: 5px 3px; }
+  .ws-rail button { min-height: 40px; justify-content: center; padding: 0; }
   .ws-rail button span { display: none; }
-  .ws-kpis { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
-  .ws-main, .ws-inv[data-panel] .ws-main { grid-template-columns: 54px minmax(0, 1fr); }
+  .ws-rail-toggle span, .ws-rail-new span { display: none; }
 
   /* TRACE becomes a bottom sheet: collapsed it keeps one row of entity, the
      current observation and its control, and the network stays visible. */
-  .ws-panel {
+  .ws-panel,
+  .ws-panel:not([data-open]) {
     display: flex;
+    align-items: stretch;
     position: fixed;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    top: auto;
     width: auto;
     max-height: 58dvh;
     z-index: 60;
     border-radius: 16px;
     box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.5);
-    transform: translateY(calc(100% - 58px));
+    transform: translateY(calc(100% - 56px));
     transition: transform 200ms ease;
   }
-  .ws-inv[data-panel] .ws-panel { transform: none; }
+  .ws-panel[data-open] { transform: none; }
+  .ws-panel:not([data-open]) .ws-panel-head { flex-direction: row; min-height: 40px; }
+  .ws-panel:not([data-open]) .ws-panel-eyebrow,
+  .ws-panel:not([data-open]) .ws-panel-peek { display: block; }
   .ws-panel-peek { display: block; }
-  .ws-panel-open { display: none; }
+  .ws-panel:not([data-open]) .ws-panel-entity { height: 40px; }
+  .ws-panel:not([data-open]) .ws-panel-entity canvas { opacity: 0.6; }
 }
 
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
@@ -542,5 +612,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ws-bar-pill[data-state="live"]::before { animation: none; }
+  .ws-bar-pill[data-state="capturing"]::before { animation: none; }
+}
+
+/* The entity answers the reader: a selection or new evidence brightens it. */
+.ws-panel-entity { transition: filter 260ms ease, opacity 260ms ease; }
+.ws-panel[data-signal="wallet"] .ws-panel-entity { filter: brightness(1.16) saturate(1.1); }
+.ws-panel[data-signal="transaction"] .ws-panel-entity { filter: brightness(1.24) saturate(1.15); }
+.ws-panel[data-signal="priced"] .ws-panel-entity { filter: brightness(1.1); }
+
+.ws-panel-actions svg[data-flip] { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-panel-entity { transition: none; }
 }

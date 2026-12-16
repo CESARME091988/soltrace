@@ -122,8 +122,12 @@ export function buildFlowView(flow, { minUsd = 10000, showPrograms = false, vert
 
   const maxTotal = Math.max(...nodes.map(node => node.totalUsd ?? 0), 1);
   const rows = Math.max(...buckets.map(list => list.length), 1);
-  const across = PAD_Y * 2 + (rows - 1) * ROW_H;
   const along = PAD_X * 2 + (COLUMNS.length - 1) * COL_W;
+  // A small network would otherwise draw a thin band of tiny nodes inside a tall
+  // canvas: the diagram is fitted to its container, so the canvas has to keep a
+  // workable aspect ratio. Rows are spread apart, never stretched or rescaled,
+  // and no figure changes.
+  const across = Math.max(PAD_Y * 2 + (rows - 1) * ROW_H, Math.round(along * 0.62));
   const bounds = vertical ? { width: across, height: along } : { width: along, height: across };
 
   const placed = new Map();

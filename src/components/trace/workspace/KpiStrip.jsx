@@ -1,26 +1,30 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { kpiItems, KPI_PRIMARY } from '@/components/trace/workspace/kpi-items';
+import { kpiPrimary, kpiSecondary } from '@/components/trace/workspace/kpi-items';
 
-// The overview strip: each figure printed once, with the scope it belongs to.
-// The six capture figures always show; the value figures fold away on narrower
-// desktops and are never dropped.
-export default function KpiStrip({ metrics, priced }) {
-  const items = kpiItems(metrics, priced);
+// A single intelligence strip, not ten floating cards: seven figures separated
+// by hairlines, with everything else one disclosure away.
+export default function KpiStrip({ metrics, priced, checkpoint }) {
+  const primary = kpiPrimary(metrics, priced);
+  const secondary = kpiSecondary(metrics, priced, checkpoint);
   const [expanded, setExpanded] = useState(false);
-  const cell = ([label, value, note, full], secondary) => <div key={label} className="ws-kpi" data-secondary={secondary || undefined} title={`${full}: ${note}`}>
-    <dt aria-label={full} title={full}>{label}</dt>
-    <dd className="mono">{value}</dd>
-    <span className="ws-kpi-note">{note}</span>
-  </div>;
-  const secondary = items.slice(KPI_PRIMARY);
+
   return <div className="ws-kpis-wrap" data-expanded={expanded || undefined}>
     <dl className="ws-kpis" aria-label="Investigation overview">
-      {items.slice(0, KPI_PRIMARY).map(item => cell(item, false))}
-      {secondary.map(item => cell(item, true))}
+      {primary.map(item => <div key={item.id} className="ws-kpi" data-tone={item.tone} title={`${item.full}${item.note ? ` · ${item.note}` : ''}`}>
+        <dt aria-label={item.full}>{item.label}</dt>
+        <dd className="mono">{item.value}</dd>
+      </div>)}
     </dl>
-    {secondary.length > 0 && <button type="button" className="ws-kpis-more" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
-      <ChevronDown size={13} aria-hidden="true"/>{expanded ? 'Fewer figures' : `More figures (${secondary.length})`}
-    </button>}
+    <button type="button" className="ws-kpis-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+      <ChevronDown size={13} aria-hidden="true" data-flip={expanded || undefined}/>
+      <span>{expanded ? 'Hide details' : 'Investigation details'}</span>
+    </button>
+    {expanded && <dl className="ws-kpis-details" aria-label="Investigation details">
+      {secondary.map(item => <div key={item.id}>
+        <dt>{item.label}</dt>
+        <dd className="mono">{item.value ?? '—'}</dd>
+      </div>)}
+    </dl>}
   </div>;
 }

@@ -3,12 +3,15 @@
 
 .ai-stage {
   position: relative;
+  height: 100%;
+  min-height: 0;
   display: grid;
-  gap: 14px;
-  margin: 0 0 18px;
-  padding: 16px 18px 14px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
   border: 1px solid rgba(38, 52, 73, 0.9);
-  border-radius: 16px;
+  border-radius: 0;
   color: var(--st-text);
   background:
     radial-gradient(70% 90% at 20% 0%, rgba(20, 232, 181, 0.09), rgba(4, 9, 18, 0) 68%),
@@ -127,14 +130,16 @@
 /* ---- Center: the network, then the intelligence panel ---- */
 .ai-grid {
   display: grid;
-  grid-template-columns: 65fr 35fr;
-  gap: 14px;
+  grid-template-columns: 72fr 28fr;
+  gap: 10px;
   align-items: stretch;
+  min-height: 0;
 }
 
 .ai-visual {
   position: relative;
-  min-height: 400px;
+  min-height: 0;
+  height: 100%;
   border: 1px solid rgba(38, 52, 73, 0.85);
   border-radius: 14px;
   overflow: hidden;
@@ -365,14 +370,66 @@
 .ai-nav a { color: var(--st-text-3); text-decoration: underline; }
 .ai-nav a:hover { color: #14e8b5; }
 
+/* Narration and the primary controls share one permanent bottom row: finishing
+   an investigation never requires scrolling. */
+.ai-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 16px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(38, 52, 73, 0.7);
+}
+
+.ai-bottom .ai-brief { grid-column: 1 / -1; margin: 0; }
+
+.ai-bottom .ai-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+}
+
+.ai-bottom .ai-narration { min-width: 0; }
+
+/* Depth, budget and checkpoint are reference figures, not live ones. */
+.ai-secondary {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(38, 52, 73, 0.7);
+}
+
+.ai-secondary dt { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--st-text-3); }
+.ai-secondary dd { margin: 1px 0 0; font-size: 12px; color: var(--st-text-2); }
+
+.ai-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+@media (max-width: 1180px) {
+  .ai-grid { grid-template-columns: 68fr 32fr; }
+  .ai-kpis { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+}
+
 @media (max-width: 1080px) {
+  .ai-bottom { grid-template-columns: minmax(0, 1fr); }
+  .ai-bottom .ai-controls { justify-content: flex-start; }
+}
+
+@media (max-width: 900px) {
+  /* The stage becomes a scrolling column: the network keeps a usable height and
+     the panel, narration and controls follow it in reading order. */
+  .ai-stage { height: auto; grid-template-rows: auto auto auto; padding: 10px; }
   .ai-grid { grid-template-columns: minmax(0, 1fr); }
   .ai-visual { min-height: 320px; }
-  .ai-kpis { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .ai-panel { overflow: visible; }
+  .ai-kpis { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 }
 
 @media (max-width: 640px) {
-  .ai-stage { padding: 13px 12px 12px; }
+  .ai-stage { padding: 10px 8px; }
   .ai-top-state { justify-items: start; text-align: left; }
   .ai-visual { min-height: 260px; }
 }

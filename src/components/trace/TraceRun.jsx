@@ -89,7 +89,15 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     return { peers: [...peers], stats: { in: inbound, out: outbound, bridges: bridgeRecords.length } };
   }, [view, bridgeRecords]);
 
-  const metrics = useMemo(() => traceMetrics(view, { bridged: bridgeRecords }), [view, bridgeRecords]);
+  // One metric contract: the strip, TRACE and the Overview all read the same
+  // cleaned scope the report uses, so a direct counterparty is never 27 in one
+  // place and 25 in another. The excluded lookalike rows are counted, not
+  // silently dropped.
+  const metrics = useMemo(() => {
+    const poisoned = poisoning(view);
+    const clean = poisoned.hidden?.size ? withoutRows(view, poisoned.hidden) : view;
+    return { ...traceMetrics(clean, { bridged: bridgeRecords }), excluded: poisoned.attempts.length };
+  }, [view, bridgeRecords]);
 
   if (!view) return null;
 

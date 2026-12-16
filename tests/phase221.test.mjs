@@ -24,7 +24,7 @@ const entry = `
 export * from '@/lib/workspace-state';
 export * from '@/lib/trace-metrics';
 export { MODULES, moduleForSection } from '@/components/trace/workspace/modules';
-export { kpiItems } from '@/components/trace/workspace/kpi-items';
+export { kpiPrimary, kpiSecondary } from '@/components/trace/workspace/kpi-items';
 export { bridgeHops } from '@/lib/bridge-hops';
 export { formatUsd, poisoning, withoutRows } from '@/lib/trace-insights';
 export { RELAY_DEPOSITORY } from '@/lib/bridges';
@@ -44,7 +44,9 @@ async function test(name, run) {
 }
 
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const item = (items, label) => items.find(([name]) => name === label);
+// Figures are objects now; the checks still read them as [label, value, note, full].
+const rows = items => items.map(entry => (Array.isArray(entry) ? entry : [entry.label, entry.value, entry.note ?? '', entry.full ?? entry.label]));
+const item = (items, label) => rows(items).find(([name]) => name === label);
 
 const ROOT = 'ROOT';
 const relayRow = sig => ({
@@ -125,10 +127,10 @@ await test('5. a wallet selection changes TRACE even when no count moves', () =>
 // --- 6. Pricing that arrives after completion -------------------------------
 await test('6. historical pricing updates the KPI figures and the narration', () => {
   const metrics = mod.traceMetrics(relayView, { bridged: mod.bridgeHops(relayView) });
-  const before = mod.kpiItems(metrics, { summary, totals: null });
-  const after = mod.kpiItems(metrics, { summary, totals });
-  assert.equal(item(before, 'Net movement'), undefined, 'no net figure before the analytics exist');
-  assert.ok(item(after, 'Net movement'), 'the net figure appears with the priced payload');
+  const before = mod.kpiPrimary(metrics, { summary, totals: null });
+  const after = mod.kpiPrimary(metrics, { summary, totals });
+  assert.equal(item(before, 'Net movement')[1], '—', 'no net figure before the analytics exist');
+  assert.equal(item(after, 'Net movement')[1], mod.formatUsd(totals.netMovedUsd));
   assert.equal(item(after, 'Gross flow')[1], mod.formatUsd(totals.grossUsd));
   const contextBefore = { wallet: ROOT, priced: null, bridges: { detected: 2, resolved: 0, unresolved: 2 } };
   const contextAfter = { ...contextBefore, priced: { totalUsd: 1000 } };
@@ -153,23 +155,23 @@ await test('7. two detected Relay bridge transfers count as two everywhere', () 
   const quiet = mod.traceMetrics(quietView);
   assert.equal(quiet.bridgeTransfers, 0);
   const run = read('src/components/trace/TraceRun.jsx');
-  assert.match(run, /traceMetrics\(view, \{ bridged: bridgeRecords \}\)/, 'the run supplies the detected records');
+  assert.match(run, /traceMetrics\(clean, \{ bridged: bridgeRecords \}\)/, 'the run supplies the detected records on the same cleaned scope the report uses');
   assert.doesNotMatch(run, /bridges:\s*0/);
 });
 
 // --- 8. Classified exits ----------------------------------------------------
 await test('8. classified exits match ValueMovedCard, retained counterparties included', () => {
-  const items = mod.kpiItems(mod.traceMetrics(relayView), { summary, totals });
-  assert.equal(item(items, 'Exits')[1], mod.formatUsd(totals.exitedUsd));
-  assert.notEqual(item(items, 'Exits')[1], mod.formatUsd(totals.exitedBridgesUsd + totals.exitedExchangesUsd));
-  assert.match(item(items, 'Exits')[2], /counterparties/);
+  const items = mod.kpiPrimary(mod.traceMetrics(relayView), { summary, totals });
+  assert.equal(item(items, 'Classified exits')[1], mod.formatUsd(totals.exitedUsd));
+  assert.notEqual(item(items, 'Classified exits')[1], mod.formatUsd(totals.exitedBridgesUsd + totals.exitedExchangesUsd));
+  assert.match(item(items, 'Classified exits')[3], /retained counterparties/);
 });
 
 // --- 9. Net movement --------------------------------------------------------
 await test('9. net movement is the analytics total, not a new calculation', () => {
-  const items = mod.kpiItems(mod.traceMetrics(relayView), { summary, totals });
+  const items = mod.kpiPrimary(mod.traceMetrics(relayView), { summary, totals });
   assert.equal(item(items, 'Net movement')[1], mod.formatUsd(totals.netMovedUsd));
-  assert.match(item(items, 'Net movement')[2], /churn/);
+  assert.match(item(items, 'Net movement')[3], /churn/);
   assert.equal(item(items, 'Price coverage')[1], '80%');
 });
 
@@ -213,11 +215,12 @@ await test('13. every reporting, sharing and export action stays reachable', () 
   const report = read('src/components/trace/TraceReport.jsx');
   assert.match(report, /TraceCaseExport/);
   assert.match(report, /TracePdfDownload/);
-  // The index links moved out of the page and into the run's own bars, so the
-  // workstation is never followed by extra navigation.
+  // The index links moved out of the page and into the compact chrome row, so
+  // the workstation is never followed by extra navigation.
   const nav = read('src/components/trace/InvestigationNav.jsx');
   assert.match(nav, /hash="investigation-history"/);
-  assert.match(nav, /hash="shared-investigations"/);
+  assert.match(nav, /to="\/intelligence"/);
+  assert.match(read('src/components/app/AppShell.jsx'), /<InvestigationNav|tokenMenu/);
   const saved = read('src/components/trace/SavedInvestigation.jsx');
   assert.doesNotMatch(saved, /<nav/, 'no navigation is rendered under the workstation');
   assert.doesNotMatch(saved, /Open workspace in a new tab/, 'the legacy duplicate link is gone');

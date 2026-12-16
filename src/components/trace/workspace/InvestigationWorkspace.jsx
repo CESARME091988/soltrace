@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronUp, Download, Maximize2, Network, Pause, Play, Square } from 'lucide-react';
+import { Download, Maximize2, Network, Pause, Play, Ruler, Square } from 'lucide-react';
 import { moduleById, moduleForSection } from '@/components/trace/workspace/modules';
 import WorkspaceSidebar from '@/components/trace/workspace/WorkspaceSidebar';
 import KpiStrip from '@/components/trace/workspace/KpiStrip';
@@ -7,8 +7,10 @@ import TraceIntelligencePanel from '@/components/trace/workspace/TraceIntelligen
 import TraceReport from '@/components/trace/TraceReport';
 import ShareReport from '@/components/share/ShareReport';
 import InvestigationNav from '@/components/trace/InvestigationNav';
+import LayoutDiagnostics from '@/components/trace/workspace/LayoutDiagnostics';
 import Address from '@/components/Address';
 import { sameContext } from '@/lib/workspace-state';
+import { traceDepthLabel } from '@/lib/trace-model';
 import '@/components/trace/workspace/workspace.css';
 
 // The investigation workstation: one viewport, a module rail, the analytical
@@ -27,6 +29,7 @@ export default function InvestigationWorkspace({
   const [showDocument, setShowDocument] = useState(initialDocument);
   const [collapsed, setCollapsed] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [diagnostics, setDiagnostics] = useState(false);
   const [context, setContext] = useState(null);
   const [selection, setSelection] = useState(null);
   const [live, setLive] = useState(null);
@@ -68,10 +71,15 @@ export default function InvestigationWorkspace({
 
   const module = moduleById(moduleId);
   // Bridge figures from the report carry the enrichment it resolved; the run's
-  // own metrics stand in until the report has published them.
-  const shown = context?.bridges
-    ? { ...metrics, bridgeTransfers: context.bridges.detected, bridgeResolved: context.bridges.resolved, bridgeUnresolved: context.bridges.unresolved }
-    : metrics;
+  // own metrics stand in until the report has published them. Depth is read from
+  // the investigation itself, so the details never invent one.
+  const shown = {
+    ...metrics,
+    depthLabel: view?.depth ? traceDepthLabel(view.depth) : null,
+    ...(context?.bridges
+      ? { bridgeTransfers: context.bridges.detected, bridgeResolved: context.bridges.resolved, bridgeUnresolved: context.bridges.unresolved }
+      : {}),
+  };
   const canResumeCapture = !busy && (view.remaining > 0) && !view.stopped;
   // The one line the collapsed TRACE bar keeps in view.
   const peek = live?.stats ?? `${metrics.pages} ${metrics.pages === 1 ? 'page' : 'pages'} · ${metrics.counterparties} ${metrics.counterparties === 1 ? 'counterparty' : 'counterparties'}`;
@@ -90,36 +98,42 @@ export default function InvestigationWorkspace({
   return <section className="ws-inv" ref={shell} data-panel={panelOpen || undefined} aria-label="Investigation workspace">
     <header className="ws-bar">
       <div className="ws-bar-id">
-        <p className="ws-bar-eyebrow">Investigation</p>
-        <h2 className="ws-bar-name">{name || 'Wallet investigation'}</h2>
-        <p className="ws-bar-wallet"><Address address={view.root} chain="Solana"/></p>
-      </div>
-      <div className="ws-bar-state">
+        <h2 className="ws-bar-name" title={name || 'Wallet investigation'}>{name || 'Wallet investigation'}</h2>
+        <span className="ws-bar-wallet"><Address address={view.root} chain="Solana"/></span>
         <span className="ws-bar-network">Solana</span>
-        <span className="ws-bar-pill" data-state={capture.state}>{capture.label}</span>
-        <span className="ws-bar-checkpoint" data-state={checkpoint.state}>{checkpoint.text}</span>
       </div>
+
+      <div className="ws-bar-state">
+        <span className="ws-bar-pill" data-state={capture.state}>{capture.label}</span>
+        {onPause && busy && <button type="button" className="ws-bar-ctl" onClick={onPause} aria-label="Pause capture" title="Pause capture"><Pause size={13} aria-hidden="true"/></button>}
+        {onResume && canResumeCapture && <button type="button" className="ws-bar-ctl" disabled={wait || !canResume} onClick={onResume} aria-label="Resume capture" title="Resume capture"><Play size={13} aria-hidden="true"/></button>}
+        {onStop && (busy || canResumeCapture) && <button type="button" className="ws-bar-ctl" onClick={onStop} aria-label="Stop capture" title="Stop capture"><Square size={12} aria-hidden="true"/></button>}
+        <span className="ws-bar-checkpoint" data-state={checkpoint.state} title={checkpoint.text}>{checkpoint.text}</span>
+      </div>
+
       <div className="ws-bar-actions">
-        {onPause && busy && <button type="button" onClick={onPause}><Pause size={14} aria-hidden="true"/><span>Pause</span></button>}
-        {onResume && canResumeCapture && <button type="button" className="action" disabled={wait || !canResume} onClick={onResume}><Play size={14} aria-hidden="true"/><span>{wait ? 'Waiting…' : 'Resume'}</span></button>}
-        {onStop && (busy || canResumeCapture) && <button type="button" onClick={onStop}><Square size={13} aria-hidden="true"/><span>Stop</span></button>}
         <button type="button" onClick={onReturnToVisualization} title="Return to the live visualization"><Network size={15} aria-hidden="true"/><span>Visualization</span></button>
         <ShareReport key={view.root} view={view} tier={reportProps.tier} investigationId={reportProps.investigationId} busy={busy}/>
         <button type="button" onClick={() => open('reports')} title="Export this investigation"><Download size={15} aria-hidden="true"/><span>Export</span></button>
-        <button type="button" onClick={toggleFullscreen} title="Fullscreen workspace"><Maximize2 size={15} aria-hidden="true"/><span>Fullscreen</span></button>
-        <button type="button" onClick={() => setShowDocument(value => !value)} aria-pressed={showDocument}>{showDocument ? 'Return to network' : 'Full report'}</button>
+        <button type="button" aria-pressed={showDocument} onClick={() => setShowDocument(value => !value)} title="The printable full report"><span>{showDocument ? 'Return to network' : 'Full report'}</span></button>
+        <button type="button" onClick={toggleFullscreen} title="Fullscreen workspace" aria-label="Fullscreen workspace"><Maximize2 size={15} aria-hidden="true"/></button>
         <details className="ws-bar-more">
-          <summary aria-label="More investigation links">More</summary>
-          <InvestigationNav className="ws-bar-more-list"/>
+          <summary aria-label="More investigation actions">More</summary>
+          <div className="ws-bar-more-list">
+            <InvestigationNav className="ws-bar-more-nav"/>
+            {import.meta.env.DEV && <button type="button" onClick={() => setDiagnostics(value => !value)} aria-pressed={diagnostics}>
+              <Ruler size={13} aria-hidden="true"/><span>Layout diagnostics</span>
+            </button>}
+          </div>
         </details>
       </div>
     </header>
 
-    <KpiStrip metrics={shown} priced={priced}/>
+    <KpiStrip metrics={shown} priced={priced} checkpoint={checkpoint}/>
 
     <div className="ws-main">
       <WorkspaceSidebar active={moduleId} onSelect={open} collapsed={collapsed} onToggle={() => setCollapsed(value => !value)} onStartAnother={onStartAnother}/>
-      <div className={`ws-center${showDocument ? ' ws-center--doc' : ''}`}>
+      <div className="ws-center" data-module={showDocument ? 'document' : moduleId}>
         <TraceReport
           {...reportProps}
           modules={showDocument ? null : module.sections}
@@ -131,9 +145,8 @@ export default function InvestigationWorkspace({
       </div>
       <TraceIntelligencePanel metrics={shown} selected={selection} context={context} live={live} moduleId={moduleId}
         peek={peek} expanded={panelOpen} onModule={open} onCollapse={() => setPanelOpen(false)} onExpand={() => setPanelOpen(true)}/>
-      {!panelOpen && <button type="button" className="ws-panel-open" onClick={() => setPanelOpen(true)} aria-label="Open TRACE intelligence" title="Open TRACE intelligence">
-        <ChevronUp size={15} aria-hidden="true"/><span>TRACE</span>
-      </button>}
     </div>
+
+    {diagnostics && <LayoutDiagnostics onClose={() => setDiagnostics(false)}/>}
   </section>;
 }

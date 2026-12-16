@@ -1,40 +1,95 @@
-import { useEffect, useRef } from 'react';
-import { ChevronRight, ChevronUp, PanelRightClose } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, PanelRightClose } from 'lucide-react';
 import { mountTraceEntity } from '@/lib/trace-entity';
-import TraceNarrator from '@/components/trace-guide/TraceNarrator';
+import TraceGuidePanel from '@/components/trace-guide/TraceGuidePanel';
 import Address from '@/components/Address';
 import { moduleById } from '@/components/trace/workspace/modules';
 
-// TRACE stays in the workspace: the entity, the current context, what the
-// figures mean, and the ways further in.
-const nextSteps = [
-  ['Explore the network', 'network'],
-  ['Follow the money', 'money'],
-  ['Analyse historical value', 'money'],
-  ['Explain significant transactions', 'transactions'],
-  ['Show what remains unknown', 'signals'],
-  ['Open full report', 'document'],
-];
+// TRACE is the companion beside the evidence: the entity, the context the reader
+// is in, one observation the pages support, one interpretation, and the next
+// check. Everything here is derived from retrieved evidence; nothing claims
+// ownership, intent or wrongdoing.
+const plural = (value, one, many) => `${value} ${value === 1 ? one : many}`;
+
+function readPanel({ metrics, selected, context }) {
+  const wallet = selected?.address ?? null;
+  if (wallet) {
+    return {
+      observation: selected.label
+        ? `This wallet is labelled ${selected.label} in the public table or your private labels.`
+        : 'This wallet has no label in the public table or your private labels.',
+      interpretation: `${plural(selected.in ?? 0, 'transfer', 'transfers')} in and ${plural(selected.out ?? 0, 'transfer', 'transfers')} out were observed across the pages read. A label is an attribution from its source, not a finding of this trace.`,
+      action: { label: 'Show its transfers', module: 'transactions' },
+    };
+  }
+  if (context?.transfer) {
+    return {
+      observation: 'A transaction is open on the evidence.',
+      interpretation: context.transfer.ambiguous
+        ? 'It carries more than one transfer leg, so the panel asks which leg to inspect rather than choosing one.'
+        : 'The selected leg is priced and listed with the source of its price point.',
+      action: { label: 'Open transactions', module: 'transactions' },
+    };
+  }
+  if (context?.day) {
+    return {
+      observation: `The evidence is filtered to ${context.day}.`,
+      interpretation: 'The figures above stay at full scope; only the module bodies follow the day you picked.',
+      action: { label: 'Compare the timeline', module: 'timeline' },
+    };
+  }
+  if (metrics.bridgeTransfers) {
+    return {
+      observation: `${plural(metrics.bridgeTransfers, 'bridge transfer was', 'bridge transfers were')} detected in the pages read.`,
+      interpretation: `Bridge program calls appear in ${plural(metrics.bridgePrograms ?? 0, 'transaction', 'transactions')}. An initiation does not establish arrival on the destination chain.`,
+      action: { label: 'Inspect cross-chain', module: 'crosschain' },
+    };
+  }
+  if (metrics.repeated) {
+    return {
+      observation: `${plural(metrics.repeated, 'counterparty appears', 'counterparties appear')} in more than one transfer.`,
+      interpretation: 'Repeated contact is where a pattern starts to show. It is a relationship in the data, not evidence that one party controls both wallets.',
+      action: { label: 'Read the network', module: 'network' },
+    };
+  }
+  if (metrics.counterparties) {
+    return {
+      observation: `${plural(metrics.counterparties, 'direct counterparty appears', 'direct counterparties appear')} in the pages read.`,
+      interpretation: 'Each line is a transfer the retrieved transactions record. Nothing beyond these pages is inferred.',
+      action: { label: 'Read the network', module: 'network' },
+    };
+  }
+  return {
+    observation: 'No direct counterparty has been read yet.',
+    interpretation: 'Capture is still adding pages, or this wallet has no direct transfers in the window that was requested.',
+    action: { label: 'Check what remains unknown', module: 'signals' },
+  };
+}
 
 export default function TraceIntelligencePanel({ metrics, selected, context, live, moduleId, peek, expanded = true, onModule, onCollapse, onExpand }) {
   const canvas = useRef(null);
+  const [guide, setGuide] = useState(false);
+  const [explain, setExplain] = useState(false);
   useEffect(() => mountTraceEntity(canvas.current), []);
 
   const wallet = selected?.address ?? null;
-  const observations = [
-    `${metrics.pages} ${metrics.pages === 1 ? 'page' : 'pages'} read, ${metrics.transactions} unique ${metrics.transactions === 1 ? 'transaction' : 'transactions'}, ${metrics.legs} transfer ${metrics.legs === 1 ? 'leg' : 'legs'}.`,
+  const read = readPanel({ metrics, selected, context });
+  // The entity reacts to what the reader is doing: a selection, a module change
+  // or pricing arriving all change its signal. Motion respects the OS setting.
+  const signal = wallet ? 'wallet' : context?.transfer ? 'transaction' : context?.priced ? 'priced' : 'idle';
+
+  const notes = [
+    `${plural(metrics.pages, 'page', 'pages')} read, ${plural(metrics.transactions, 'unique transaction', 'unique transactions')}, ${plural(metrics.legs, 'transfer leg', 'transfer legs')}.`,
     metrics.counterparties
-      ? `${metrics.counterparties} direct ${metrics.counterparties === 1 ? 'counterparty' : 'counterparties'}, ${metrics.assets} direct ${metrics.assets === 1 ? 'asset' : 'assets'}.`
+      ? `${plural(metrics.counterparties, 'direct counterparty', 'direct counterparties')}, ${plural(metrics.assets, 'direct asset', 'direct assets')}.`
       : 'No direct counterparty appears in the pages read.',
     metrics.addresses > metrics.counterparties
-      ? `${metrics.addresses} addresses appear in the retrieved pages; ${metrics.addresses - metrics.counterparties} of them never touch the investigated wallet directly.`
+      ? `${plural(metrics.addresses - metrics.counterparties, 'address appears', 'addresses appear')} in the pages without touching this wallet directly.`
       : null,
-    metrics.bridgeTransfers ? `${metrics.bridgeTransfers} bridge ${metrics.bridgeTransfers === 1 ? 'transfer was' : 'transfers were'} detected. An initiation is not proof of arrival on the other chain.` : null,
+    metrics.excluded ? `${plural(metrics.excluded, 'lookalike transfer was', 'lookalike transfers were')} excluded before analysis.` : null,
   ].filter(Boolean);
 
-  // The head row is also the mobile peek: it is the part left on screen when the
-  // sheet is collapsed, so it carries the current one-line observation.
-  return <aside className="ws-panel" data-open={expanded || undefined} aria-label="TRACE intelligence">
+  return <aside className="ws-panel" data-open={expanded || undefined} data-signal={signal} aria-label="TRACE intelligence">
     <div className="ws-panel-head">
       <p className="ws-panel-eyebrow">TRACE <i>/</i> intelligence</p>
       <span className="ws-panel-peek">{peek}</span>
@@ -46,41 +101,39 @@ export default function TraceIntelligencePanel({ metrics, selected, context, liv
 
     <div className="ws-panel-entity" aria-hidden="true"><canvas ref={canvas}/></div>
 
-    <p className="ws-panel-module">Module <b>{moduleById(moduleId).label}</b>
-      {context?.zone ? <span> · {context.zone === 'utc' ? 'UTC' : 'local time'}</span> : null}
-      {context?.day ? <span> · filtered to {context.day}</span> : null}
-    </p>
+    <div className="ws-panel-body">
+      <p className="ws-panel-context">
+        {moduleById(moduleId).label}
+        {context?.zone ? ` · ${context.zone === 'utc' ? 'UTC' : 'local time'}` : ''}
+        {context?.day ? ` · ${context.day}` : ''}
+      </p>
 
-    {context && <TraceNarrator context={context} live={live}/>}
+      {wallet && <div className="ws-panel-selection">
+        <p className="ws-panel-label">Selected wallet</p>
+        <Address address={wallet} chain="Solana"/>
+      </div>}
 
-    {context?.transfer && <div className="ws-panel-block">
-      <p className="ws-panel-label">Selected transaction</p>
-      <p className="ws-panel-line mono">{context.transfer.signature.slice(0, 20)}…</p>
-      <p className="ws-panel-note">{context.transfer.ambiguous ? 'This transaction carries more than one transfer; the panel asks which one to inspect.' : 'The transfer panel is open on this evidence.'}</p>
-    </div>}
+      <div className="ws-panel-block">
+        <p className="ws-panel-observation">{read.observation}</p>
+        <p className="ws-panel-read">{read.interpretation}</p>
+        <p className="ws-panel-next">Next: {read.action.label.toLowerCase()}.</p>
+      </div>
 
-    {wallet && <div className="ws-panel-selection">
-      <p className="ws-panel-label">Selected wallet</p>
-      <Address address={wallet} chain="Solana"/>
-      <p className="ws-panel-note">{selected.label ? `Labelled ${selected.label}.` : 'No label in the public table or your private labels.'}</p>
-      {selected.in != null && <p className="ws-panel-note mono">{selected.in} in · {selected.out} out</p>}
-    </div>}
+      {explain && <div className="ws-panel-block">
+        <p className="ws-panel-label">What the pages show</p>
+        {notes.map(line => <p key={line} className="ws-panel-line">{line}</p>)}
+        {context?.priced && <p className="ws-panel-line mono">Pricing: {context.priced.pricedCount} priced · {context.priced.unpricedCount} unpriced</p>}
+      </div>}
 
-    <div className="ws-panel-block">
-      <p className="ws-panel-label">What the pages show</p>
-      {observations.map(line => <p key={line} className="ws-panel-line">{line}</p>)}
+      {guide && context && <div className="ws-panel-block"><TraceGuidePanel context={context}/></div>}
     </div>
 
-    <div className="ws-panel-block">
-      <p className="ws-panel-label">Suggested next</p>
-      <ul className="ws-panel-actions">
-        {nextSteps.map(([label, target]) => <li key={label}>
-          <button type="button" onClick={() => onModule(target)}>
-            {label}
-            <ChevronRight size={13} aria-hidden="true"/>
-          </button>
-        </li>)}
-      </ul>
+    <div className="ws-panel-actions">
+      <button type="button" onClick={() => setGuide(value => !value)} aria-expanded={guide}>
+        Ask TRACE <ChevronDown size={13} aria-hidden="true" data-flip={guide || undefined}/>
+      </button>
+      <button type="button" onClick={() => setExplain(value => !value)} aria-expanded={explain}>Explain this</button>
+      <button type="button" onClick={() => onModule(read.action.module)}>Show evidence</button>
     </div>
 
     <p className="ws-panel-foot">A transfer is evidence of movement. It does not establish ownership, intent or wrongdoing.</p>

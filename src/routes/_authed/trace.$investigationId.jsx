@@ -27,16 +27,19 @@ async function load(id, signal) {
   return { investigation: data.investigation, pages: decodeInvestigationPages(parts) };
 }
 
+// The workstation boundary. No legacy document class wraps this route: the
+// investigation frame owns its dimensions, and the printable report keeps the
+// legacy presentation only inside its own document layer.
 function InvestigationPage() {
   const { investigationId } = Route.useParams();
   const { start } = Route.useSearch();
   const { user } = Route.useRouteContext();
   const navigate = Route.useNavigate();
   const saved = useQuery({ queryKey: ['saved-investigation', user.id, investigationId], queryFn: ({ signal }) => load(investigationId, signal), staleTime: Infinity, gcTime: 0, retry: false });
-  return <main className="report rwrap lookup tracer">
-    {saved.isPending ? <section><Link to="/trace" hash="investigation-history" className="underline">Back to investigation history</Link><p role="status">Loading saved investigation…</p></section>
-      : saved.isError ? <section><Link to="/trace" hash="investigation-history" className="underline">Back to investigation history</Link><p role="alert">Could not load the investigation. <button type="button" className="underline" onClick={() => saved.refetch()}>Retry</button></p></section>
-      : !saved.data ? <section><Link to="/trace" hash="investigation-history" className="underline">Back to investigation history</Link><p>This investigation is unavailable or its access window has ended.</p></section>
+  return <div className="st-ws-route">
+    {saved.isPending ? <section className="st-ws-route-note"><Link to="/trace" hash="investigation-history" className="underline">Back to investigation history</Link><p role="status">Loading saved investigation…</p></section>
+      : saved.isError ? <section className="st-ws-route-note"><Link to="/trace" hash="investigation-history" className="underline">Back to investigation history</Link><p role="alert">Could not load the investigation. <button type="button" className="underline" onClick={() => saved.refetch()}>Retry</button></p></section>
+      : !saved.data ? <section className="st-ws-route-note"><Link to="/trace" hash="investigation-history" className="underline">Back to investigation history</Link><p>This investigation is unavailable or its access window has ended.</p></section>
       : <SavedInvestigation key={investigationId} {...saved.data} userId={user.id} autoStart={start} onStart={() => navigate({ search: {}, replace: true })}/>}
-  </main>;
+  </div>;
 }
