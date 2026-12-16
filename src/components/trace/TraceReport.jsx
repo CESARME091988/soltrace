@@ -347,14 +347,6 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // Keep an open handoff in step with the resolver: a destination that lands
   // after the dialog opened replaces the snapshot it started with.
   useEffect(() => { grokBot.refresh(grokContext); }, [grokContext, grokBot]);
-  // The workspace reads the same figures and the same selected wallet this
-  // document already holds, so no second calculation exists.
-  useEffect(() => { onGuideContext?.(guideContext); }, [guideContext, onGuideContext]);
-  useEffect(() => {
-    const flows = peer ? full.peers.get(peer) : null;
-    onSelection?.(peer ? { address: peer, label: labelFor(peer)?.entity ?? null, in: flows?.in.length ?? 0, out: flows?.out.length ?? 0 } : null);
-  }, [peer, full, labelFor, onSelection]);
-  useEffect(() => { onPriced?.(priced?.summary ?? null); }, [priced, onPriced]);
   // Opening a section from anywhere else in the document, without losing the
   // full-page view when that is the one in use.
   const focusSection = id => {
@@ -526,6 +518,15 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       sections: sections.map(section => ({ id: section.id, title: section.title })),
     };
   }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections]);
+
+  // The workspace reads the same figures and the same selected wallet this
+  // document already holds, so no second calculation exists.
+  useEffect(() => { onGuideContext?.(guideContext); }, [guideContext, onGuideContext]);
+  useEffect(() => {
+    const flows = peer ? full.peers.get(peer) : null;
+    onSelection?.(peer ? { address: peer, label: labelFor(peer)?.entity ?? null, in: flows?.in.length ?? 0, out: flows?.out.length ?? 0 } : null);
+  }, [peer, full, labelFor, onSelection]);
+  useEffect(() => { onPriced?.(priced?.summary ?? null); }, [priced, onPriced]);
 
   // TRACE asks the document to open a section or focus a wallet; both use the
   // controls that already exist here, so nothing is remounted.
