@@ -48,7 +48,7 @@ import { useFeedback } from '@/components/feedback/FeedbackProvider';
 import InvestigationMap from '@/components/trace/InvestigationMap';
 import SectionView from '@/components/trace/SectionView';
 import { Bot, List, Network } from 'lucide-react';
-import { useTraceGuide } from '@/components/trace-guide/TraceGuideProvider';
+import TraceNarrator from '@/components/trace-guide/TraceNarrator';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -63,8 +63,6 @@ export default function TraceReport(props) {
 
 function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly }) {
   const balances = useWalletBalances({ wallet: view.root });
-  // The guided layer only reads from this report; it never drives it.
-  const guide = useTraceGuide();
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
   const solPrice = useQuery({ queryKey: ['sol-price'], queryFn: () => getSolPrice(), staleTime: 600000, retry: false });
@@ -374,6 +372,24 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     const signatures = new Set(view.rows.map(row => row.sig));
     const focusedPeer = peer ? full.peers.get(peer) : null;
     const focusedTimes = focusedPeer ? [...focusedPeer.in, ...focusedPeer.out].map(flow => flow.t?.time).filter(Boolean) : [];
+    // A selected transfer row carries the direction and counterparty of that
+    // path; every leg that settled in it is listed, so two transfers sharing one
+    // signature are shown together.
+    const path = typeof filament === 'string' ? filament.split(':') : [];
+    const selection = path.length >= 3 && path[0] === 'path' && (path[1] === 'in' || path[1] === 'out')
+      ? (() => {
+        const direction = path[1];
+        const address = path.slice(2).join(':');
+        const legs = (full.peers.get(address)?.[direction] ?? []).slice(0, 4).map(flow => ({
+          signature: flow.t.sig,
+          token: flow.token,
+          units: flow.units,
+          decimals: flow.decimals,
+          time: flow.t.time,
+        }));
+        return { direction, peer: address, label: labelFor(address)?.entity ?? '', legs, shared: legs.length > 1 && new Set(legs.map(leg => leg.signature)).size === 1 };
+      })()
+      : null;
     const top = largest[0] ?? null;
     return {
       investigationId: investigationId ?? null,
@@ -409,16 +425,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         out: focusedPeer.out.length,
         first: focusedTimes.length ? Math.min(...focusedTimes) : null,
       } : null,
+      selection,
       sections: sections.map(section => ({ id: section.id, title: section.title })),
     };
-  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, sections]);
+  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections]);
 
-  useEffect(() => { guide.publish(guideContext); }, [guideContext, guide.publish]);
-  // Leaving the report clears the guide's case, so it never narrates a case that
-  // is no longer on screen.
-  useEffect(() => () => guide.publish(null), [guide.publish]);
-  // The guide asks the document to open a section or focus a wallet; both use
-  // the controls that already exist here, so nothing is remounted.
+  // TRACE asks the document to open a section or focus a wallet; both use the
+  // controls that already exist here, so nothing is remounted.
   useEffect(() => {
     const onGuide = event => {
       const detail = event.detail ?? {};
@@ -458,6 +471,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         {!readOnly && <ShareReport key={view.root} view={view} tier={tier} investigationId={investigationId} busy={busy}/>}
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
+    <TraceNarrator context={guideContext} />
     <div className="trace-view-switch" role="group" aria-label="Investigation view">
       <button type="button" data-active={!fullView} onClick={() => { setMode('map'); setOpenId(null); }}>
         <Network size={14} aria-hidden="true"/> Map

@@ -1,21 +1,26 @@
+import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Fingerprint, ShieldCheck, Sparkles } from 'lucide-react';
 import AppModuleIcon from '@/components/app/AppModuleIcon';
 import { visibleModules } from '@/components/app/modules';
 import { cases } from '@/components/workspace/tree-data';
 import WhatsNew from '@/components/app/WhatsNew';
-import TraceWelcome from '@/components/trace-guide/TraceWelcome';
+import TraceStage from '@/components/home/TraceStage';
+import { readTraceGuideFlag } from '@/lib/trace-guide-flag';
 import { useAuth } from '@/lib/AuthContext';
 
 export default function Launcher() {
   const { user, isLoadingAuth } = useAuth();
+  // Server and first client render agree; the rollback is applied after mount.
+  const [traceOn, setTraceOn] = useState(true);
+  useEffect(() => { setTraceOn(readTraceGuideFlag()); }, []);
 
   return <>
+    {traceOn && <TraceStage />}
+
     <div className="st-home">
       <div className="st-home-main">
-        <TraceWelcome />
-
-        <section className="st-hero">
+        {!traceOn && <section className="st-hero">
           <p className="st-eyebrow">SolTrace workspace</p>
           <h1>Solana intelligence, <span>organized</span>.</h1>
           <p className="st-lede">Trace finalized wallet flows, inspect counterparties on an interactive network, and build a case you can save, publish or export. Full investigations are free for every signed-in investigator.</p>
@@ -25,13 +30,18 @@ export default function Launcher() {
             <span><Sparkles size={13} aria-hidden="true" /> Solana mainnet, finalized data</span>
             <span><Fingerprint size={13} aria-hidden="true" /> {cases.length} public case files</span>
           </div>
-        </section>
+        </section>}
 
-        <section className="st-section" aria-labelledby="launcher-apps-title">
+        <section className="st-section" id="all-applications" aria-labelledby="launcher-apps-title">
           <div className="st-section-head">
             <h2 id="launcher-apps-title">Applications</h2>
             <p>{isLoadingAuth ? 'Loading your workspace…' : user ? 'Signed in · full investigation access' : 'Sign in to trace, save and publish'}</p>
           </div>
+          {traceOn && <div className="st-hero-notes">
+            <span><ShieldCheck size={13} aria-hidden="true" /> Free full access</span>
+            <span><Sparkles size={13} aria-hidden="true" /> Solana mainnet, finalized data</span>
+            <span><Fingerprint size={13} aria-hidden="true" /> {cases.length} public case files</span>
+          </div>}
           <div className="st-grid">
             {visibleModules(user).map(module => <Link key={module.id} to={module.to} className="st-module">
               <AppModuleIcon module={module} locked={module.auth && !user} />

@@ -1,0 +1,246 @@
+/* The TRACE stage: one continuous composition under the real header. */
+
+.tr-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 47% 53%;
+  align-items: center;
+  min-height: calc(100vh - var(--nav-h, 64px));
+  padding: 0 0 0 7vw;
+  overflow: hidden;
+  background:
+    radial-gradient(58% 74% at 74% 49%, rgba(13, 36, 57, 0.92), rgba(4, 9, 18, 0) 70%),
+    #040912;
+}
+
+.tr-stage-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 620px;
+  padding: 40px 24px 56px 0;
+}
+
+.tr-stage-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 22px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #cfe3f2;
+}
+
+.tr-stage-status span[aria-hidden="true"] {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #14e8b5;
+  box-shadow: 0 0 0 4px rgba(20, 232, 181, 0.16);
+}
+
+.tr-stage-status i {
+  font-style: normal;
+  color: #4b637a;
+}
+
+.tr-stage-title {
+  margin: 0;
+  font-size: clamp(50px, 6.3vw, 108px);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  color: #f4f9ff;
+}
+
+.tr-stage-title span {
+  display: block;
+  background: linear-gradient(96deg, #14e8b5 4%, #38bdf8 52%, #9945ff 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tr-stage-lede {
+  max-width: 46ch;
+  margin: 26px 0 0;
+  font-size: 19px;
+  line-height: 1.6;
+  color: #b7c6d6;
+}
+
+.tr-stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 30px;
+}
+
+.tr-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 232, 181, 0.5);
+  background: linear-gradient(180deg, #19f0bd, #0fd3a3);
+  color: #04140f;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tr-cta:hover { filter: brightness(1.06); }
+
+.tr-cta-quiet {
+  padding: 13px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(8, 15, 28, 0.6);
+  color: #e6f0f8;
+  font-size: 14px;
+}
+
+.tr-cta-quiet:hover { border-color: rgba(20, 232, 181, 0.5); color: #14e8b5; }
+
+.tr-stage-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 26px;
+}
+
+.tr-stage-links a,
+.tr-stage-links button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: #7f93a8;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tr-stage-links a:hover,
+.tr-stage-links button:hover { color: #14e8b5; }
+
+.tr-stage-entity {
+  position: relative;
+  align-self: stretch;
+  min-height: 0;
+}
+
+.tr-stage-entity canvas,
+.tr-entity canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* /trace: the same presence, with the real form on the right. */
+.tr-lookup {
+  display: grid;
+  grid-template-columns: 47% 53%;
+  align-items: center;
+  min-height: calc(100vh - var(--nav-h, 64px));
+  padding: 0 0 0 5vw;
+  background:
+    radial-gradient(56% 70% at 26% 50%, rgba(13, 36, 57, 0.85), rgba(4, 9, 18, 0) 72%),
+    #040912;
+}
+
+.tr-lookup-visual {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  padding: 32px 20px 32px 0;
+}
+
+.tr-lookup-entity {
+  position: relative;
+  height: min(52vh, 460px);
+  min-height: 280px;
+}
+
+.tr-lookup-copy { max-width: 44ch; }
+
+.tr-lookup-panel {
+  align-self: center;
+  margin: 28px 0;
+  padding: 26px 26px 22px;
+  border: 1px solid var(--st-border);
+  border-radius: 16px;
+  background: rgba(11, 18, 32, 0.9);
+}
+
+.tr-lookup-panel .trace-start-eyebrow,
+.tr-lookup-panel .trace-start-title,
+.tr-lookup-panel .trace-start-lede { padding: 0; }
+
+@media (max-width: 900px) {
+  .tr-stage,
+  .tr-lookup {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding: 0 18px 40px;
+  }
+
+  .tr-stage-copy { order: 2; padding: 8px 0 0; max-width: none; }
+  .tr-stage-entity { order: 1; height: 54vh; min-height: 320px; margin: 0 -18px; }
+  .tr-stage-title { font-size: clamp(42px, 11vw, 62px); }
+  .tr-stage-lede { font-size: 16.5px; margin-top: 18px; }
+
+  .tr-lookup { padding: 0 16px 36px; }
+  .tr-lookup-visual { order: 1; padding: 8px 0 0; }
+  .tr-lookup-entity { height: 40vh; min-height: 240px; margin: 0 -16px; }
+  .tr-lookup-panel { order: 2; margin: 8px 0 0; padding: 18px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-cta:hover { filter: none; }
+}
+
+/* The applications anchor sits under the sticky header. */
+#all-applications { scroll-margin-top: calc(var(--nav-h, 64px) + 16px); }
+
+/* Sample walkthrough dialog. */
+.tr-sample-notice {
+  margin: 0 0 14px;
+  padding: 8px 11px;
+  border: 1px solid rgba(153, 69, 255, 0.4);
+  border-radius: 9px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #c4a4ff;
+  background: rgba(153, 69, 255, 0.09);
+}
+
+.tr-sample-steps {
+  display: grid;
+  gap: 14px;
+}
+
+.tr-sample-steps h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #14e8b5;
+}
+
+.tr-sample-steps p {
+  margin: 0 0 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--st-text-2);
+}
+
+.tr-sample-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
