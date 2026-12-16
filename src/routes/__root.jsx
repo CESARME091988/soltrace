@@ -1,3 +1,4 @@
+import "@/lib/resize-observer-guard";
 import { HeadContent, Outlet, Scripts, createRootRoute, useRouterState } from "@tanstack/react-router";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import AppShell from "@/components/app/AppShell";
