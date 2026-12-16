@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import NetworkCanvas from '@/components/trace/network/NetworkCanvas';
 import NetworkLegend from '@/components/trace/network/NetworkLegend';
 import NetworkEvidenceList from '@/components/trace/network/NetworkEvidenceList';
-import NetworkTraceGuide from '@/components/trace/network/NetworkTraceGuide';
 import { aggregateNodes, sizedNodes } from '@/lib/network-graph';
-import { centerOn, fitCamera, layoutNetwork, pickNode } from '@/lib/network-layout';
+import { centerOn, fitCamera, layoutNetwork, pickNode, pinchPan } from '@/lib/network-layout';
 import '@/components/trace/network/network.css';
 
 // The interactive network.
@@ -16,13 +15,18 @@ import '@/components/trace/network/network.css';
 //
 // One frame size governs everything: the layout, the camera, the pointer hit test
 // and fullscreen all read the canvas viewport, which is measured on its own and
-// never includes the footer or the evidence list.
+// never includes the footer or the evidence list. The fitted camera also reserves
+// the room the toolbar and the legend permanently occupy, so no wallet is placed
+// behind a control.
 
 const SIZE_METRICS = [
   ['transfers', 'Transfers'],
   ['transactions', 'Transactions'],
   ['value', 'USD value'],
 ];
+
+// What the overlay controls permanently cover, in canvas pixels.
+const INSETS = { top: 46, right: 10, bottom: 66, left: 10 };
 
 const TWEEN_MS = 420;
 
@@ -78,8 +82,13 @@ export default function NetworkStage({ graph, running = false, selected: control
     height: size.height || 600,
   }), [view, pinned, size]);
   const drawn = useMemo(() => (pinned.length ? [...view.shown, ...pinned] : view.shown), [view, pinned]);
-  const fit = useMemo(() => fitCamera(layout, { width: size.width || 900, height: size.height || 600 }), [layout, size]);
-  const camera = useMemo(() => ({ x: pan.x, y: pan.y, zoom: fit.zoom * zoom }), [pan, fit, zoom]);
+  const fit = useMemo(() => fitCamera(layout, { width: size.width || 900, height: size.height || 600, insets: INSETS }), [layout, size]);
+  // The fitted placement and the reader's own pan are two separate offsets: the
+  // fit decides where the network sits, the pan moves it from there.
+  const camera = useMemo(() => {
+    const z = fit.zoom * zoom;
+    return { x: fit.x + pan.x / z, y: fit.y + pan.y / z, zoom: z };
+  }, [pan, fit, zoom]);
 
   // Camera movement is a short eased pan, so a focus reads as the network turning
   // toward the wallet instead of jumping. Reduced motion lands immediately.
@@ -100,6 +109,19 @@ export default function NetworkStage({ graph, running = false, selected: control
     tween.current = requestAnimationFrame(step);
   }, []);
   useEffect(() => () => cancelAnimationFrame(tween.current), []);
+
+  // Zooming keeps the point under the pointer or the pinch where it is.
+  const zoomAbout = useCallback((factor, point) => {
+    cancelAnimationFrame(tween.current);
+    const w = size.width || 900;
+    const h = size.height || 600;
+    const at = point ?? { x: w / 2, y: h / 2 };
+    const current = zoomRef.current;
+    const next = Math.min(3, Math.max(0.45, current * factor));
+    const applied = next / current;
+    setPan(currentPan => pinchPan(currentPan, applied, at, w, h));
+    setZoom(next);
+  }, [size]);
 
   const select = useCallback(id => {
     const next = id ?? null;
@@ -123,9 +145,11 @@ export default function NetworkStage({ graph, running = false, selected: control
     if (!focusRequest) return;
     const point = layout.positions.get(focusRequest);
     if (!point) return;
-    animateTo(centerOn(point, size.width || 900, size.height || 600), 1.35);
+    const w = size.width || 900;
+    const h = size.height || 600;
+    animateTo(centerOn(point, w, h, { zoom: 1.35, fit, insets: INSETS }), 1.35);
     setFocusRequest(null);
-  }, [focusRequest, layout, size, animateTo]);
+  }, [focusRequest, layout, size, animateTo, fit]);
 
   // Returning to the complete network: the whole graph is framed again and a
   // promoted wallet goes back to its group. The selection itself is kept.
@@ -133,6 +157,16 @@ export default function NetworkStage({ graph, running = false, selected: control
     setPromotedId(null);
     animateTo({ x: 0, y: 0 }, 1);
   };
+
+  // A controlled selection that is cleared from outside the canvas (the
+  // intelligence panel's return to subject) frames the whole network again.
+  const previousSelected = useRef(controlled);
+  useEffect(() => {
+    const was = previousSelected.current;
+    previousSelected.current = controlled;
+    if (controlled === undefined) return;
+    if (!controlled && was) animateTo({ x: 0, y: 0 }, 1);
+  }, [controlled, animateTo]);
 
   const fullscreen = () => {
     const element = frame.current;
@@ -151,8 +185,10 @@ export default function NetworkStage({ graph, running = false, selected: control
     selected,
     running,
     replayKey: replay,
+    hit: (x, y) => !!pickNode(layout.positions, camera, size.width || 900, size.height || 600, x, y),
     onPan: (dx, dy) => setPan(current => ({ x: current.x + dx / camera.zoom, y: current.y + dy / camera.zoom })),
-    onZoom: delta => setZoom(current => Math.min(3, Math.max(0.45, current * (delta > 0 ? 0.92 : 1.08)))),
+    onZoom: (delta, point) => zoomAbout(delta > 0 ? 0.92 : 1.08, point),
+    onPinch: (factor, point) => zoomAbout(factor, point),
     onPick: (x, y) => {
       const hit = pickNode(layout.positions, camera, size.width || 900, size.height || 600, x, y);
       if (hit) select(hit.id);
@@ -168,15 +204,16 @@ export default function NetworkStage({ graph, running = false, selected: control
       <NetworkCanvas dataRef={dataRef} label="Investigation network"/>
       {empty && <p className="ns-empty">No direct counterparty appears in the pages read. The subject wallet is shown alone; nothing has been added to fill the frame.</p>}
       <div className="ns-controls">
-        <button type="button" onClick={() => setZoom(current => Math.max(0.45, current * 0.9))} aria-label="Zoom out">−</button>
-        <button type="button" onClick={() => setZoom(current => Math.min(3, current * 1.1))} aria-label="Zoom in">+</button>
-        <button type="button" onClick={home}>Fit network</button>
-        <button type="button" disabled={!selected} onClick={() => select(null)}>Clear selection</button>
-        <button type="button" onClick={fullscreen}>Fullscreen</button>
-        <button type="button" onClick={() => setReplay(value => value + 1)}>Replay visualization</button>
+        <span className="ns-zoom" role="group" aria-label="Zoom">
+          <button type="button" onClick={() => zoomAbout(0.9)} aria-label="Zoom out" title="Zoom out">−</button>
+          <button type="button" onClick={() => zoomAbout(1.1)} aria-label="Zoom in" title="Zoom in">+</button>
+        </span>
+        <button type="button" onClick={home} title="Frame the whole network">Fit</button>
+        <button type="button" disabled={!selected} onClick={() => select(null)} title="Clear the selection">Clear</button>
+        <button type="button" onClick={fullscreen} title="Fullscreen network">Fullscreen</button>
+        <button type="button" onClick={() => setReplay(value => value + 1)} title="Replay the visualisation of the retrieved evidence">Replay</button>
       </div>
       <NetworkLegend/>
-      <NetworkTraceGuide active={!!selected}/>
     </div>
     <div className="ns-foot">
       <p className="ns-counts">

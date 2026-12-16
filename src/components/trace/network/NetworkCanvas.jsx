@@ -9,6 +9,10 @@ import { pointInView } from '@/lib/network-layout';
 // outbound one, so direction is readable without relying on colour. Position and
 // size carry no analytical meaning of their own; the legend says what the colours
 // mean and the list beside the canvas holds every address.
+//
+// Everything behind the evidence is atmosphere: a deep navy field, one restrained
+// radial light, a fine technical grid and a few drifting particles. None of it is
+// a figure, and none of it moves fast enough to compete with the evidence.
 
 const hash = text => {
   let h = 2166136261;
@@ -21,14 +25,58 @@ const hash = text => {
 
 export const shortAddress = address => (address && address.length > 18 ? `${address.slice(0, 6)}…${address.slice(-6)}` : address ?? '');
 
+// Transfer direction owns the colour. A recognised service keeps its real
+// direction and is marked with a separate ring, so one colour never means two
+// unrelated things.
 export const toneOf = node => {
-  if (node.classification === 'bridge') return '#9945ff';
-  if (node.classification === 'cex_hot' || node.classification === 'cex_deposit') return '#38bdf8';
   if (node.direction === 'in') return '#14e8b5';
   if (node.direction === 'out') return '#f05268';
   if (node.direction === 'both') return '#38bdf8';
   return '#f5b942';
 };
+
+// The classification mark: a bridge is violet, a recognised exchange or program is
+// cyan. It is a ring around the node, never a replacement for its direction.
+export const badgeOf = node => {
+  if (node.classification === 'bridge') return '#9945ff';
+  if (node.classification === 'cex_hot' || node.classification === 'cex_deposit') return '#38bdf8';
+  if (node.classification === 'protocol' || node.classification === 'dex_pool') return '#7c8ba1';
+  if (node.classification === 'scam') return '#f5b942';
+  return null;
+};
+
+const SUBJECT = '#14e8b5';
+const MONO = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+const MONO_SMALL = '9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+const SANS = '11.5px Inter, ui-sans-serif, system-ui, sans-serif';
+
+// A label with a soft plate behind it, so a name stays readable over a path
+// without the plate becoming a card.
+function plate(ctx, x, y, text, font, tone) {
+  ctx.font = font;
+  const width = ctx.measureText(text).width;
+  const pad = 3;
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = 'rgba(4, 9, 18, 0.82)';
+  ctx.beginPath();
+  const left = x - pad;
+  const top = y - 10;
+  const w = width + pad * 2;
+  const h = 14;
+  const r = 4;
+  ctx.moveTo(left + r, top);
+  ctx.arcTo(left + w, top, left + w, top + h, r);
+  ctx.arcTo(left + w, top + h, left, top + h, r);
+  ctx.arcTo(left, top + h, left, top, r);
+  ctx.arcTo(left, top, left + w, top, r);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = tone;
+  ctx.fillText(text, x, y);
+  return { x: left, y: top, w, h };
+}
+
+const overlaps = (box, boxes) => boxes.some(other => !(box.x + box.w < other.x || other.x + other.w < box.x || box.y + box.h < other.y || other.y + other.h < box.y));
 
 function mount(canvas, dataRef) {
   const ctx = canvas?.getContext('2d');
@@ -63,24 +111,40 @@ function mount(canvas, dataRef) {
       return point ? pointInView(point, camera, w, h) : null;
     };
 
-    // Atmosphere and a restrained grid, both clearly behind the evidence.
-    const glow = ctx.createRadialGradient(w * 0.5, h * 0.48, 0, w * 0.5, h * 0.48, Math.min(w, h) * 0.72);
-    glow.addColorStop(0, 'rgba(16, 62, 92, 0.42)');
+    // ── atmosphere ────────────────────────────────────────────────────────────
+    ctx.fillStyle = '#04070f';
+    ctx.fillRect(0, 0, w, h);
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.5, 0, w * 0.5, h * 0.5, Math.min(w, h) * 0.78);
+    glow.addColorStop(0, 'rgba(16, 62, 92, 0.36)');
+    glow.addColorStop(0.55, 'rgba(9, 30, 52, 0.16)');
     glow.addColorStop(1, 'rgba(4, 9, 18, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+
+    // A fine technical grid, far behind the evidence.
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.045)';
     ctx.lineWidth = 1;
-    for (let ring = 1; ring <= 3; ring += 1) {
-      ctx.beginPath();
-      ctx.ellipse(w / 2, h / 2, Math.min(w, h) * 0.16 * ring, Math.min(w, h) * 0.11 * ring, 0, 0, Math.PI * 2);
-      ctx.stroke();
+    const step = 48;
+    ctx.beginPath();
+    for (let x = (w / 2) % step; x < w; x += step) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, h); }
+    for (let y = (h / 2) % step; y < h; y += step) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(w, Math.round(y) + 0.5); }
+    ctx.stroke();
+
+    // Sparse drifting particles: depth, not data.
+    for (let i = 0; i < 46; i += 1) {
+      const px = (hash(`px${i}`) * w + (reduced ? 0 : t * (2 + (i % 3)) * 0.6)) % w;
+      const py = (hash(`py${i}`) * h + (reduced ? 0 : Math.sin(t * 0.25 + i) * 6)) % h;
+      ctx.globalAlpha = 0.1 + hash(`pa${i}`) * 0.16;
+      ctx.fillStyle = i % 4 === 0 ? '#9945ff' : '#8fd8ff';
+      ctx.fillRect(px, py, 1.4, 1.4);
     }
+    ctx.globalAlpha = 1;
 
     const subject = at('subject');
     const selected = data.selected ?? null;
     const nodes = data.nodes ?? [];
 
+    // ── relationships ─────────────────────────────────────────────────────────
     for (const node of nodes) {
       const point = at(node.id);
       if (!point || !subject) continue;
@@ -89,87 +153,71 @@ function mount(canvas, dataRef) {
       const color = toneOf(node);
       const inbound = node.direction === 'in' || node.direction === 'both';
       const outbound = node.direction === 'out' || node.direction === 'both';
+      const weight = Math.min(2.4, 0.8 + Math.sqrt(node.count ?? 1) * 0.34);
 
-      ctx.globalAlpha = (dim ? 0.16 : 0.34) * Math.max(0.25, age);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = dim ? 0.7 : 1;
-      ctx.beginPath();
-      const mx = (subject.x + point.x) / 2 + (point.y - subject.y) * 0.08;
-      const my = (subject.y + point.y) / 2 - (point.x - subject.x) * 0.08;
-      ctx.moveTo(subject.x, subject.y);
-      ctx.quadraticCurveTo(mx, my, point.x, point.y);
-      ctx.stroke();
+      // A gentle, controlled curve away from the chord. A bidirectional pair gets
+      // two lanes, so opposite directions never share one line.
+      const dx = point.x - subject.x;
+      const dy = point.y - subject.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const bend = Math.min(48, length * 0.09);
+      const nx = -dy / length;
+      const ny = dx / length;
+      const lanes = inbound && outbound ? [-3.2, 3.2] : [0];
 
-      // Packets travel in the leg's own direction. Motion is a representation of
-      // observed transfers, never a claim that anything is happening now.
-      const place = share => {
-        const inv = 1 - share;
-        return [
-          inv * inv * subject.x + 2 * inv * share * mx + share * share * point.x,
-          inv * inv * subject.y + 2 * inv * share * my + share * share * point.y,
-        ];
-      };
-      if (!reduced) {
-        const travel = (t * (data.running ? 0.5 : 0.3) + hash(node.id)) % 1;
-        ctx.fillStyle = color;
-        if (inbound) {
-          const [px, py] = place(1 - travel);
-          ctx.globalAlpha = dim ? 0.25 : 0.75;
-          ctx.fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
-        }
-        if (outbound) {
-          const [px, py] = place(travel);
-          ctx.globalAlpha = dim ? 0.25 : 0.75;
-          ctx.fillRect(px - 1.2, py - 1.2, 2.4, 2.4);
-        }
-      }
+      for (const lane of lanes) {
+        const mx = (subject.x + point.x) / 2 + nx * (bend + lane);
+        const my = (subject.y + point.y) / 2 + ny * (bend + lane);
+        const away = lane > 0;
+        const tone = inbound && outbound ? (away ? '#f05268' : '#14e8b5') : color;
 
-      // A chevron at the midpoint repeats the direction without colour.
-      ctx.globalAlpha = dim ? 0.2 : 0.55;
-      ctx.fillStyle = color;
-      const [cx, cy] = place(0.5);
-      const dirX = point.x - subject.x;
-      const dirY = point.y - subject.y;
-      const len = Math.hypot(dirX, dirY) || 1;
-      const sign = inbound && !outbound ? -1 : 1;
-      const ux = (dirX / len) * sign;
-      const uy = (dirY / len) * sign;
-      ctx.beginPath();
-      ctx.moveTo(cx + ux * 5, cy + uy * 5);
-      ctx.lineTo(cx - uy * 3, cy + ux * 3);
-      ctx.lineTo(cx + uy * 3, cy - ux * 3);
-      ctx.closePath();
-      ctx.fill();
-
-      // The node itself.
-      ctx.globalAlpha = dim ? 0.28 : 0.95;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, Math.max(2, point.r), 0, Math.PI * 2);
-      ctx.fill();
-      if (selected === node.id) {
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = (dim ? 0.1 : 0.3) * Math.max(0.25, age);
+        ctx.strokeStyle = tone;
+        ctx.lineWidth = dim ? 0.8 : weight;
         ctx.beginPath();
-        ctx.arc(point.x, point.y, Math.max(4, point.r) + 4, 0, Math.PI * 2);
+        ctx.moveTo(subject.x, subject.y);
+        ctx.quadraticCurveTo(mx, my, point.x, point.y);
         ctx.stroke();
-      }
-      const roomy = camera.zoom >= 0.8 && point.r >= 6;
-      if (!dim && (roomy || selected === node.id) && point.r >= 4) {
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = '#c8e2f0';
-        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-        const arrow = node.direction === 'in' ? '←' : node.direction === 'out' ? '→' : node.direction === 'both' ? '⇄' : '·';
-        ctx.fillText(`${arrow} ${node.label ?? shortAddress(node.address)}`, point.x + point.r + 5, point.y + 3);
+
+        const place = share => {
+          const inv = 1 - share;
+          return [inv * inv * subject.x + 2 * inv * share * mx + share * share * point.x, inv * inv * subject.y + 2 * inv * share * my + share * share * point.y];
+        };
+        const travelling = away || (inbound && !outbound);
+        // Packets travel in the leg's own direction. Motion is a representation of
+        // observed transfers, never a claim that anything is happening now.
+        if (!reduced) {
+          const travel = (t * (data.running ? 0.42 : 0.24) + hash(node.id) + (away ? 0.5 : 0)) % 1;
+          const share = travelling ? 1 - travel : travel;
+          const [px, py] = place(share);
+          ctx.globalAlpha = dim ? 0.18 : 0.8;
+          ctx.fillStyle = tone;
+          ctx.beginPath();
+          ctx.arc(px, py, dim ? 1 : 1.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // A chevron repeats the direction without colour.
+        ctx.globalAlpha = dim ? 0.14 : 0.6;
+        ctx.fillStyle = tone;
+        const [cx, cy] = place(0.56);
+        const ux = (dx / length) * (travelling ? 1 : -1);
+        const uy = (dy / length) * (travelling ? 1 : -1);
+        ctx.beginPath();
+        ctx.moveTo(cx + ux * 5.5, cy + uy * 5.5);
+        ctx.lineTo(cx - uy * 3.2 - ux * 1.5, cy + ux * 3.2 - uy * 1.5);
+        ctx.lineTo(cx + uy * 3.2 - ux * 1.5, cy - ux * 3.2 - uy * 1.5);
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
 
+    // ── grouped wallets ───────────────────────────────────────────────────────
     for (const cluster of data.clusters ?? []) {
       const point = at(cluster.id);
       if (!point || !subject) continue;
-      ctx.globalAlpha = 0.22;
+      ctx.globalAlpha = 0.2;
       ctx.strokeStyle = '#38bdf8';
       ctx.setLineDash([3, 4]);
       ctx.beginPath();
@@ -178,15 +226,15 @@ function mount(canvas, dataRef) {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 0.9;
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
       ctx.strokeStyle = 'rgba(127, 215, 255, 0.6)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(point.x, point.y, Math.max(6, point.r), 0, Math.PI * 2);
+      ctx.arc(point.x, point.y, Math.max(7, point.r), 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#d9fbff';
-      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.font = MONO_SMALL;
       ctx.textAlign = 'center';
       ctx.fillText(String(cluster.members.length), point.x, point.y + 3);
       ctx.textAlign = 'left';
@@ -195,38 +243,138 @@ function mount(canvas, dataRef) {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(point.x, point.y, Math.max(8, point.r) + 5, 0, Math.PI * 2);
+        ctx.arc(point.x, point.y, Math.max(9, point.r) + 5, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
     }
 
-    // The subject: the wallet under investigation, never the guide.
+    // ── counterparties ────────────────────────────────────────────────────────
+    // Labels are placed largest first, and one that would collide is left out, so
+    // a name is never printed over another name.
+    const boxes = [];
+    const roomy = camera.zoom >= 0.55 && nodes.length <= 60;
+    const ranked = [...nodes].sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || String(a.id).localeCompare(String(b.id), 'en'));
+    const labelled = new Set(roomy ? ranked.slice(0, 26).map(node => node.id) : ranked.slice(0, 10).map(node => node.id));
+
+    for (const node of ranked) {
+      const point = at(node.id);
+      if (!point) continue;
+      const dim = selected && selected !== node.id;
+      const color = toneOf(node);
+      const badge = badgeOf(node);
+      const r = Math.max(3, point.r);
+
+      if (!dim) {
+        const halo = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, r * 3.2);
+        halo.addColorStop(0, `${color}44`);
+        halo.addColorStop(1, `${color}00`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = dim ? 0.26 : 1;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      // A recognised service keeps its direction colour and gains a ring.
+      if (badge) {
+        ctx.globalAlpha = dim ? 0.2 : 0.85;
+        ctx.strokeStyle = badge;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (selected === node.id) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, r + 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      if (dim || !point) continue;
+      const current = selected === node.id;
+      const showName = current || labelled.has(node.id) || camera.zoom >= 1.3;
+      if (!showName) continue;
+      const name = node.label ?? shortAddress(node.address);
+      const box = { x: point.x + r + 7, y: point.y - 10, w: Math.max(40, name.length * 6.4), h: current ? 30 : 14 };
+      if (!current && overlaps(box, boxes)) continue;
+      boxes.push(box);
+      ctx.globalAlpha = 0.96;
+      plate(ctx, point.x + r + 7, point.y + 3, name, node.label ? SANS : MONO, node.label ? '#e8f4ff' : '#bcd3e6');
+      if (current) {
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = '#8fb0c8';
+        ctx.font = MONO_SMALL;
+        ctx.fillText(shortAddress(node.address), point.x + r + 7, point.y + 16);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // ── the subject ───────────────────────────────────────────────────────────
     if (subject) {
-      const pulse = reduced ? 0.7 : 0.6 + 0.4 * Math.sin(t * 2);
-      const halo = ctx.createRadialGradient(subject.x, subject.y, 0, subject.x, subject.y, 54);
-      halo.addColorStop(0, `rgba(20, 232, 181, ${0.34 * pulse})`);
+      const pulse = reduced ? 0.7 : 0.62 + 0.38 * Math.sin(t * 1.7);
+      const radius = Math.max(30, subject.r);
+      const halo = ctx.createRadialGradient(subject.x, subject.y, 0, subject.x, subject.y, radius * 2.4);
+      halo.addColorStop(0, `rgba(20, 232, 181, ${0.3 * pulse})`);
+      halo.addColorStop(0.55, `rgba(20, 232, 181, ${0.09 * pulse})`);
       halo.addColorStop(1, 'rgba(20, 232, 181, 0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(subject.x, subject.y, 54, 0, Math.PI * 2);
+      ctx.arc(subject.x, subject.y, radius * 2.4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#befff0';
-      ctx.beginPath();
-      ctx.arc(subject.x, subject.y, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(20, 232, 181, 0.7)';
+
+      // Concentric orbital treatment: the subject is the anchor of the network,
+      // never the guide.
+      ctx.strokeStyle = 'rgba(20, 232, 181, 0.24)';
       ctx.lineWidth = 1;
+      for (const scale of [1.35, 1.85]) {
+        ctx.beginPath();
+        ctx.arc(subject.x, subject.y, radius * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (!reduced) {
+        const orbit = t * 0.5;
+        ctx.fillStyle = 'rgba(190, 255, 240, 0.85)';
+        for (let i = 0; i < 2; i += 1) {
+          const a = orbit + i * Math.PI;
+          ctx.beginPath();
+          ctx.arc(subject.x + Math.cos(a) * radius * 1.85, subject.y + Math.sin(a) * radius * 1.85, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = '#eafffb';
       ctx.beginPath();
-      ctx.arc(subject.x, subject.y, 11, 0, Math.PI * 2);
+      ctx.arc(subject.x, subject.y, Math.max(7, radius * 0.2), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20, 232, 181, 0.9)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(subject.x, subject.y, radius * 0.42, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#14e8b5';
+      ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('S U B J E C T', subject.x, subject.y - radius * 1.35);
       if (data.subjectAddress) {
         ctx.fillStyle = '#c8f7ee';
-        ctx.font = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(shortAddress(data.subjectAddress), subject.x, subject.y + 26);
-        ctx.textAlign = 'left';
+        ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(shortAddress(data.subjectAddress), subject.x, subject.y + radius * 1.35 + 12);
       }
+      ctx.textAlign = 'left';
     }
   }
 
@@ -248,12 +396,55 @@ function mount(canvas, dataRef) {
     });
   }
 
-  // Pointer interaction. A drag pans; a click picks the node under the pointer.
+  // Pointer interaction. One pointer drags to pan and clicks to pick; two pointers
+  // pinch to zoom. A pinch never picks a wallet, because the gesture that ends it
+  // is not a click.
+  const pointers = new Map();
   let down = null;
   let moved = false;
-  const onDown = event => { down = { x: event.clientX, y: event.clientY }; moved = false; canvas.setPointerCapture?.(event.pointerId); };
+  let pinch = null;
+  const local = event => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+  const onDown = event => {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    canvas.setPointerCapture?.(event.pointerId);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const rect = canvas.getBoundingClientRect();
+      pinch = {
+        distance: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        mid: { x: (a.x + b.x) / 2 - rect.left, y: (a.y + b.y) / 2 - rect.top },
+      };
+      down = null;
+      moved = true;
+      return;
+    }
+    if (pointers.size > 2) return;
+    down = { x: event.clientX, y: event.clientY };
+    moved = false;
+  };
   const onMove = event => {
-    if (!down) return;
+    if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size >= 2) {
+      if (!pinch) return;
+      const [a, b] = [...pointers.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const factor = distance / pinch.distance;
+      if (Math.abs(factor - 1) > 0.004) {
+        dataRef.current?.onPinch?.(factor, pinch.mid);
+        pinch.distance = distance;
+      }
+      return;
+    }
+    if (!down) {
+      // Cursor feedback only: no state changes while the pointer is idle.
+      const at = local(event);
+      const hit = dataRef.current?.hit?.(at.x, at.y);
+      canvas.style.cursor = hit ? 'pointer' : 'grab';
+      return;
+    }
     const dx = event.clientX - down.x;
     const dy = event.clientY - down.y;
     if (!moved && Math.hypot(dx, dy) < 4) return;
@@ -262,15 +453,18 @@ function mount(canvas, dataRef) {
     dataRef.current?.onPan?.(dx, dy);
   };
   const onUp = event => {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
     if (down && !moved) {
-      const rect = canvas.getBoundingClientRect();
-      dataRef.current?.onPick?.(event.clientX - rect.left, event.clientY - rect.top);
+      const at = local(event);
+      dataRef.current?.onPick?.(at.x, at.y);
     }
     down = null;
   };
   const onWheel = event => {
     event.preventDefault();
-    dataRef.current?.onZoom?.(event.deltaY);
+    const at = local(event);
+    dataRef.current?.onZoom?.(event.deltaY, at);
   };
 
   canvas.addEventListener('pointerdown', onDown);

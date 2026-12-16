@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { PRESENTATION, PRESENTATION_END, sceneFor } from '@/lib/presentation-lifecycle';
+import { PRESENTATION, PRESENTATION_END, revealProgress, sceneFor } from '@/lib/presentation-lifecycle';
 import { aggregateNodes, sizedNodes } from '@/lib/network-graph';
+import { fitCamera, layoutNetwork, pointInView } from '@/lib/network-layout';
+import { shortAddress, toneOf } from '@/components/trace/network/NetworkCanvas';
 import '@/components/trace/enter-grid.css';
 
 // Enter the grid.
@@ -10,6 +12,10 @@ import '@/components/trace/enter-grid.css';
 // second still gets a coherent reveal. Every node drawn here is a counterparty
 // that was actually retrieved; the rest of the frame is decoration and is labelled
 // as such.
+//
+// The last three stages place the counterparties with the same layout and camera
+// the interactive network uses, so the reveal ends in the composition the reader
+// then interacts with. The overlay fades out over it rather than being replaced.
 
 const hash = text => {
   let h = 2166136261;
@@ -20,15 +26,11 @@ const hash = text => {
   return (h >>> 0) / 4294967295;
 };
 
-const short = address => (address && address.length > 18 ? `${address.slice(0, 6)}…${address.slice(-6)}` : address ?? '');
+// The room the overlay's own chrome occupies, so the composition matches the
+// network panel rather than the raw window.
+const INSETS = { top: 64, bottom: 96, left: 28, right: 28 };
 
-const toneOf = node => {
-  if (node.classification === 'bridge') return '#9945ff';
-  if (node.classification === 'cex_hot' || node.classification === 'cex_deposit') return '#38bdf8';
-  if (node.direction === 'in') return '#14e8b5';
-  if (node.direction === 'out') return '#f05268';
-  return '#38bdf8';
-};
+const easeOut = k => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
 
 function mount(canvas, read, onScene, onDone) {
   const ctx = canvas?.getContext('2d');
@@ -62,45 +64,34 @@ function mount(canvas, read, onScene, onDone) {
     const t = reduced ? 0 : elapsed / 1000;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#040912';
+    ctx.fillStyle = '#04070f';
     ctx.fillRect(0, 0, w, h);
 
-    const glow = ctx.createRadialGradient(w * 0.5, h * 0.52, 0, w * 0.5, h * 0.52, Math.min(w, h) * 0.8);
-    glow.addColorStop(0, 'rgba(16, 62, 92, 0.5)');
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.5, 0, w * 0.5, h * 0.5, Math.min(w, h) * 0.8);
+    glow.addColorStop(0, 'rgba(16, 62, 92, 0.44)');
+    glow.addColorStop(0.6, 'rgba(9, 30, 52, 0.18)');
     glow.addColorStop(1, 'rgba(4, 9, 18, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
 
+    // ── the environment: a perspective grid that the camera moves through ─────
     const f = h * 0.95;
-    const camZ = scene.id === PRESENTATION.CONNECTING ? 6.4
-      : scene.id === PRESENTATION.CONTRACTING ? 5.4 - 0.6 * scene.progress
-        : scene.id === PRESENTATION.ENTERING_GRID ? 4.8 - 2.4 * scene.progress
-          : scene.id === PRESENTATION.DISCOVERING ? 2.4
-            : scene.id === PRESENTATION.RECONSTRUCTING ? 2.4 + 2.2 * scene.progress
-              : 4.6;
+    const camZ = scene.index <= 1 ? 5.8 - 3.2 * scene.progress : 2.4;
     const project = (x, y, z) => {
       const dz = z + camZ;
       if (dz < 0.25) return null;
       const s = f / dz;
       return [w / 2 + x * s, h * 0.52 + (1.4 - y) * s, s];
     };
-
-    // Ambient stars: decoration, kept clearly behind the evidence.
-    ctx.fillStyle = 'rgba(150, 215, 255, 0.4)';
-    for (let i = 0; i < 90; i += 1) {
-      ctx.fillRect(hash(`sx${i}`) * w, hash(`sy${i}`) * h, 1.3, 1.3);
-    }
-
-    // Perspective grid, from the third scene onward.
-    const gridAlpha = scene.index < 2 ? 0 : scene.id === PRESENTATION.ENTERING_GRID ? 0.25 + 0.45 * scene.progress : 0.55;
-    if (gridAlpha > 0) {
-      ctx.globalAlpha = gridAlpha;
+    const perspective = scene.index <= 2 ? (scene.index === 2 ? 0.5 * (1 - scene.progress) : Math.min(1, 0.2 + scene.progress)) : 0;
+    if (perspective > 0.01) {
+      ctx.globalAlpha = perspective;
       ctx.lineWidth = 1;
       for (let z = 0; z <= 16; z += 1) {
         const a = project(-9, 0, z);
         const b = project(9, 0, z);
         if (!a || !b) continue;
-        ctx.strokeStyle = `rgba(56, 189, 248, ${0.1 + 0.3 / (1 + z)})`;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.08 + 0.26 / (1 + z)})`;
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
@@ -110,7 +101,7 @@ function mount(canvas, read, onScene, onDone) {
         const a = project(x, 0, 0);
         const b = project(x, 0, 16);
         if (!a || !b) continue;
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.1)';
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
@@ -119,93 +110,143 @@ function mount(canvas, read, onScene, onDone) {
       ctx.globalAlpha = 1;
     }
 
-    const minDim = Math.min(w, h);
-    // The entity keeps its identity: a particle body that contracts into a core
-    // and then stays beside the subject as the guide.
-    const coreR = scene.id === PRESENTATION.CONNECTING ? minDim * (0.2 - 0.05 * scene.progress)
-      : scene.id === PRESENTATION.CONTRACTING ? minDim * (0.15 - 0.1 * scene.progress)
-        : minDim * 0.05;
-    const core = project(0, scene.id === PRESENTATION.CONNECTING || scene.id === PRESENTATION.CONTRACTING ? 0.05 : 0.42, 0);
-    if (core) {
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 220; i += 1) {
-        const angle = hash(`a${i}`) * Math.PI * 2 + t * (1.1 + (i % 4) * 0.25);
-        const r = coreR * (0.4 + hash(`r${i}`) * 0.9) * (core[2] / f);
-        ctx.globalAlpha = 0.22 + 0.5 * (1 - Math.min(1, coreR / (minDim * 0.2)));
-        ctx.fillStyle = i % 3 === 0 ? '#9287ff' : i % 3 === 1 ? '#53ffdb' : '#73d7ff';
-        ctx.fillRect(core[0] + Math.cos(angle) * r, core[1] + Math.sin(angle) * r, 1.5, 1.5);
-      }
+    // ── the network's own positions, from the layout the reader will use ──────
+    const graph = data.graph ?? { nodes: [] };
+    const view = aggregateNodes(sizedNodes(graph.nodes ?? []), { limit: 44 });
+    const layout = layoutNetwork({ nodes: view.shown, clusters: view.clusters, width: w, height: h });
+    const camera = fitCamera(layout, { width: w, height: h, insets: INSETS, margin: 24 });
+    const at = id => {
+      const point = layout.positions.get(id);
+      return point ? pointInView(point, camera, w, h) : null;
+    };
+
+    // The flat technical grid arrives as the perspective one leaves.
+    const flat = scene.index <= 1 ? 0 : scene.index === 2 ? scene.progress * 0.5 : 0.5;
+    if (flat > 0.01) {
+      ctx.globalAlpha = flat;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+      const step = 48;
+      ctx.beginPath();
+      for (let x = (w / 2) % step; x < w; x += step) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, h); }
+      for (let y = (h / 2) % step; y < h; y += step) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(w, Math.round(y) + 0.5); }
+      ctx.stroke();
       ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
     }
 
-    // The subject: the wallet under investigation, never the guide.
-    const subject = project(0, 0, 0);
+    const subject = at('subject');
+    const anchor = subject ?? { x: w / 2, y: h * 0.52 };
+
+    // ── TRACE: the same particle body, gathering and then staying beside the
+    // subject as the guide. It is never drawn as the subject.
+    const contracting = scene.index <= 1;
+    const coreR = contracting ? Math.min(w, h) * (0.19 - 0.1 * scene.progress) : Math.min(w, h) * 0.045;
+    const orbit = scene.index <= 2 ? 0 : 54;
+    const orbitAngle = t * 0.42;
+    const coreX = anchor.x + Math.cos(orbitAngle) * orbit;
+    const coreY = anchor.y + Math.sin(orbitAngle) * orbit * 0.7;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 190; i += 1) {
+      const angle = hash(`a${i}`) * Math.PI * 2 + t * (0.9 + (i % 4) * 0.22);
+      const spread = coreR * (0.35 + hash(`r${i}`) * 1.05);
+      const swirl = 1 + 0.12 * Math.sin(t * 0.9 + i);
+      ctx.globalAlpha = 0.18 + 0.42 * (contracting ? 1 - scene.progress * 0.4 : 0.5);
+      ctx.fillStyle = i % 3 === 0 ? '#9287ff' : i % 3 === 1 ? '#53ffdb' : '#73d7ff';
+      const px = coreX + Math.cos(angle) * spread * swirl;
+      const py = coreY + Math.sin(angle) * spread * swirl;
+      ctx.fillRect(px, py, 1.5, 1.5);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    // ── the subject, and the pulse that establishes it ────────────────────────
     if (subject && scene.index >= 2) {
-      const pulse = 0.6 + 0.4 * Math.sin(t * 2);
-      const halo = ctx.createRadialGradient(subject[0], subject[1], 0, subject[0], subject[1], 70);
-      halo.addColorStop(0, `rgba(20, 232, 181, ${0.42 * pulse})`);
+      const radius = Math.max(26, subject.r);
+      if (scene.index === 2) {
+        // One restrained luminous pulse travels outward from the wallet.
+        const k = easeOut(scene.progress);
+        ctx.globalAlpha = (1 - scene.progress) * 0.55;
+        ctx.strokeStyle = '#14e8b5';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(subject.x, subject.y, radius * (0.6 + 2.6 * k), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      const pulse = reduced ? 0.7 : 0.62 + 0.38 * Math.sin(t * 1.7);
+      const halo = ctx.createRadialGradient(subject.x, subject.y, 0, subject.x, subject.y, radius * 2.2);
+      halo.addColorStop(0, `rgba(20, 232, 181, ${0.3 * pulse})`);
       halo.addColorStop(1, 'rgba(20, 232, 181, 0)');
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(subject[0], subject[1], 70, 0, Math.PI * 2);
+      ctx.arc(subject.x, subject.y, radius * 2.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#befff0';
+      ctx.strokeStyle = 'rgba(20, 232, 181, 0.26)';
+      ctx.lineWidth = 1;
+      for (const scale of [1.35, 1.85]) {
+        ctx.beginPath();
+        ctx.arc(subject.x, subject.y, radius * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#eafffb';
       ctx.beginPath();
-      ctx.arc(subject[0], subject[1], 3.6, 0, Math.PI * 2);
+      ctx.arc(subject.x, subject.y, Math.max(7, radius * 0.2), 0, Math.PI * 2);
       ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#14e8b5';
+      ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('S U B J E C T', subject.x, subject.y - radius * 1.35);
       ctx.fillStyle = '#c8f7ee';
       ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.textAlign = 'center';
-      if (data.wallet) ctx.fillText(short(data.wallet), subject[0], subject[1] + 22);
+      if (data.wallet) ctx.fillText(shortAddress(data.wallet), subject.x, subject.y + radius * 1.35 + 12);
       ctx.textAlign = 'left';
     }
 
-    // Real counterparties, revealed in rank order.
-    const graph = data.graph ?? { nodes: [] };
-    const view = aggregateNodes(sizedNodes(graph.nodes ?? []), { limit: 44 });
-    const revealCount = scene.id === PRESENTATION.DISCOVERING
-      ? Math.round(view.shown.length * Math.min(1, scene.progress * 1.2))
-      : scene.index > 3 ? view.shown.length : 0;
-    const center = subject ?? [w / 2, h * 0.52, 1];
-    for (let i = 0; i < revealCount; i += 1) {
-      const node = view.shown[i];
-      const angle = hash(node.id) * Math.PI * 2;
-      const radius = 2.1 + hash(`r${node.id}`) * 2.2;
-      const p = project(Math.cos(angle) * radius, 0.1 + hash(`y${node.id}`) * 0.3, Math.sin(angle) * radius * 0.55 + 0.4);
-      if (!p) continue;
-      const color = toneOf(node);
-      const inbound = node.direction === 'in' || (node.direction === 'both' && i % 2 === 0);
-      ctx.globalAlpha = 0.32;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(center[0], center[1]);
-      ctx.lineTo(p[0], p[1]);
-      ctx.stroke();
-      // One travelling packet per relationship, travelling in its real direction:
-      // an inbound transfer runs from the counterparty to the subject, an outbound
-      // one away from it. Bidirectional wallets show a packet each way.
-      const travel = ((t * 0.22 + hash(`p${node.id}`)) % 1);
-      const step = inbound ? 1 - travel : travel;
-      ctx.globalAlpha = 0.6;
-      ctx.fillStyle = color;
-      ctx.fillRect(center[0] + (p[0] - center[0]) * step - 1, center[1] + (p[1] - center[1]) * step - 1, 2, 2);
-      if (node.direction === 'both') {
-        const other = inbound ? travel : 1 - travel;
-        ctx.globalAlpha = 0.4;
-        ctx.fillRect(center[0] + (p[0] - center[0]) * other - 1, center[1] + (p[1] - center[1]) * other - 1, 1.6, 1.6);
-      }
-      ctx.globalAlpha = 0.9;
-      ctx.beginPath();
-      ctx.arc(p[0], p[1], Math.max(1.4, Math.min(3.4, (p[2] / f) * (5 + Math.sqrt(node.count) * 1.4))), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      if (scene.index >= 4 && i < 12) {
-        ctx.fillStyle = 'rgba(200, 226, 240, 0.82)';
-        ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(node.label ?? short(node.address), p[0] + 6, p[1] + 3);
-      }
+    // ── retrieved counterparties, revealed where they will stay ───────────────
+    if (scene.index >= 3 && subject) {
+      const total = view.shown.length;
+      const reveal = i => revealProgress(scene, i, total);
+      view.shown.forEach((node, index) => {
+        const shown = reveal(index);
+        if (shown <= 0) return;
+        const point = at(node.id);
+        if (!point) return;
+        const color = toneOf(node);
+        const appear = easeOut(shown);
+        const r = Math.max(3, point.r) * (0.6 + 0.4 * appear);
+        // The relationship draws itself in during the reconstruction stage.
+        const path = scene.index <= 3 ? 0 : easeOut(scene.progress * 1.35 - (index / Math.max(1, total)) * 0.35);
+        if (path > 0) {
+          const mx = (subject.x + point.x) / 2 + (point.y - subject.y) * 0.09;
+          const my = (subject.y + point.y) / 2 - (point.x - subject.x) * 0.09;
+          const end = 0.15 + 0.85 * path;
+          const inv = 1 - end;
+          ctx.globalAlpha = 0.34 * appear;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(subject.x, subject.y);
+          ctx.quadraticCurveTo(mx, my, inv * inv * subject.x + 2 * inv * end * mx + end * end * point.x, inv * inv * subject.y + 2 * inv * end * my + end * end * point.y);
+          ctx.stroke();
+        }
+        const halo = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, r * 3);
+        halo.addColorStop(0, `${color}55`);
+        halo.addColorStop(1, `${color}00`);
+        ctx.globalAlpha = appear;
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, r * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        if (scene.index >= 4 && index < 12) {
+          ctx.fillStyle = 'rgba(200, 226, 240, 0.82)';
+          ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.fillText(node.label ?? shortAddress(node.address), point.x + r + 7, point.y + 3);
+        }
+      });
     }
 
     if (scene.done) finish();
@@ -227,24 +268,36 @@ export default function EnterGrid({ wallet, graph, complete = false, onFinish, o
   const canvas = useRef(null);
   const control = useRef(null);
   const [scene, setScene] = useState(() => sceneFor(0));
+  // The overlay fades out over the network instead of being swapped for it, so the
+  // composition the reveal established is the one the reader then interacts with.
+  const [leaving, setLeaving] = useState(false);
+  const settled = useRef(false);
   const data = useRef({ wallet, graph, complete });
   data.current = { wallet, graph, complete };
   const finish = useRef(onFinish);
   finish.current = onFinish;
 
+  const settle = () => {
+    if (settled.current) return;
+    settled.current = true;
+    setLeaving(true);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    window.setTimeout(() => finish.current?.(), reduce ? 0 : 460);
+  };
+
   useEffect(() => {
-    const handle = mount(canvas.current, () => data.current, setScene, () => finish.current?.());
+    const handle = mount(canvas.current, () => data.current, setScene, settle);
     control.current = handle;
     return () => handle.stop();
   }, []);
 
   const counts = graph?.counts ?? { discovered: 0, transactions: 0 };
-  return <div className="eg-stage" role="region" aria-label="Entering the investigation">
-    <canvas ref={canvas} aria-hidden="true" />
+  return <div className="eg-stage" data-leaving={leaving || undefined} role="region" aria-label="Entering the investigation">
+    <canvas ref={canvas} aria-hidden="true"/>
     <div className="eg-top">
       <div>
         <p className="eg-eyebrow">TRACE <i>/</i> ENTERING THE GRID</p>
-        <p className="eg-wallet mono">{short(wallet)}</p>
+        <p className="eg-wallet mono">{shortAddress(wallet)}</p>
       </div>
       <div className="eg-actions">
         {complete && <button type="button" data-primary="true" onClick={onOpenResults}>Open results</button>}
