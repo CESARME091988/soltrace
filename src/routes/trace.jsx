@@ -13,9 +13,11 @@ import TraceWorkspace from '@/components/trace/TraceWorkspace';
 import TraceFormGuide from '@/components/trace/TraceFormGuide';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { mountTraceEntity } from '@/lib/trace-entity';
+import useAvailableHeight from '@/hooks/useAvailableHeight';
 import '@/components/home/stage.css';
 import '@/components/report/report.css';
 import '@/components/trace/tracer.css';
+import '@/components/trace/entrance.css';
 
 export const Route = createFileRoute('/trace')({
   ssr: false,
@@ -42,6 +44,8 @@ function TraceLookup({ address, testTier }) {
   const [timeWindow, setTimeWindow] = useState({ from: '', to: '', startBefore: '' });
   const [focus, setFocus] = useState(null);
   const canvas = useRef(null);
+  const shell = useRef(null);
+  useAvailableHeight(shell);
   const { user, isLoadingAuth, authError, navigateToLogin, refresh } = useAuth();
   const access = useQuery({ queryKey: ['trace-access', user?.id, testTier ?? 'free-full'], enabled: !!user, queryFn: () => getTraceAccess({ data: { testTier } }) });
 
@@ -53,7 +57,7 @@ function TraceLookup({ address, testTier }) {
   const maxIndex = Math.max(0, levels.findLastIndex(level => canTraceDepth(level, maxDepth)));
   const depthLabel = traceDepthLabel(levels[Math.min(depth, maxIndex)]);
 
-  return <main className="report rwrap lookup tracer">
+  return <main ref={shell} className="tr-entrance tracer">
     <section className="tr-lookup">
       <div className="tr-lookup-visual">
         <div className="tr-lookup-entity" aria-hidden="true"><canvas ref={canvas} /></div>

@@ -171,6 +171,7 @@
 .tx-explain { margin-top: 12px; padding: 10px 12px; border-left: 2px solid #38bdf8; background: rgba(56, 189, 248, 0.06); font-size: 12.5px; line-height: 1.6; color: var(--st-text-2); }
 
 /* ---- Entering the grid ---- */
+.trace-grid-fixed { position: fixed; inset: 0; z-index: 60; }
 .trace-report-wrap { position: relative; }
 .trace-report-wrap.is-grid { min-height: 72vh; }
 .grid-stage { position: absolute; inset: 0; z-index: 6; background: #040912; overflow: hidden; }

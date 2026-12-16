@@ -1,0 +1,55 @@
+/* The investigation entrance, scoped so the report's document typography and
+   its 1120px wrapper never reach it. */
+.tr-entrance {
+  width: 100%;
+  max-width: 1560px;
+  height: var(--ws-h, auto);
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: grid;
+  align-items: stretch;
+}
+
+.tr-entrance .tr-lookup {
+  grid-template-columns: 48% 52%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  gap: 14px;
+  align-items: center;
+}
+
+.tr-entrance .tr-lookup-visual {
+  padding: 8px 12px 8px 0;
+  gap: 4px;
+  align-content: center;
+}
+
+.tr-entrance .tr-lookup-entity { height: clamp(300px, 44vh, 420px); }
+
+/* The question is its own scale: never the case-report headline. */
+.tr-entrance .tr-lookup-question {
+  margin: 8px 0 0;
+  font-size: clamp(26px, 2.2vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.tr-entrance .tr-lookup-panel {
+  margin: 10px 0;
+  padding: 18px 20px 16px;
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+}
+
+.tr-entrance .tr-lookup-panel .trace-start-eyebrow,
+.tr-entrance .tr-lookup-panel .trace-start-lede { padding: 0; margin-top: 0; }
+
+@media (max-width: 900px) {
+  .tr-entrance { height: auto; padding: 0 14px 28px; }
+  .tr-entrance .tr-lookup { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .tr-entrance .tr-lookup-entity { height: clamp(240px, 38vh, 340px); }
+  .tr-entrance .tr-lookup-panel { max-height: none; overflow: visible; }
+}

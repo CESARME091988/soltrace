@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import TraceReport from '@/components/trace/TraceReport';
+import { useNavigate } from '@tanstack/react-router';
 import GridStage from '@/components/trace/GridStage';
 import ActiveInvestigation from '@/components/trace/ActiveInvestigation';
+import InvestigationWorkspace from '@/components/trace/workspace/InvestigationWorkspace';
 import { INTRO, introFor } from '@/lib/grid-lifecycle';
+import { presentationFor } from '@/lib/workspace-state';
+import { traceMetrics } from '@/lib/trace-metrics';
 
+// The run owns two independent lifecycles: capture (the data) and presentation
+// (where the reader is). Capture finishing never moves the reader out of the
+// environment; only an explicit action does.
 export default function TraceRun({ trace, tier, allowance, canResume, saved = false, fresh = false, investigationId, name, onTrace }) {
   const { view, busy, wait, pause, resume, stop } = trace;
-  const [open, setOpen] = useState(saved);
+  const navigate = useNavigate();
+  const [stage, setStage] = useState(saved ? 'workspace' : 'capture');
   // Which introduction this run gets. A saved route is not the same thing as a
   // reopened investigation: only a run that has read no pages yet is new.
   const [intro] = useState(() => introFor({ fresh, pages: view?.pages ?? 0, busy }));
   const [gridMounted, setGridMounted] = useState(false);
   const [gridDone, setGridDone] = useState(intro !== INTRO.CINEMATIC);
-  const [minimized, setMinimized] = useState(false);
   const [reconnect, setReconnect] = useState(intro === INTRO.RECONNECT);
   const wasBusy = useRef(busy);
   const ref = useRef(null);
@@ -48,32 +54,37 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     return { peers: [...peers], stats: { in: inbound, out: outbound, bridges: 0 } };
   }, [view]);
 
-  // A run that has finished presents its report once; after that the reader's
-  // own choice decides, so the button label and the visible state agree.
-  const complete = !!view && !busy && !view.stopped && !(view.remaining > 0) && view.pages > 0;
-  useEffect(() => { if (complete) setOpen(true); }, [complete]);
+  const metrics = useMemo(() => traceMetrics(view), [view]);
 
   if (!view) return null;
 
-  function toggleReport() {
-    if (!open) requestAnimationFrame(() => {
-      ref.current?.focus({ preventScroll: true });
-      ref.current?.scrollIntoView({ block: 'start' });
-    });
-    setOpen(!open);
-  }
-
+  const presentation = presentationFor({ stage, pages: view.pages ?? 0, busy, stopped: view.stopped, remaining: view.remaining ?? 0 });
+  const exploring = presentation === 'EXPLORING' || presentation === 'DOCUMENT';
   const showGrid = gridMounted && !gridDone;
-  const showReport = view.pages > 0 && open;
+  const reportProps = {
+    reportRef: ref,
+    view,
+    name,
+    investigationId,
+    busy,
+    wait,
+    canResume,
+    pdfAllowed: tier === 'full',
+    tier,
+    onResume: resume,
+    onTrace,
+  };
+  const startAnother = () => navigate({ to: '/trace' });
 
   return <>
-    <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume}
-      onPause={pause} onResume={resume} onStop={stop} reportOpen={open} onToggleReport={toggleReport}
-      minimized={minimized} onMinimize={() => setMinimized(value => !value)}/>
     {reconnect && <p className="tr-reconnect" role="status">Reconnected to the saved run at page {view.pages}. Every page already read is still here.</p>}
-    {(showGrid || showReport) && <div className={`trace-report-wrap${showGrid ? ' is-grid' : ''}`}>
-      {showGrid && <GridStage wallet={view.root} peers={grid.peers} stats={grid.stats} running={busy} onFinish={() => { setGridDone(true); setGridMounted(false); }}/>}
-      {showReport && <TraceReport reportRef={ref} view={view} name={name} investigationId={investigationId} busy={busy} wait={wait} canResume={canResume} pdfAllowed={tier === 'full'} tier={tier} onResume={resume} onTrace={onTrace}/>}
+    {exploring
+      ? <InvestigationWorkspace view={view} name={name} metrics={metrics} presentation={presentation} busy={busy} reportProps={reportProps} initialDocument={presentation === 'DOCUMENT'} onStartAnother={startAnother}/>
+      : <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume} metrics={metrics}
+        onPause={pause} onResume={resume} onStop={stop}
+        onExplore={() => setStage('workspace')} onFullReport={() => setStage('document')} onStartAnother={startAnother}/>}
+    {showGrid && <div className="trace-grid-fixed">
+      <GridStage wallet={view.root} peers={grid.peers} stats={grid.stats} running={busy} onFinish={() => { setGridDone(true); setGridMounted(false); }}/>
     </div>}
   </>;
 }

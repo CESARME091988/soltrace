@@ -66,7 +66,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
@@ -347,6 +347,14 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // Keep an open handoff in step with the resolver: a destination that lands
   // after the dialog opened replaces the snapshot it started with.
   useEffect(() => { grokBot.refresh(grokContext); }, [grokContext, grokBot]);
+  // The workspace reads the same figures and the same selected wallet this
+  // document already holds, so no second calculation exists.
+  useEffect(() => { onGuideContext?.(guideContext); }, [guideContext, onGuideContext]);
+  useEffect(() => {
+    const flows = peer ? full.peers.get(peer) : null;
+    onSelection?.(peer ? { address: peer, label: labelFor(peer)?.entity ?? null, in: flows?.in.length ?? 0, out: flows?.out.length ?? 0 } : null);
+  }, [peer, full, labelFor, onSelection]);
+  useEffect(() => { onPriced?.(priced?.summary ?? null); }, [priced, onPriced]);
   // Opening a section from anywhere else in the document, without losing the
   // full-page view when that is the one in use.
   const focusSection = id => {
@@ -550,6 +558,22 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     traceDepthLabel(view.depth),
     `${bridged.length} bridged out`,
   ];
+
+  // Module view: the same sections the document prints, one module at a time,
+  // inside the workspace centre. Nothing here recomputes anything.
+  if (modules) {
+    const shown = modules.map(id => sections.find(section => section.id === id)).filter(Boolean);
+    return <div className="ws-module" aria-label="Investigation module">
+      {transfer && <TraceTransactionPanel wallet={view.root} transaction={transfer.row} legs={transfer.legs} leg={selectedLeg} ambiguous={transfer.ambiguous} chip={legChip} labelFor={labelFor} bridged={linkedBridged} zone={zone} onClose={closeTransfer} onSelectLeg={id => setTransfer(current => ({ ...current, legId: id, ambiguous: false }))} onFocusWallet={focusWallet} onSection={focusSection} onTrace={onTrace} onPin={investigationId && !readOnly ? pinWallet : undefined}/>}
+      {shown.length ? shown.map(section => <section key={section.id} className="ws-module-section">
+        <header>
+          <h3>{section.title}</h3>
+          <p>{day && ['counterparties', 'transfers', 'history'].includes(section.id) ? `${day} ${zoneLabel(zone)} · ${section.note}` : section.note}</p>
+        </header>
+        {section.body}
+      </section>) : <p className="ws-module-empty">This module has nothing to show for this investigation.</p>}
+    </div>;
+  }
 
   return <section ref={reportRef} id="trace-report" tabIndex={-1} className="investigation-document" aria-label="Trace document">
     <DocIdentity title={name || (partial ? 'Wallet trace · partial' : 'Wallet trace')} address={view.root} chain="Solana" label={rootLabel?.entity ?? 'No label'}
