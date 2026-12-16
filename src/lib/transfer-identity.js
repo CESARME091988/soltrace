@@ -26,6 +26,10 @@ const integerText = value => {
   return null;
 };
 
+// The exact base units a record carries, as canonical digits, or null when it
+// carries none. Used to verify the decimals a valuation was computed with.
+export const exactUnits = row => integerText(row?.units);
+
 // The transfer's own index inside its transaction: stored rows carry hop_index,
 // retrieved legs carry hopIndex, the transaction panel carries legIndex. An
 // observed zero is a real index. Anything absent, negative, fractional or

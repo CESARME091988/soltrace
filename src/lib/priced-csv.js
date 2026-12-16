@@ -69,6 +69,8 @@ export function buildPricedCsv({
     `third_party_legs,${totals.thirdPartyCount}`,
     `third_party_usd,${totals.thirdPartyUsd}`,
     `self_transfer_legs,${totals.selfCount}`,
+    `self_transfer_usd,${totals.selfUsd}`,
+    `unknown_direction_legs,${totals.unknownCount}`,
     // The denominators of every subject dollar and of the coverage figure.
     `subject_priced_legs,${totals.pricedCount}`,
     `subject_unpriced_legs,${totals.unpricedCount}`,
@@ -80,6 +82,16 @@ export function buildPricedCsv({
     `conflicting_legs,${reconcile?.conflictRows ?? totals.conflictRows ?? 0}`,
     `unresolved_legs,${reconcile?.unresolved ?? totals.unresolved ?? 0}`,
     `stored_records,${reconcile?.stored ?? totals.stored ?? rows.length}`,
+    // What the rows above are, and what they deliberately are not: a transfer
+    // whose association is unverified and a transfer whose valuations contradict
+    // each other are held out of every confirmed figure.
+    'row_population,confirmed',
+    `confirmed_transfers,${totals.confirmedTransfers ?? rows.length}`,
+    `unresolved_potential_legs,${totals.unresolvedCount ?? 0}`,
+    `unresolved_potential_usd,${totals.unresolvedPotentialUsd ?? 0}`,
+    `valuation_conflict_legs,${totals.valuationConflictCount ?? 0}`,
+    `valuation_conflict_low_usd,${totals.valuationConflictLowUsd ?? ''}`,
+    `valuation_conflict_high_usd,${totals.valuationConflictHighUsd ?? ''}`,
   ];
   return { csv: [PRICED_CSV_HEADER, ...lines, '', ...summary].join('\n'), count: rows.length };
 }

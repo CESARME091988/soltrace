@@ -221,9 +221,13 @@ await test('7. a missing transfer index never becomes index zero', () => {
   assert.equal(Object.keys(index.chips).length, 0, 'no price is attached without a location');
   assert.equal(index.reconcile.unresolved, 1);
   const prepared = prepareRows([missing], SUBJECT, () => false);
-  const totals = totalsOf(prepared.rows, prepared.churn, prepared.reconcile);
-  assert.equal(totals.grossUsd, 60, 'the value the record carries is still counted');
-  assert.equal(totals.unresolved, 1, 'and the leg is disclosed as unresolved');
+  // 2.5B.4: an unverified transfer association is potential value, never
+  // confirmed value. Its stored valuation is disclosed, not summed.
+  assert.equal(prepared.rows.length, 0, 'an unverified association is not a confirmed transfer');
+  const totals = totalsOf(prepared.rows, prepared.churn, prepared.reconcile, prepared);
+  assert.equal(totals.grossUsd, 0, 'its stored value never enters confirmed subject gross');
+  assert.equal(totals.unresolvedPotentialUsd, 60, 'the value it carries is disclosed as potential');
+  assert.equal(totals.unresolved, 1, 'and the record is disclosed as unresolved');
 });
 
 await test('8. an invalid transfer index is unresolved, never zero', () => {
@@ -406,8 +410,11 @@ await test('17. a historical row without an index falls back only on a unique tr
 
   const ambiguous = { ...same, to_address: C };
   const unmatched = reconcileRows([...resolved, ambiguous]);
-  assert.equal(unmatched.counts.unique, 3, 'a record matching no single transfer stays its own leg');
+  // 2.5B.4: it is kept, but as potential evidence: no confirmed transfer, no price.
+  assert.equal(unmatched.counts.unique, 2, 'a record matching no single transfer is not a confirmed transfer');
   assert.equal(unmatched.counts.unresolved, 1);
+  assert.equal(unmatched.potential.length, 1, 'it is preserved as potential evidence');
+  assert.equal(unmatched.potential[0].associationVerified, false);
   const index = priceIndex([...resolved, ambiguous], SUBJECT);
   assert.equal(index.chips['F:?'], undefined, 'and it is never given another transfer price');
 });

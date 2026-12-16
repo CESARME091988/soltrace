@@ -11,7 +11,7 @@ import { labelIndex } from '@/lib/entity-labels';
 import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
-import { buildValueAnalytics, prepareRows, priceIndex, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
+import { buildValueAnalytics, prepareRows, priceIndex, reconcileSummary, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
 import {
   directionOf, transferFingerprint, transferIdentity, transferLocator,
 } from '@/lib/transfer-identity';
@@ -557,7 +557,6 @@ async function labelLookup(entities) {
   return labelIndex(publicLabels.items ?? [], privateLabels.items ?? []);
 }
 
-const bridgeAddresses = new Set(bridges.flatMap(bridge => bridge.programs ?? []));
 const bridgeNameByProgram = new Map(bridges.flatMap(bridge => (bridge.programs ?? []).map(program => [program, bridge.name])));
 
 // A leg that lands at a bridge or a labeled exchange is an exit, never churn.
@@ -566,54 +565,51 @@ const exitPredicate = labels => exitFinder(
   address => bridgeNameByProgram.get(address) ?? null,
 );
 
+// The summary written when a pricing run finishes. It is built by the same
+// reconciliation every read uses, so the blob and the screen state one set of
+// figures: confirmed value only, with the withheld populations counted apart.
 async function summarize(entities, investigation, rows) {
   const wallet = investigation.wallet;
   const labels = await labelLookup(entities);
-  const perWallet = new Map();
-  const directionCounts = { in: 0, out: 0, self: 0, peer: 0, unknown: 0 };
-  let subjectUsd = 0;
-  let transactionUsd = 0;
-  let thirdPartyUsd = 0;
-  let thirdPartyCount = 0;
-  let pricedCount = 0;
-  let unpricedCount = 0;
-  let toExchangesUsd = 0;
-  let toBridgesUsd = 0;
-  for (const row of rows) {
-    const direction = directionOf(row, wallet);
-    directionCounts[direction] += 1;
-    if (row.confidence === 'unpriced') { unpricedCount += 1; continue; }
-    const value = Number(row.value_usd) || 0;
-    transactionUsd += value;
-    pricedCount += 1;
-    // A transfer between two counterparties is transaction-wide activity, never a
-    // relationship with the subject and never a per-wallet figure.
-    if (direction === 'peer') { thirdPartyUsd += value; thirdPartyCount += 1; continue; }
-    if (direction !== 'out' && direction !== 'in') continue;
-    subjectUsd += value;
-    const peer = direction === 'out' ? row.to_address : row.from_address;
-    if (!peer) continue;
-    const entry = perWallet.get(peer) ?? { address: peer, usd: 0, count: 0, cluster: labels.get(peer)?.entity ?? '' };
-    entry.usd += value;
-    entry.count += 1;
-    perWallet.set(peer, entry);
-    const label = labels.get(peer);
-    if (direction === 'out' && (label?.category === 'cex_hot' || label?.category === 'cex_deposit')) toExchangesUsd += value;
-    if (direction === 'out' && (label?.category === 'bridge' || bridgeAddresses.has(peer))) toBridgesUsd += value;
-  }
+  const decorated = rows.map(withSolSymbol);
+  const analytics = buildValueAnalytics({
+    rows: decorated,
+    wallet,
+    labelFor: address => labels.get(address) ?? null,
+    bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
+  });
+  const totals = analytics.totals;
+  const prepared = prepareRows(decorated, wallet, exitPredicate(labels));
+  const counterparties = summarizeCounterparties(prepared.rows, wallet, { churn: prepared.churn });
+  const directionCounts = {
+    in: 0, out: 0, self: 0, peer: 0, unknown: 0,
+  };
+  for (const row of prepared.rows) directionCounts[directionOf(row, wallet)] += 1;
   return {
     // Subject only: what the investigated wallet actually sent and received.
-    totalUsd: round(subjectUsd, 2),
+    totalUsd: totals.grossUsd,
     // Transaction wide: every priced leg, whoever its endpoints are.
-    transactionUsd: round(transactionUsd, 2),
-    thirdPartyUsd: round(thirdPartyUsd, 2),
-    thirdPartyCount,
+    transactionUsd: totals.transactionGrossUsd,
+    thirdPartyUsd: totals.thirdPartyUsd,
+    thirdPartyCount: totals.thirdPartyCount,
     directionCounts,
-    pricedCount,
-    unpricedCount,
-    perWallet: [...perWallet.values()].sort((a, b) => b.usd - a.usd).slice(0, 8).map(entry => ({ ...entry, usd: round(entry.usd, 2) })),
-    toExchangesUsd: round(toExchangesUsd, 2),
-    toBridgesUsd: round(toBridgesUsd, 2),
+    pricedCount: totals.pricedCount,
+    unpricedCount: totals.unpricedCount,
+    perWallet: [...counterparties.byAddress.values()]
+      .map(entry => ({
+        address: entry.address,
+        usd: round((entry.outUsd ?? 0) + (entry.inUsd ?? 0), 2),
+        count: entry.count,
+        cluster: labels.get(entry.address)?.entity ?? '',
+      }))
+      .sort((a, b) => b.usd - a.usd)
+      .slice(0, 8),
+    toExchangesUsd: totals.exitedExchangesUsd ?? 0,
+    toBridgesUsd: totals.exitedBridgesUsd ?? 0,
+    // Value held out of every figure above, and why.
+    unresolvedUsd: totals.unresolvedPotentialUsd,
+    unresolvedLegs: totals.unresolvedCount,
+    valuationConflictLegs: totals.valuationConflictCount,
     // Which trace the figures were computed from, so a longer trace can offer
     // a re-price instead of silently showing older numbers.
     tracePages: investigation.pages_done ?? 0,
@@ -766,11 +762,11 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
   const investigation = found.items?.[0];
   if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null, tokens: {}, counterparties: [], counterpartyScope: null };
-  const summary = investigation.valueMovedSummary ?? null;
-  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false, tokens: {}, counterparties: [], counterpartyScope: null };
+  const stored = investigation.valueMovedSummary ?? null;
+  if (!stored) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false, tokens: {}, counterparties: [], counterpartyScope: null };
   // The trace grew past what the figures cover (a resumed run), and the owner
   // has not yet accepted the older pricing.
-  const covered = summary.ackPages ?? summary.tracePages;
+  const covered = stored.ackPages ?? stored.tracePages;
   const stale = Number.isFinite(covered) ? (investigation.pages_done ?? 0) > covered : false;
 
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
@@ -801,6 +797,10 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     exitFinder(address => labels.get(address) ?? null, address => bridgeNameByProgram.get(address) ?? null),
   );
   const counterparties = summarizeCounterparties(prepared.rows, wallet, { churn: prepared.churn });
+  // The stored blob is a snapshot of the run that wrote it. Its dollar fields are
+  // recomputed from the stored transfer records on every read, so reopening an
+  // investigation can never present an older, unreconciled figure as current.
+  const summary = reconcileSummary(stored, analytics, [...counterparties.byAddress.values()]);
   // The same flow with the churn legs put back, so the reader can see what the
   // flash loans added. The exit figures stay churn-free in both.
   const analyticsChurn = analytics.churn?.legs > 0 ? analyticsOf(true) : null;
@@ -905,7 +905,9 @@ export async function buildCsv(base44, investigationId, ownerId) {
   const unique = prepared.rows.map(withSolSymbol);
   const { churn, churnInfo } = prepared;
   unique.sort((a, b) => (a.block_time - b.block_time) || String(a.signature).localeCompare(String(b.signature)) || (a.hop_index - b.hop_index));
-  const totals = totalsOf(unique, churn);
+  // The file states the confirmed population, and discloses the two populations
+  // held out of it, so its summary block matches the screen exactly.
+  const totals = totalsOf(unique, churn, prepared.reconcile, prepared);
   const final = traceToFinal(
     unique,
     churn,

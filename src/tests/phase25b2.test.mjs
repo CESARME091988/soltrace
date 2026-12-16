@@ -215,7 +215,7 @@ await test('10. the exported totals are the figures the application shows', () =
     assert.equal(shown[key], exported[key], `${key} is the same in the export and on screen`);
   }
   const csvSource = read('src/lib/value-moved.server.js');
-  assert.match(csvSource, /totalsOf\(unique, churn\)/, 'the CSV summary is built from the same totals');
+  assert.match(csvSource, /totalsOf\(unique, churn, prepared\.reconcile, prepared\)/, 'the CSV summary is built from the same totals and the same populations');
   assert.match(csvSource, /buildValueAnalytics\(/, 'and the screen from the same analytics');
 });
 

@@ -29,7 +29,9 @@ export const transferKey = row => dedupeKey(row);
 // location are quarantined and left without a chip, and a record whose index was
 // never observed has no location to join on, so it carries no price either.
 export function priceIndex(rows, wallet) {
-  const { legs, conflicts, counts, unresolved } = reconcileRows(rows);
+  const {
+    legs, conflicts, counts, potential, valuationConflicts,
+  } = reconcileRows(rows);
   const chips = {};
   const edges = {};
   const sources = new Set();
@@ -86,8 +88,12 @@ export function priceIndex(rows, wallet) {
     edgeTotals,
     sources: [...sources],
     ambiguous,
+    // Where the two withheld populations sit, so a surface can name them instead
+    // of silently showing fewer transfers than were stored.
+    unresolvedLocators: potential.map(transferLocator),
+    valuationConflicts: valuationConflicts.map(entry => entry.locator),
     counts: { total: (rows ?? []).length, priced: pricedCount, unpriced: unpricedCount },
-    reconcile: { ...counts, conflicts, unresolved: unresolved.length },
+    reconcile: { ...counts, conflicts, unresolved: counts.unresolved },
   };
 }
 
@@ -188,8 +194,17 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
     }
   }
   const list = entries.map(([, row]) => row);
+  // What `rows` carries is confirmed value only. These two populations are held
+  // out of every confirmed figure: a record whose transfer association could not
+  // be verified, and a transfer whose own valuations contradict each other.
+  const potential = (reconciled.potential ?? []).map(row => ({ ...row, direction: directionOf(row, wallet) }));
   return {
-    rows: list, churn, churnInfo: churnInfo(list, churn), reconcile: reconciled.counts,
+    rows: list,
+    churn,
+    churnInfo: churnInfo(list, churn),
+    reconcile: reconciled.counts,
+    potential,
+    valuationConflicts: reconciled.valuationConflicts ?? [],
   };
 }
 
@@ -231,7 +246,12 @@ export function churnInfo(rows, churn) {
 // transfer between two counterparties is transaction-wide activity, a transfer
 // from the subject to itself moves no value between parties, and a leg with a
 // missing endpoint is unknown.
-export function totalsOf(rows, churn, reconcile = null) {
+//
+// `rows` is the confirmed population. Two kinds of evidence are deliberately
+// outside it and are reported, not summed: an unverified transfer association
+// (`potential`) and a valuation whose evidence contradicts itself
+// (`valuationConflicts`). Neither can make a confirmed figure larger.
+export function totalsOf(rows, churn, reconcile = null, populations = null) {
   let netOutUsd = 0;
   let receivedUsd = 0;
   let movedOutUsd = 0;
@@ -272,6 +292,24 @@ export function totalsOf(rows, churn, reconcile = null) {
     if (direction === 'out') { outCount += 1; netOutUsd += usd; }
     if (direction === 'in') { inCount += 1; receivedUsd += usd; }
   }
+
+  // Held-back evidence: counted and valued, never added to a confirmed figure.
+  const potential = populations?.potential ?? [];
+  let unresolvedPotentialUsd = 0;
+  let unresolvedPricedCount = 0;
+  for (const row of potential) {
+    if (!isPriced(row)) continue;
+    unresolvedPricedCount += 1;
+    unresolvedPotentialUsd += usdOf(row);
+  }
+  const disputed = [];
+  for (const entry of populations?.valuationConflicts ?? []) {
+    for (const row of entry.rows ?? []) {
+      if (row.confidence === 'unpriced') continue;
+      disputed.push(Number(row.value_usd) || 0);
+    }
+  }
+
   return {
     // Subject only, churn included.
     grossUsd: round(subjectGrossUsd),
@@ -303,11 +341,22 @@ export function totalsOf(rows, churn, reconcile = null) {
     outCount,
     inCount,
     transferCount: rows.length,
+    confirmedTransfers: rows.length,
     stored: reconcile?.stored ?? rows.length,
     duplicates: reconcile?.duplicates ?? 0,
     conflictLocators: reconcile?.conflictLocators ?? 0,
     conflictRows: reconcile?.conflictRows ?? 0,
-    unresolved: reconcile?.unresolved ?? 0,
+    // Unverified transfer associations: a stored valuation, never confirmed value,
+    // so it enters no subject figure and no coverage denominator.
+    unresolved: reconcile?.unresolved ?? potential.length,
+    unresolvedCount: potential.length,
+    unresolvedPricedCount,
+    unresolvedPotentialUsd: round(unresolvedPotentialUsd),
+    // One confirmed transfer with contradicting valuations: the range is disclosed
+    // and the definitive figure is withheld until the evidence agrees.
+    valuationConflictCount: (populations?.valuationConflicts ?? []).length,
+    valuationConflictLowUsd: disputed.length ? round(Math.min(...disputed)) : null,
+    valuationConflictHighUsd: disputed.length ? round(Math.max(...disputed)) : null,
   };
 }
 
@@ -445,9 +494,9 @@ export function buildValueAnalytics({
   rows, wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false,
 }) {
   const {
-    rows: unique, churn, churnInfo: churnStats, reconcile,
+    rows: unique, churn, churnInfo: churnStats, reconcile, potential, valuationConflicts,
   } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor));
-  const totals = totalsOf(unique, churn, reconcile);
+  const totals = totalsOf(unique, churn, reconcile, { potential, valuationConflicts });
   const final = traceToFinal(unique, churn, wallet, labelFor, bridgeNameFor);
   // "Actually exited" is always churn-free, whatever the view is showing.
   totals.exitedUsd = final.usd;
@@ -580,6 +629,41 @@ export function buildValueAnalytics({
       })),
     destinations: destinations.map(group => ({ ...group, usd: round(group.usd) })),
     sparklines,
+  };
+}
+
+// A stored investigation summary is a snapshot of the run that wrote it. Every
+// dollar field is recomputed from the stored transfer records on each read, so
+// reopening an investigation can never present an older, unreconciled figure as
+// the current one. The stored blob still supplies what only it knows: when the
+// pricing ran and which trace it covered.
+export function reconcileSummary(stored, analytics, counterparties = []) {
+  if (!stored) return null;
+  const totals = analytics?.totals ?? null;
+  if (!totals) return stored;
+  const perWallet = (counterparties ?? [])
+    .map(entry => ({
+      address: entry.address,
+      usd: round((Number(entry.outUsd) || 0) + (Number(entry.inUsd) || 0)),
+      count: Number(entry.count) || 0,
+      cluster: '',
+    }))
+    .sort((a, b) => b.usd - a.usd);
+  return {
+    ...stored,
+    totalUsd: totals.grossUsd,
+    pricedCount: totals.pricedCount,
+    unpricedCount: totals.unpricedCount,
+    perWallet,
+    toExchangesUsd: totals.exitedExchangesUsd ?? stored.toExchangesUsd ?? 0,
+    toBridgesUsd: totals.exitedBridgesUsd ?? stored.toBridgesUsd ?? 0,
+    transactionGrossUsd: totals.transactionGrossUsd,
+    thirdPartyUsd: totals.thirdPartyUsd,
+    unresolvedUsd: totals.unresolvedPotentialUsd,
+    unresolvedLegs: totals.unresolvedCount,
+    valuationConflictLegs: totals.valuationConflictCount,
+    basis: 'historical',
+    source: 'reconciled',
   };
 }
 

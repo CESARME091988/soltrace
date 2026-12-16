@@ -203,6 +203,10 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
       </div>}
       <p className="vm-status">
         {pricingStatus(totals.pricedCount, totals.unpricedCount)}
+        {/* Value the reconciliation held back from every figure above, so the
+            coverage line never reads as if those records did not exist. */}
+        {totals.unresolvedCount > 0 && ` · ${totals.unresolvedCount} unresolved record${totals.unresolvedCount === 1 ? '' : 's'} (${formatUsd(totals.unresolvedPotentialUsd)} potential, not counted)`}
+        {totals.valuationConflictCount > 0 && ` · ${totals.valuationConflictCount} conflicting valuation${totals.valuationConflictCount === 1 ? '' : 's'} withheld`}
       </p>
       <MoneyFlow investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
         version={summary?.pricedAt ?? ''} hideChurn={hideChurn}
