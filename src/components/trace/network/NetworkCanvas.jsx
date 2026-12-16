@@ -155,21 +155,25 @@ function mount(canvas, dataRef) {
       const outbound = node.direction === 'out' || node.direction === 'both';
       const weight = Math.min(2.4, 0.8 + Math.sqrt(node.count ?? 1) * 0.34);
 
-      // A gentle, controlled curve away from the chord. A bidirectional pair gets
-      // two lanes, so opposite directions never share one line.
+      // A gentle, controlled curve away from the chord. One lane carries one leg,
+      // so a bidirectional pair never shares a line for opposite directions.
       const dx = point.x - subject.x;
       const dy = point.y - subject.y;
       const length = Math.hypot(dx, dy) || 1;
       const bend = Math.min(48, length * 0.09);
       const nx = -dy / length;
       const ny = dx / length;
-      const lanes = inbound && outbound ? [-3.2, 3.2] : [0];
+      const legs = [inbound && 'in', outbound && 'out'].filter(Boolean);
+      const lanes = legs.length > 1 ? [-3.2, 3.2] : [0];
 
       for (const lane of lanes) {
+        // Which leg this lane carries.
+        const leg = legs.length > 1 ? (lane < 0 ? 'in' : 'out') : legs[0] ?? null;
+        const inbound = leg === 'in';
+        const outbound = leg === 'out';
         const mx = (subject.x + point.x) / 2 + nx * (bend + lane);
         const my = (subject.y + point.y) / 2 + ny * (bend + lane);
-        const away = lane > 0;
-        const tone = inbound && outbound ? (away ? '#f05268' : '#14e8b5') : color;
+        const tone = legs.length > 1 ? (inbound ? '#14e8b5' : '#f05268') : color;
 
         ctx.globalAlpha = (dim ? 0.1 : 0.3) * Math.max(0.25, age);
         ctx.strokeStyle = tone;
@@ -183,26 +187,35 @@ function mount(canvas, dataRef) {
           const inv = 1 - share;
           return [inv * inv * subject.x + 2 * inv * share * mx + share * share * point.x, inv * inv * subject.y + 2 * inv * share * my + share * share * point.y];
         };
-        const travelling = away || (inbound && !outbound);
-        // Packets travel in the leg's own direction. Motion is a representation of
-        // observed transfers, never a claim that anything is happening now.
+        // Packets travel in the leg's own direction: from the counterparty toward
+        // the subject for an inbound leg, away from it for an outbound one.
+        // Motion is a representation of observed transfers, never of activity now.
         if (!reduced) {
-          const travel = (t * (data.running ? 0.42 : 0.24) + hash(node.id) + (away ? 0.5 : 0)) % 1;
-          const share = travelling ? 1 - travel : travel;
-          const [px, py] = place(share);
+          const travel = (t * (data.running ? 0.42 : 0.24) + hash(node.id) + (legs.length > 1 && outbound ? 0.5 : 0)) % 1;
           ctx.globalAlpha = dim ? 0.18 : 0.8;
           ctx.fillStyle = tone;
-          ctx.beginPath();
-          ctx.arc(px, py, dim ? 1 : 1.7, 0, Math.PI * 2);
-          ctx.fill();
+          const dot = (px, py) => {
+            ctx.beginPath();
+            ctx.arc(px, py, dim ? 1 : 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          };
+          if (inbound) {
+            const [px, py] = place(1 - travel);
+            dot(px, py);
+          }
+          if (outbound) {
+            const [px, py] = place(travel);
+            dot(px, py);
+          }
         }
 
         // A chevron repeats the direction without colour.
         ctx.globalAlpha = dim ? 0.14 : 0.6;
         ctx.fillStyle = tone;
         const [cx, cy] = place(0.56);
-        const ux = (dx / length) * (travelling ? 1 : -1);
-        const uy = (dy / length) * (travelling ? 1 : -1);
+        const sign = inbound && !outbound ? -1 : 1;
+        const ux = (dx / length) * sign;
+        const uy = (dy / length) * sign;
         ctx.beginPath();
         ctx.moveTo(cx + ux * 5.5, cy + uy * 5.5);
         ctx.lineTo(cx - uy * 3.2 - ux * 1.5, cy + ux * 3.2 - uy * 1.5);
@@ -403,9 +416,11 @@ function mount(canvas, dataRef) {
   let down = null;
   let moved = false;
   let pinch = null;
+  // One coordinate system for the drawing and the pointer: the canvas box.
   const local = event => {
     const rect = canvas.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const [x, y] = [event.clientX - rect.left, event.clientY - rect.top];
+    return { x, y };
   };
   const onDown = event => {
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });

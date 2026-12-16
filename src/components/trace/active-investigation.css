@@ -409,6 +409,156 @@
 
 .ai-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
+/* ---- Header: identity on the left, state and actions on the right ---- */
+.ai-top-id { min-width: 0; display: grid; gap: 2px; }
+
+.ai-top-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-capture { display: inline-flex; gap: 4px; }
+
+.ai-capture button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+  color: var(--st-text-2);
+  background: rgba(16, 24, 39, 0.9);
+}
+
+.ai-capture button:hover { border-color: #14e8b5; color: #14e8b5; }
+.ai-capture button:disabled { opacity: 0.45; }
+
+.ai-primary {
+  border: 1px solid rgba(20, 232, 181, 0.55);
+  border-radius: 9px;
+  padding: 6px 13px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #04140f;
+  background: #14e8b5;
+}
+
+/* ---- Panel: title row, the entity, then the evidence ---- */
+.ai-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.ai-panel-toggle {
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  color: var(--st-text-3);
+  background: rgba(16, 24, 39, 0.9);
+}
+
+.ai-panel-toggle:hover { border-color: #14e8b5; color: #14e8b5; }
+
+.ai-entity { position: relative; height: 64px; }
+.ai-entity canvas { display: block; width: 100%; height: 100%; }
+
+.ai-panel-body { display: grid; align-content: start; gap: 10px; min-width: 0; }
+
+/* Collapsed, the panel keeps its title row only, so the network takes the room. */
+.ai-panel[data-open="false"] { align-content: start; }
+.ai-panel[data-open="false"] .ai-entity,
+.ai-panel[data-open="false"] .ai-panel-body { display: none; }
+
+.ai-summary { display: grid; gap: 8px; }
+
+.ai-read { margin: 0; font-size: 12px; line-height: 1.55; color: var(--st-text-2); }
+
+/* A selected wallet: what the pages hold about it, in reading order. */
+.ai-selected { display: grid; gap: 8px; }
+
+.ai-selected-name {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #f1f5f9;
+  overflow-wrap: anywhere;
+}
+
+.ai-selected-address { margin: 0; min-width: 0; }
+
+.ai-selected-address .address {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: #9fe4ff;
+  background: rgba(56, 189, 248, 0.07);
+}
+
+.ai-selected-address .address .long-address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-selected-address .address svg { flex: none; width: 12px; height: 12px; }
+
+.ai-selected-meta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--st-text-3);
+}
+
+.ai-selected-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+
+.ai-selected-facts > div {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  border-radius: 9px;
+  background: rgba(15, 32, 48, 0.75);
+}
+
+.ai-selected-facts dt {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--st-text-3);
+}
+
+.ai-selected-facts dd { margin: 2px 0 0; font-size: 12.5px; color: #f1f5f9; overflow-wrap: anywhere; }
+
+.ai-selected-value { margin: 0; font-size: 11.5px; color: var(--st-text-2); }
+.ai-selected-value b { color: #14e8b5; font-weight: 600; }
+
+.ai-selected-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.ai-selected-actions button,
+.ai-selected-explorer {
+  border: 1px solid rgba(20, 232, 181, 0.26);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  color: #d9fbff;
+  background: rgba(10, 24, 32, 0.9);
+}
+
+.ai-selected-actions button:hover,
+.ai-selected-explorer:hover { border-color: #14e8b5; color: #14e8b5; }
+
+.ai-selected-explorer { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+
 @media (max-width: 1180px) {
   .ai-grid { grid-template-columns: 74fr 26fr; }
   .ai-kpis { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }

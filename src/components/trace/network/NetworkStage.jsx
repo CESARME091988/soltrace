@@ -44,7 +44,9 @@ export default function NetworkStage({ graph, running = false, selected: control
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [focusRequest, setFocusRequest] = useState(null);
   const [replay, setReplay] = useState(0);
-  const selected = controlled ?? own;
+  // A caller that passes a selection owns it, including the empty selection; a
+  // stage given none keeps its own.
+  const selected = controlled === undefined ? own : controlled;
 
   const panRef = useRef(pan);
   const zoomRef = useRef(zoom);
@@ -208,8 +210,8 @@ export default function NetworkStage({ graph, running = false, selected: control
           <button type="button" onClick={() => zoomAbout(0.9)} aria-label="Zoom out" title="Zoom out">−</button>
           <button type="button" onClick={() => zoomAbout(1.1)} aria-label="Zoom in" title="Zoom in">+</button>
         </span>
-        <button type="button" onClick={home} title="Frame the whole network">Fit</button>
-        <button type="button" disabled={!selected} onClick={() => select(null)} title="Clear the selection">Clear</button>
+        <button type="button" onClick={home} aria-label="Fit network" title="Fit network">Fit</button>
+        <button type="button" disabled={!selected} onClick={() => select(null)} aria-label="Clear selection" title="Clear selection">Clear</button>
         <button type="button" onClick={fullscreen} title="Fullscreen network">Fullscreen</button>
         <button type="button" onClick={() => setReplay(value => value + 1)} title="Replay the visualisation of the retrieved evidence">Replay</button>
       </div>

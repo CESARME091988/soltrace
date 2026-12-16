@@ -228,6 +228,27 @@ function mount(canvas, read, onScene, onDone) {
           ctx.quadraticCurveTo(mx, my, inv * inv * subject.x + 2 * inv * end * mx + end * end * point.x, inv * inv * subject.y + 2 * inv * end * my + end * end * point.y);
           ctx.stroke();
         }
+        // Once the relationships are drawn, one packet follows each leg in its own
+        // direction, the same rule the network itself uses.
+        if (!reduced && scene.index >= 4 && path > 0.5) {
+          const inbound = node.direction === 'in' || node.direction === 'both';
+          const outbound = node.direction === 'out' || node.direction === 'both';
+          if (inbound || outbound) {
+            const curveX = (subject.x + point.x) / 2 + (point.y - subject.y) * 0.09;
+            const curveY = (subject.y + point.y) / 2 - (point.x - subject.x) * 0.09;
+            const travel = (t * 0.3 + hash(node.id)) % 1;
+            const step = inbound ? 1 - travel : travel;
+            const k = 0.15 + 0.85 * step;
+            const inv = 1 - k;
+            const px = inv * inv * subject.x + 2 * inv * k * curveX + k * k * point.x;
+            const py = inv * inv * subject.y + 2 * inv * k * curveY + k * k * point.y;
+            ctx.globalAlpha = 0.7 * appear;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(px, py, 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
         const halo = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, r * 3);
         halo.addColorStop(0, `${color}55`);
         halo.addColorStop(1, `${color}00`);

@@ -83,15 +83,20 @@ export function layoutNetwork({ nodes = [], clusters = [], pinned = [], width = 
     ...clusters.map(cluster => ({ ...cluster, kind: 'cluster' })),
     ...nodes.map(node => ({ ...node, kind: 'node' })),
   ].sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || String(a.id).localeCompare(String(b.id), 'en'));
-  // A wallet promoted out of a group is placed after everything else, so promoting
-  // one never moves a node the reader was already looking at.
+  // The network is laid out from the counterparties and groups alone. A wallet
+  // promoted out of a group joins the placed items afterwards, so promoting one
+  // never moves a node the reader was already looking at.
+  const settled = items.length;
   items.push(...pinned.map(node => ({ ...node, kind: 'node', promoted: true })));
+  const promoted = items.slice(settled);
 
-  // Rings, filled by capacity.
+  // Rings, filled by capacity. Only the settled counterparties and groups take
+  // part, so the ring a wallet sits in never changes because one was promoted.
+  const settledItems = items.slice(0, settled);
   const rings = [];
-  for (let start = 0, ring = 0; start < items.length; ring += 1) {
+  for (let start = 0, ring = 0; start < settled; ring += 1) {
     const cap = capacityOf(ring);
-    rings.push({ ring: ring + 1, members: items.slice(start, start + cap) });
+    rings.push({ ring: ring + 1, members: settledItems.slice(start, start + cap) });
     start += cap;
   }
 
@@ -120,6 +125,38 @@ export function layoutNetwork({ nodes = [], clusters = [], pinned = [], width = 
 
   separate(points);
   for (const point of points) positions.set(point.id, { x: point.x, y: point.y, r: point.r, ring: point.ring });
+
+  // A promoted wallet is placed just beyond the last ring, and only it moves when
+  // it would cover something already on screen.
+  if (promoted.length) {
+    const ring = rings.length + 1;
+    const radius = base * (1 + (ring - 1) * 0.72);
+    const step = (Math.PI * 2) / promoted.length;
+    const offset = startAngle(promoted.length, ring);
+    promoted.forEach((item, index) => {
+      const point = {
+        id: item.id,
+        r: nodeRadius(item),
+        x: cx + Math.cos(offset + index * step) * radius,
+        y: cy + Math.sin(offset + index * step) * radius * squash,
+      };
+      for (let pass = 0; pass < 3; pass += 1) {
+        for (const other of positions.values()) {
+          const gap = point.r + other.r + 10;
+          const dx = point.x - other.x;
+          const dy = point.y - other.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance >= gap) continue;
+          const push = gap - distance;
+          const ux = distance > 0.001 ? dx / distance : 1;
+          const uy = distance > 0.001 ? dy / distance : 0;
+          point.x += ux * push;
+          point.y += uy * push;
+        }
+      }
+      positions.set(point.id, { x: point.x, y: point.y, r: point.r, ring });
+    });
+  }
 
   let minX = cx - subjectRadius;
   let maxX = cx + subjectRadius;

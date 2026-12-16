@@ -10,6 +10,7 @@ import { buildNetworkGraph } from '@/lib/network-graph';
 import { bridgeHops } from '@/lib/bridge-hops';
 import { poisoning, withoutRows } from '@/lib/trace-insights';
 import useAvailableHeight from '@/hooks/useAvailableHeight';
+import useLabelBook from '@/hooks/useLabelBook';
 import '@/components/trace/stage.css';
 
 // The run owns two independent lifecycles: capture (the data) and presentation
@@ -45,6 +46,9 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   const ref = useRef(null);
   const stageRef = useRef(null);
   useAvailableHeight(stageRef);
+  // Recognised entity names for the environment's network. The panel and the
+  // workspace resolve the same book, so a wallet reads the same everywhere.
+  const { labelFor } = useLabelBook();
 
   const publishPriced = useCallback(next => setPriced(previous => (sameContext(previous, next) ? previous : next)), []);
 
@@ -133,7 +137,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     <div className="trace-stage" ref={stageRef}>
       <div className="trace-stage-layer" data-stage="capture" data-active={!exploring} aria-hidden={exploring || undefined}>
         <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume} metrics={metrics}
-          priced={priced} capture={capture} checkpoint={checkpoint}
+          priced={priced} capture={capture} checkpoint={checkpoint} labelFor={labelFor}
           onPause={pause} onResume={resume} onStop={stop} onModule={openModule}
           onExplore={() => setStage('workspace')} onFullReport={() => setStage('document')} onStartAnother={startAnother}/>
       </div>

@@ -34,7 +34,7 @@ const CLASSIFICATION = {
 // dominant surface, TRACE beside it, and one row of status and actions. The
 // network's own toolbar holds the camera and replay controls, so no action appears
 // twice.
-export default function ActiveInvestigation({ view, name, tier, allowance, busy, wait, canResume, metrics, priced, capture, checkpoint, labelFor, onPause, onResume, onStop, onModule, onExplore, onFullReport, onStartAnother }) {
+export default function ActiveInvestigation({ view, name, busy, wait, canResume, metrics, priced, capture, checkpoint, labelFor, onPause, onResume, onStop, onModule, onExplore, onFullReport, onStartAnother }) {
   const [elapsed, setElapsed] = useState(0);
   const [minimized, setMinimized] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -230,8 +230,6 @@ export default function ActiveInvestigation({ view, name, tier, allowance, busy,
               <dd className="mono">{value}</dd>
             </div>)}
           </dl>
-
-          {!tier && allowance && <p className="ai-note">Free preview: {allowance.pagesUsed} of {allowance.pages} pages used.</p>}
         </div>
       </aside>
     </div>
