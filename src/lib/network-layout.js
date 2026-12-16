@@ -25,7 +25,7 @@ export function nodeRadius(item) {
 // Rings are filled by angular capacity: a node takes the arc its own diameter
 // needs, and a new ring starts when the current one is full. Deterministic, so a
 // re-render, a resize or a new page never reshuffles the network.
-export function layoutNetwork({ nodes = [], clusters = [], width = 900, height = 600, subjectRadius = 46 } = {}) {
+export function layoutNetwork({ nodes = [], clusters = [], pinned = [], width = 900, height = 600, subjectRadius = 46 } = {}) {
   const cx = width / 2;
   const cy = height / 2;
   const positions = new Map([[ 'subject', { x: cx, y: cy, r: subjectRadius, ring: 0 } ]]);
@@ -33,6 +33,9 @@ export function layoutNetwork({ nodes = [], clusters = [], width = 900, height =
     ...clusters.map(cluster => ({ ...cluster, kind: 'cluster' })),
     ...nodes.map(node => ({ ...node, kind: 'node' })),
   ].sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || String(a.id).localeCompare(String(b.id), 'en'));
+  // A wallet promoted out of a group is placed after everything else, so promoting
+  // one never moves a node the reader was already looking at.
+  items.push(...pinned.map(node => ({ ...node, kind: 'node', promoted: true })));
 
   const minDim = Math.min(width, height);
   let radius = Math.max(minDim * 0.26, subjectRadius + 64);
@@ -85,4 +88,25 @@ export function pointInView(point, camera, width, height) {
   const x = width / 2 + (point.x - width / 2 + camera.x) * camera.zoom;
   const y = height / 2 + (point.y - height / 2 + camera.y) * camera.zoom;
   return { x, y, r: point.r * camera.zoom };
+}
+
+// The pan that puts a wallet at the centre of the frame, so focusing a node and
+// then hit testing agree on where it ended up.
+export function centerOn(point, width, height) {
+  return { x: width / 2 - point.x, y: height / 2 - point.y };
+}
+
+// Pointer hit testing in the canvas's own coordinates. The same layout, camera and
+// frame size that draw the network answer the click, so a resize, a pan, a zoom or
+// fullscreen cannot leave the two disagreeing.
+export function pickNode(positions, camera, width, height, x, y, { skip = ['subject'] } = {}) {
+  let best = null;
+  for (const [id, point] of positions ?? []) {
+    if (skip.includes(id)) continue;
+    const at = pointInView(point, camera, width, height);
+    const distance = Math.hypot(at.x - x, at.y - y);
+    const reach = Math.max(10, at.r + 6);
+    if (distance <= reach && (!best || distance < best.distance)) best = { id, distance };
+  }
+  return best;
 }

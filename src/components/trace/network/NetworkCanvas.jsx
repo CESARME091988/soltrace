@@ -190,6 +190,14 @@ function mount(canvas, dataRef) {
       ctx.textAlign = 'center';
       ctx.fillText(String(cluster.members.length), point.x, point.y + 3);
       ctx.textAlign = 'left';
+      if (selected === cluster.id) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, Math.max(8, point.r) + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
     }
 

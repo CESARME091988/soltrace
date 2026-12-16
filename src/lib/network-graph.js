@@ -112,13 +112,17 @@ export function sizedNodes(nodes, sizeBy = 'transfers') {
 
 // Everything above the display limit is grouped, never dropped: each cluster keeps
 // its member addresses, so every retrieved relationship stays reachable.
-export function aggregateNodes(nodes, { limit = 120 } = {}) {
+export function aggregateNodes(nodes, { limit = 120, maxClusters = 24 } = {}) {
   const ranked = [...nodes].sort((a, b) => b.count - a.count || a.address.localeCompare(b.address, 'en'));
   const shown = ranked.slice(0, Math.max(0, limit));
   const rest = ranked.slice(limit);
   const clusters = [];
-  for (let i = 0; i < rest.length; i += 12) {
-    const members = rest.slice(i, i + 12);
+  // A large investigation is grouped into a bounded number of clusters, so the
+  // canvas never fills with cluster marks. No member is dropped: each cluster
+  // keeps the addresses it holds.
+  const per = Math.max(12, Math.ceil(rest.length / Math.max(1, maxClusters)));
+  for (let i = 0; i < rest.length; i += per) {
+    const members = rest.slice(i, i + per);
     clusters.push({
       id: `cluster-${clusters.length + 1}`,
       kind: 'cluster',
@@ -135,3 +139,19 @@ export function aggregateNodes(nodes, { limit = 120 } = {}) {
 
 // What a relationship is called in words, so colour is never the only signal.
 export const directionText = direction => DIRECTION_LABEL[direction] ?? DIRECTION_LABEL.unknown;
+
+// The accessible evidence list, as one row per wallet. Shown and grouped nodes are
+// the two halves of one partition, and the de-duplication here means a wallet that
+// is temporarily promoted out of its group still appears exactly once.
+export function evidenceRows({ shown = [], clusters = [] } = {}) {
+  const rows = [];
+  const seen = new Set();
+  const add = (node, clusterId) => {
+    if (!node || typeof node.id !== 'string' || seen.has(node.id)) return;
+    seen.add(node.id);
+    rows.push({ node, clusterId });
+  };
+  for (const node of shown) add(node, null);
+  for (const cluster of clusters) for (const node of cluster.nodes ?? []) add(node, cluster.id);
+  return rows;
+}

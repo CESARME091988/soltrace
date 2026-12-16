@@ -4,7 +4,7 @@ import NetworkLegend from '@/components/trace/network/NetworkLegend';
 import NetworkEvidenceList from '@/components/trace/network/NetworkEvidenceList';
 import NetworkTraceGuide from '@/components/trace/network/NetworkTraceGuide';
 import { aggregateNodes, sizedNodes } from '@/lib/network-graph';
-import { fitCamera, layoutNetwork, pointInView } from '@/lib/network-layout';
+import { centerOn, fitCamera, layoutNetwork, pickNode } from '@/lib/network-layout';
 import '@/components/trace/network/network.css';
 
 // The interactive network.
@@ -13,6 +13,10 @@ import '@/components/trace/network/network.css';
 // that are array lengths, and one edge per observed direction. Above the display
 // limit the remainder is grouped and disclosed, never dropped, and the accessible
 // list holds every retrieved address including the grouped ones.
+//
+// One frame size governs everything: the layout, the camera, the pointer hit test
+// and fullscreen all read the canvas viewport, which is measured on its own and
+// never includes the footer or the evidence list.
 
 const SIZE_METRICS = [
   ['transfers', 'Transfers'],
@@ -20,18 +24,31 @@ const SIZE_METRICS = [
   ['value', 'USD value'],
 ];
 
+const TWEEN_MS = 420;
+
 export default function NetworkStage({ graph, running = false, selected: controlled = null, onSelect }) {
-  const wrap = useRef(null);
+  const frame = useRef(null);
+  const tween = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [sizeBy, setSizeBy] = useState('transfers');
   const [own, setOwn] = useState(null);
+  // A selected wallet that is grouped is promoted into the graph, so a focus
+  // action always has a position to move to. Its cluster keeps its membership.
+  const [promotedId, setPromotedId] = useState(null);
+  const [openCluster, setOpenCluster] = useState(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [focusRequest, setFocusRequest] = useState(null);
   const [replay, setReplay] = useState(0);
   const selected = controlled ?? own;
 
+  const panRef = useRef(pan);
+  const zoomRef = useRef(zoom);
+  panRef.current = pan;
+  zoomRef.current = zoom;
+
   useEffect(() => {
-    const element = wrap.current;
+    const element = frame.current;
     if (!element) return undefined;
     const observer = new ResizeObserver(entries => {
       const box = entries[0].contentRect;
@@ -46,43 +63,79 @@ export default function NetworkStage({ graph, running = false, selected: control
   const limit = size.width && size.width < 720 ? 48 : 120;
   const sized = useMemo(() => sizedNodes(graph?.nodes ?? [], sizeBy), [graph, sizeBy]);
   const view = useMemo(() => aggregateNodes(sized, { limit }), [sized, limit]);
+  const byId = useMemo(() => new Map(sized.map(node => [node.id, node])), [sized]);
+  const promoted = useMemo(() => {
+    if (!promotedId) return null;
+    if (view.shown.some(node => node.id === promotedId)) return null;
+    return byId.get(promotedId) ?? null;
+  }, [promotedId, view, byId]);
+  const pinned = useMemo(() => (promoted ? [{ ...promoted, promoted: true }] : []), [promoted]);
   const layout = useMemo(() => layoutNetwork({
     nodes: view.shown,
     clusters: view.clusters,
+    pinned,
     width: size.width || 900,
     height: size.height || 600,
-  }), [view, size]);
+  }), [view, pinned, size]);
+  const drawn = useMemo(() => (pinned.length ? [...view.shown, ...pinned] : view.shown), [view, pinned]);
   const fit = useMemo(() => fitCamera(layout, { width: size.width || 900, height: size.height || 600 }), [layout, size]);
   const camera = useMemo(() => ({ x: pan.x, y: pan.y, zoom: fit.zoom * zoom }), [pan, fit, zoom]);
 
+  // Camera movement is a short eased pan, so a focus reads as the network turning
+  // toward the wallet instead of jumping. Reduced motion lands immediately.
+  const animateTo = useCallback((target, targetZoom) => {
+    cancelAnimationFrame(tween.current);
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (reduce) { setPan(target); setZoom(targetZoom); return; }
+    const from = { ...panRef.current };
+    const fromZoom = zoomRef.current;
+    const start = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - start) / TWEEN_MS);
+      const ease = 1 - (1 - k) ** 3;
+      setPan({ x: from.x + (target.x - from.x) * ease, y: from.y + (target.y - from.y) * ease });
+      setZoom(fromZoom + (targetZoom - fromZoom) * ease);
+      if (k < 1) tween.current = requestAnimationFrame(step);
+    };
+    tween.current = requestAnimationFrame(step);
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(tween.current), []);
+
   const select = useCallback(id => {
-    setOwn(id);
-    onSelect?.(id);
-  }, [onSelect]);
+    const next = id ?? null;
+    setOwn(next);
+    onSelect?.(next);
+    if (!next) { setPromotedId(null); setOpenCluster(null); return; }
+    const cluster = view.clusters.find(item => item.id === next);
+    // A cluster is not a wallet: selecting one opens its members instead of
+    // pretending it has a wallet's relationships.
+    if (cluster) { setOpenCluster(cluster.id); return; }
+    const node = byId.get(next);
+    if (!node) return;
+    setOpenCluster(null);
+    setPromotedId(view.shown.some(item => item.id === next) ? null : next);
+    setFocusRequest(next);
+  }, [view, byId, onSelect]);
 
-  const hitTest = useCallback((x, y) => {
-    let best = null;
-    for (const [id, point] of layout.positions) {
-      if (id === 'subject') continue;
-      const at = pointInView(point, camera, size.width || 900, size.height || 600);
-      const distance = Math.hypot(at.x - x, at.y - y);
-      if (distance <= Math.max(10, at.r + 6) && (!best || distance < best.distance)) best = { id, distance };
-    }
-    return best?.id ?? null;
-  }, [layout, camera, size]);
-
-  const focus = useCallback(address => {
-    const point = layout.positions.get(address);
+  // The camera moves once the node it aims at exists in the layout, which is the
+  // render after a grouped wallet is promoted.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const point = layout.positions.get(focusRequest);
     if (!point) return;
-    setPan({ x: (size.width || 900) / 2 - point.x, y: (size.height || 600) / 2 - point.y });
-    setZoom(1.35);
-    select(address);
-  }, [layout, size, select]);
+    animateTo(centerOn(point, size.width || 900, size.height || 600), 1.35);
+    setFocusRequest(null);
+  }, [focusRequest, layout, size, animateTo]);
 
-  const home = () => { setPan({ x: 0, y: 0 }); setZoom(1); };
+  // Returning to the complete network: the whole graph is framed again and a
+  // promoted wallet goes back to its group. The selection itself is kept.
+  const home = () => {
+    setPromotedId(null);
+    animateTo({ x: 0, y: 0 }, 1);
+  };
 
   const fullscreen = () => {
-    const element = wrap.current;
+    const element = frame.current;
     if (!element) return;
     if (document.fullscreenElement) document.exitFullscreen?.();
     else element.requestFullscreen?.();
@@ -91,7 +144,7 @@ export default function NetworkStage({ graph, running = false, selected: control
   const dataRef = useRef({});
   dataRef.current = {
     subjectAddress: graph?.root ?? null,
-    nodes: view.shown,
+    nodes: drawn,
     clusters: view.clusters,
     layout,
     camera,
@@ -100,22 +153,25 @@ export default function NetworkStage({ graph, running = false, selected: control
     replayKey: replay,
     onPan: (dx, dy) => setPan(current => ({ x: current.x + dx / camera.zoom, y: current.y + dy / camera.zoom })),
     onZoom: delta => setZoom(current => Math.min(3, Math.max(0.45, current * (delta > 0 ? 0.92 : 1.08)))),
-    onPick: (x, y) => { const id = hitTest(x, y); if (id) select(id); },
+    onPick: (x, y) => {
+      const hit = pickNode(layout.positions, camera, size.width || 900, size.height || 600, x, y);
+      if (hit) select(hit.id);
+    },
   };
 
   const counts = graph?.counts ?? { discovered: 0, transactions: 0 };
   const empty = counts.discovered === 0;
+  const openMembers = openCluster ? view.clusters.find(cluster => cluster.id === openCluster)?.members.length ?? 0 : 0;
 
-  return <div className="ns-stage" ref={wrap}>
-    <div className="ns-canvas-wrap">
+  return <div className="ns-stage">
+    <div className="ns-canvas-wrap" ref={frame}>
       <NetworkCanvas dataRef={dataRef} label="Investigation network"/>
       {empty && <p className="ns-empty">No direct counterparty appears in the pages read. The subject wallet is shown alone; nothing has been added to fill the frame.</p>}
       <div className="ns-controls">
         <button type="button" onClick={() => setZoom(current => Math.max(0.45, current * 0.9))} aria-label="Zoom out">−</button>
         <button type="button" onClick={() => setZoom(current => Math.min(3, current * 1.1))} aria-label="Zoom in">+</button>
         <button type="button" onClick={home}>Fit network</button>
-        <button type="button" disabled={!selected} onClick={() => focus(selected)}>Focus selected</button>
-        <button type="button" onClick={home}>Return to subject</button>
+        <button type="button" disabled={!selected} onClick={() => select(null)}>Clear selection</button>
         <button type="button" onClick={fullscreen}>Fullscreen</button>
         <button type="button" onClick={() => setReplay(value => value + 1)}>Replay visualization</button>
       </div>
@@ -128,6 +184,8 @@ export default function NetworkStage({ graph, running = false, selected: control
         {' · '}<b>{view.counts.displayed}</b> displayed
         {view.counts.aggregated > 0 && <span data-tone="warn"> · {view.counts.aggregated} grouped</span>}
         {' · '}<b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'}
+        {promoted && <span data-tone="note"> · selected wallet shown from its group</span>}
+        {openCluster && <span data-tone="note"> · group open: {openMembers} wallets</span>}
       </p>
       <fieldset className="ns-size">
         <legend>Node size</legend>
@@ -136,7 +194,13 @@ export default function NetworkStage({ graph, running = false, selected: control
           title={id === 'value' && !graph?.hasValue ? 'No priced legs in this capture yet, so value cannot size a node.' : undefined}
           onClick={() => setSizeBy(id)}>{label}</button>)}
       </fieldset>
-      <NetworkEvidenceList nodes={sized} clusters={view.clusters} selected={selected} onSelect={select}/>
+      <NetworkEvidenceList
+        shown={view.shown}
+        clusters={view.clusters}
+        selected={selected}
+        openCluster={openCluster}
+        onCluster={setOpenCluster}
+        onSelect={select}/>
     </div>
   </div>;
 }

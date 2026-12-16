@@ -130,6 +130,11 @@
 
 .ns-counts b { color: #e2e8f0; font-weight: 600; }
 .ns-counts span[data-tone="warn"] { color: #f5b942; }
+.ns-counts span[data-tone="note"] { color: #7fd7ff; }
+
+/* Fullscreen shows the canvas and its controls only, measured as its own frame. */
+.ns-canvas-wrap:fullscreen { background: #04070f; }
+.ns-canvas-wrap:fullscreen .ns-canvas { height: 100%; }
 
 .ns-size {
   display: flex;
@@ -173,9 +178,20 @@
   color: #7fd7ff;
 }
 
+.ns-list-body { display: grid; gap: 10px; margin-top: 8px; }
+
+.ns-group-heading {
+  margin: 0 0 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7c8ba1;
+}
+
 .ns-list ul {
   list-style: none;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   max-height: 168px;
   overflow-y: auto;
@@ -184,28 +200,80 @@
   gap: 2px;
 }
 
-.ns-list li button {
+.ns-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.ns-entry {
+  display: grid;
+  gap: 1px;
   width: 100%;
   padding: 5px 7px;
   border: 1px solid transparent;
   border-radius: 7px;
   text-align: left;
-  font-size: 11px;
-  color: #cbd5e1;
   background: transparent;
 }
 
-.ns-list li button:hover { border-color: rgba(56, 189, 248, 0.35); }
-.ns-list li button[aria-current="true"] { border-color: rgba(255, 255, 255, 0.5); color: #ffffff; background: rgba(255, 255, 255, 0.06); }
-.ns-list li button:focus-visible { outline: 2px solid #14e8b5; outline-offset: 1px; }
+.ns-entry:hover { border-color: rgba(56, 189, 248, 0.35); }
+.ns-entry[aria-current="true"] { border-color: rgba(255, 255, 255, 0.5); background: rgba(255, 255, 255, 0.06); }
+.ns-entry:focus-visible { outline: 2px solid #14e8b5; outline-offset: 1px; }
 
-.ns-list .ns-address { font-family: var(--font-mono); overflow-wrap: anywhere; }
-.ns-list .ns-counts-cell { font-family: var(--font-mono); font-size: 10px; color: #94a3b8; }
-.ns-list .ns-dir { font-size: 10px; color: #7fd7ff; }
-.ns-list .ns-cluster-head { margin: 8px 0 2px; font-size: 10px; color: #c4a4ff; }
+.ns-entry-label { font-size: 11px; color: #e2e8f0; }
+.ns-entry-address { font-family: var(--font-mono); font-size: 10px; color: #94a3b8; overflow-wrap: anywhere; }
+.ns-entry[aria-current="true"] .ns-entry-address { color: #d9fbff; }
+.ns-entry-meta { font-family: var(--font-mono); font-size: 9.5px; color: #7c8ba1; }
+
+.ns-entry-copy {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 6px;
+  color: #94a3b8;
+  background: rgba(10, 18, 28, 0.9);
+}
+
+.ns-entry-copy:hover { border-color: #14e8b5; color: #14e8b5; }
+.ns-entry-copy:focus-visible { outline: 2px solid #14e8b5; outline-offset: 1px; }
+
+.ns-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 7px;
+  text-align: left;
+  font-size: 10.5px;
+  color: #c4a4ff;
+  background: rgba(56, 189, 248, 0.06);
+}
+
+.ns-group-toggle svg { transition: transform 0.15s ease; flex: none; }
+.ns-group[data-open] .ns-group-toggle { border-color: rgba(56, 189, 248, 0.5); }
+.ns-group[data-open] .ns-group-toggle svg { transform: rotate(90deg); }
+.ns-group-toggle:focus-visible { outline: 2px solid #14e8b5; outline-offset: 1px; }
+
+.ns-group-meta { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: #7c8ba1; }
+.ns-group ul { margin: 4px 0 6px; padding-left: 6px; border-left: 1px solid rgba(56, 189, 248, 0.2); }
+
+.ns-more {
+  margin-top: 6px;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 7px;
+  padding: 3px 9px;
+  font-size: 10.5px;
+  color: #aab6c8;
+  background: rgba(10, 18, 28, 0.9);
+}
+
+.ns-more:hover { border-color: #14e8b5; color: #14e8b5; }
 
 /* TRACE stays present beside the evidence, always distinguishable from the
    subject node at the centre. */
