@@ -79,11 +79,16 @@ export function mountTraceEntity(c) {
     frame = requestAnimationFrame(loop);
   }
 
+  // Never draw inside a ResizeObserver delivery: resizing the canvas backing
+  // store there re-triggers the observer and the browser reports a loop.
   function sync() {
     cancelAnimationFrame(frame);
+    frame = 0;
     if (!visible || document.hidden) return;
-    draw(performance.now() / 1000);
-    if (!motion.matches) frame = requestAnimationFrame(loop);
+    frame = requestAnimationFrame(() => {
+      draw(performance.now() / 1000);
+      if (!motion.matches) frame = requestAnimationFrame(loop);
+    });
   }
 
   const size = new ResizeObserver(sync);
