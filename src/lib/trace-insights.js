@@ -2,6 +2,7 @@ import { formatUnits } from '@/components/Amount';
 import { tokenName } from '@/lib/trace-model';
 import { matchBridge, orderDestination } from '@/lib/bridges';
 import { isCexCategory } from '@/lib/entity-labels';
+import { WRAPPED_SOL_MINT } from '@/lib/known-accounts';
 
 const stables = new Set([
   'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
@@ -40,6 +41,22 @@ export const formatUsd = value => value == null
     : `$${value.toLocaleString('en-US', { maximumFractionDigits: 4 })}`;
 
 export const amountText = (units, decimals, token) => `${formatUnits(units, decimals)} ${tokenName(token)}`;
+
+// The tokens a wallet actually traded, busiest first: SOL, wrapped SOL and
+// stablecoins are never the token contract of a trace.
+export const tradedMints = (peers, count = 5) => {
+  const counts = new Map();
+  for (const [, flows] of peers) {
+    for (const dir of ['in', 'out']) {
+      for (const item of flows[dir]) {
+        const mint = item.token;
+        if (!mint || mint === 'SOL' || mint === WRAPPED_SOL_MINT || isStable(mint) || String(mint).length < 32) continue;
+        counts.set(mint, (counts.get(mint) ?? 0) + 1);
+      }
+    }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, count).map(([mint]) => mint);
+};
 
 // ── bridges ────────────────────────────────────────────────
 export function bridgedOut(view) {

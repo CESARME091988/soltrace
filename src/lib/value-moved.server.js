@@ -193,6 +193,23 @@ async function resolveTokenMeta(entities, mint) {
   return meta;
 }
 
+// Symbols for the few mints a handoff brief names, so the token contract line
+// reads "$TRACE" instead of a truncated address. Cached in TokenMeta like every
+// other lookup.
+export async function resolveMintSymbols(base44, mints) {
+  const entities = base44.asServiceRole.entities;
+  const out = {};
+  for (const mint of mints) {
+    try {
+      const meta = await resolveTokenMeta(entities, mint);
+      const symbol = String(meta?.symbol ?? '');
+      if (!symbol || /^[A-Za-z0-9]{4}…[A-Za-z0-9]{4}$/.test(symbol)) continue;
+      out[mint] = { symbol, name: meta.name || '' };
+    } catch { /* an unnamed mint is left out, never guessed */ }
+  }
+  return out;
+}
+
 // Rows priced before their token had a name carry the short mint as the symbol.
 // Their metadata is resolved here (and cached) so the donut, the table, the
 // filters, the graph edges and the CSV all read the same symbol and name.
@@ -707,9 +724,9 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const entities = base44.asServiceRole.entities;
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
   const investigation = found.items?.[0];
-  if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null };
+  if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null, tokens: {} };
   const summary = investigation.valueMovedSummary ?? null;
-  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false };
+  if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false, tokens: {} };
   // The trace grew past what the figures cover (a resumed run), and the owner
   // has not yet accepted the older pricing.
   const covered = summary.ackPages ?? summary.tracePages;
@@ -770,7 +787,12 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   // The same flow with the churn legs put back, so the reader can see what the
   // flash loans added. The exit figures stay churn-free in both.
   const analyticsChurn = analytics.churn?.legs > 0 ? analyticsOf(true) : null;
-  return { summary, chips, edgeTotals, stale, analytics, analyticsChurn, wallet, sources: [...sources], counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
+  const tokens = {};
+  for (const row of rows) {
+    if (!row.mint || tokens[row.mint] || !row.symbol) continue;
+    tokens[row.mint] = { symbol: row.symbol, name: row.token_name || '' };
+  }
+  return { summary, chips, edgeTotals, stale, analytics, analyticsChurn, wallet, tokens, sources: [...sources], counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
 }
 
 // Keep the figures as they are for the current trace: the offer to re-price is

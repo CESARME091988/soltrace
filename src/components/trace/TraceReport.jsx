@@ -25,13 +25,13 @@ import TraceBridges from '@/components/trace/TraceBridges';
 import TraceTimeline from '@/components/trace/TraceTimeline';
 import CasePanel from '@/components/trace/CasePanel';
 import TraceCaseExport from '@/components/trace/TraceCaseExport';
-import { bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps, usdValue } from '@/lib/trace-insights';
+import { bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps, tradedMints, usdValue } from '@/lib/trace-insights';
 import { bridgeHops, applyEnrichment, outboundHops, inboundHops } from '@/lib/bridge-hops';
 import useBridgeEnrichment from '@/hooks/useBridgeEnrichment';
 import { counterpartyForwarding } from '@/lib/trace-forwarding';
 import { buildCaseReport } from '@/lib/case-report';
 import { getCaseData, saveCaseFile, addCaseEvent, deleteCaseEvent } from '@/lib/case-data';
-import { getValueMoved } from '@/lib/value-moved';
+import { getTokenSymbols, getValueMoved } from '@/lib/value-moved';
 import ValueMovedCard from '@/components/trace/ValueMovedCard';
 import PricedTransfersTable from '@/components/trace/PricedTransfersTable';
 import { addPrivateLabel, deletePrivateLabel } from '@/lib/labels';
@@ -232,6 +232,17 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   }
 
   const rootLabel = labelFor(view.root);
+  // The brief names the traded token with its symbol, so the mint is resolved
+  // once per trace instead of printed as a truncated address.
+  const symbolMints = useMemo(() => tradedMints(full.peers, 3), [full]);
+  const symbolsQuery = useQuery({
+    queryKey: ['token-symbols', symbolMints.join(',')],
+    queryFn: () => getTokenSymbols({ data: { mints: symbolMints } }),
+    enabled: symbolMints.length > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const tokenSymbols = useMemo(() => ({ ...(priced?.tokens ?? {}), ...(symbolsQuery.data ?? {}) }), [priced, symbolsQuery.data]);
   const grokContext = useMemo(() => buildGrokContext({
     view: clean,
     findings: full,
@@ -241,7 +252,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     name,
     partial,
     crossChain: { rows: crossChainState.rows, wallets: crossChainState.wallets },
-  }), [clean, full, entries, linkedHops, labelFor, name, partial, crossChainState.rows, crossChainState.wallets]);
+    tokenSymbols,
+  }), [clean, full, entries, linkedHops, labelFor, name, partial, crossChainState.rows, crossChainState.wallets, tokenSymbols]);
   // Keep an open handoff in step with the resolver: a destination that lands
   // after the dialog opened replaces the snapshot it started with.
   useEffect(() => { grokBot.refresh(grokContext); }, [grokContext, grokBot]);

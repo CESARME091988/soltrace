@@ -1,49 +1,27 @@
 import { formatUnits } from '@/components/Amount';
 import { grokWalletUrl, stampUtc } from '@/lib/grok-bot';
-import { isStable } from '@/lib/trace-insights';
-import { tokenName } from '@/lib/trace-model';
+import { tradedMints } from '@/lib/trace-insights';
+import { tokenName, tokenSymbol } from '@/lib/trace-model';
 import { exitKey } from '@/lib/cross-chain';
+import { clusterWallets } from '@/lib/cluster-wallets';
+import { knownTag } from '@/lib/known-accounts';
 
 const entityName = (labelFor, address) => labelFor?.(address)?.entity ?? '';
-
-// Program accounts are not counterparties. A cluster list built from them says
-// nothing about who the subject actually transacts with.
-const PROGRAM_ACCOUNTS = new Set([
-  '11111111111111111111111111111111',
-  'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
-  'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
-  'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
-  'ComputeBudget111111111111111111111111111111',
-  'So11111111111111111111111111111111111111112',
-]);
-const PROGRAM_CATEGORIES = new Set(['bridge', 'dex_pool', 'protocol']);
-
-function bridgePrograms(hops) {
-  const accounts = new Set();
-  for (const hop of hops) {
-    if (hop.program) accounts.add(hop.program);
-    for (const program of hop.bridge?.programs ?? []) accounts.add(program);
-    for (const program of hop.bridge?.transferPrograms ?? []) accounts.add(program);
-  }
-  return accounts;
-}
+const tagOf = address => knownTag(address);
 
 // Everything the brief and the JSON snapshot need, read from the trace that is
 // already on screen. Nothing here fetches or publishes anything.
-export function buildGrokContext({ view, findings, entries = [], hops = [], labelFor, name, partial, crossChain }) {
+export function buildGrokContext({ view, findings, entries = [], hops = [], labelFor, name, partial, crossChain, tokenSymbols = null }) {
   let funding = null;
-  const mints = new Map();
   for (const [address, flows] of findings.peers) {
     for (const dir of ['in', 'out']) {
       for (const item of flows[dir]) {
-        if (item.token !== 'SOL' && !isStable(item.token) && String(item.token).length >= 32) {
-          mints.set(item.token, (mints.get(item.token) ?? 0) + 1);
-        }
         if (dir !== 'in' || !(item.t.time > 0)) continue;
         if (!funding || item.t.time < funding.time) {
           funding = {
             address,
             label: entityName(labelFor, address),
+            tag: tagOf(address),
             time: item.t.time,
             at: stampUtc(item.t.time),
             amount: `${formatUnits(item.units, item.decimals)} ${tokenName(item.token)}`,
@@ -53,22 +31,13 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
     }
   }
 
-  const programSet = bridgePrograms(hops);
-  const clusters = [...findings.peers]
-    .filter(([address]) => {
-      const category = labelFor?.(address)?.category ?? '';
-      return !PROGRAM_ACCOUNTS.has(address) && !PROGRAM_CATEGORIES.has(category) && !programSet.has(address);
-    })
-    .map(([address, flows]) => ({
-      address,
-      label: entityName(labelFor, address),
-      category: labelFor?.(address)?.category ?? '',
-      count: flows.in.length + flows.out.length,
-      inbound: flows.in.length,
-      outbound: flows.out.length,
-    }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 6);
+  // The token the wallet actually traded: the busiest mint that is not SOL,
+  // wrapped SOL or a stablecoin.
+  const tokenCA = tradedMints(findings.peers, 1)[0] ?? '';
+
+  // Service and protocol accounts are reported separately: they are never part
+  // of the cluster of wallets that could be linked to the subject.
+  const { cluster: clusters, service: serviceAccounts } = clusterWallets({ view, peers: findings.peers, labelFor, hops, limit: 6 });
 
   const outbound = hops.filter(hop => hop.direction !== 'in');
   // Destinations come from the resolver state the cross-chain panel reads, not
@@ -132,7 +101,10 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
     wallet: view.root,
     name: name || '',
     label: entityName(labelFor, view.root),
-    tokenCA: [...mints].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '',
+    walletTag: tagOf(view.root),
+    tokenCA,
+    tokenSymbol: tokenCA ? (typeof tokenSymbols?.[tokenCA] === 'string' ? tokenSymbols[tokenCA] : tokenSymbols?.[tokenCA]?.symbol) || tokenSymbol(tokenCA) || '' : '',
+    serviceAccounts,
     url: grokWalletUrl(view.root),
     stats: {
       pages: view.pages,
@@ -142,6 +114,7 @@ export function buildGrokContext({ view, findings, entries = [], hops = [], labe
     funder: funding ? {
       address: funding.address,
       label: funding.label,
+      tag: funding.tag,
       at: funding.at,
       amount: funding.amount,
       note: 'Earliest inflow observed within the fetched trace window, not the wallet history before it.',

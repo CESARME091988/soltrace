@@ -86,15 +86,23 @@ const groundRules = [
   'Describe what was observed. Do not state or imply that anyone committed a crime or attribute off-chain identity without a verified public source.',
 ];
 
+const named = entry => {
+  const name = entry?.label || entry?.tag || '';
+  return name ? ` (${name})` : '';
+};
+
 export function buildGrokBrief(context, presetId) {
   const preset = briefPresets.find(item => item.id === presetId) ?? briefPresets[0];
   const lines = [];
   lines.push('# SolTrace handoff brief', '');
   lines.push(`Prepared for Grok Bot · ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC`, '');
   lines.push('## Investigation');
-  lines.push(`- Target wallet (Solana): \`${context.wallet}\``);
+  lines.push(`- Target wallet (Solana): \`${context.wallet}\`${context.walletTag ? ` (${context.walletTag})` : ''}`);
   if (context.label) lines.push(`- Known label: ${context.label}`);
-  if (context.tokenCA) lines.push(`- Token contract: \`${context.tokenCA}\``);
+  // The wrapped SOL mint is never the token contract of a wallet.
+  lines.push(context.tokenCA
+    ? `- Token contract: \`${context.tokenCA}\`${context.tokenSymbol ? ` ($${context.tokenSymbol})` : ''}`
+    : '- Token contract: none detected (SOL only)');
   lines.push(`- SolTrace trace: ${context.url}`);
   lines.push(`- Scope: ${context.stats.pages} pages, ${context.stats.transactions} transactions${context.stats.partial ? ', partial trace' : ''}`);
   lines.push('');
@@ -102,14 +110,22 @@ export function buildGrokBrief(context, presetId) {
   lines.push('## Key evidence in the trace');
   if (context.funder) {
     const f = context.funder;
-    lines.push(`- Earliest observed funder (within the fetched trace window): \`${f.address}\`${f.label ? ` (${f.label})` : ''}, ${f.amount} on ${f.at}`);
+    lines.push(`- Earliest observed funder (within the fetched trace window): \`${f.address}\`${named(f)}, ${f.amount} on ${f.at}`);
   } else {
     lines.push('- Earliest observed funder: no inflow within the fetched trace window.');
   }
   if (context.clusters.length) {
-    lines.push('- Top cluster wallets, by direct transfer count (bridge, router and system program accounts excluded):');
+    lines.push('- Top cluster wallets, by separate transactions (programs, routers, bridges and known service accounts excluded):');
     for (const wallet of context.clusters) {
-      lines.push(`  - \`${wallet.address}\`${wallet.label ? ` (${wallet.label})` : ''}: ${wallet.count} direct transfers (${wallet.inbound} in, ${wallet.outbound} out)`);
+      lines.push(`  - \`${wallet.address}\`${named(wallet)}: ${wallet.count} ${wallet.count === 1 ? 'transaction' : 'transactions'} (${wallet.inbound} in, ${wallet.outbound} out)`);
+    }
+  } else {
+    lines.push('- Top cluster wallets: none. Every counterparty was a program, router, bridge or known service account.');
+  }
+  if (context.serviceAccounts?.length) {
+    lines.push('- Service / protocol accounts, excluded from the cluster list:');
+    for (const account of context.serviceAccounts.slice(0, 12)) {
+      lines.push(`  - \`${account.address}\` (${account.reason || 'service account'}): ${account.count} ${account.count === 1 ? 'transaction' : 'transactions'}`);
     }
   }
   const exits = context.exits;
@@ -147,13 +163,16 @@ export function buildCaseJson(context) {
       chain: 'solana',
       wallet: context.wallet,
       label: context.label || '',
+      known_tag: context.walletTag || '',
       token_ca: context.tokenCA || '',
+      token_symbol: context.tokenSymbol || '',
       pages: context.stats.pages,
       transactions: context.stats.transactions,
       partial: context.stats.partial,
     },
     earliest_observed_funder: context.funder,
     cluster_wallets: context.clusters,
+    service_accounts: context.serviceAccounts ?? [],
     bridge_exits: context.exits,
     flows: context.flows,
     disclaimer: 'Observations from retrieved on-chain data. Nothing here establishes ownership, intent or illicit activity.',

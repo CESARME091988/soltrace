@@ -37,10 +37,21 @@ export default function HandoffBrief({ context, onClose }) {
     <div className="grok-loaded">
       <span className="grok-chip"><Wallet size={12} aria-hidden="true"/> <span className="mono">{short(context.wallet)}</span></span>
       <span className="grok-chip">{context.stats.transactions} transactions</span>
-      {context.tokenCA && <span className="grok-chip">Token CA</span>}
+      {context.tokenCA && <span className="grok-chip">{context.tokenSymbol ? `Token $${context.tokenSymbol}` : 'Token CA'}</span>}
       {context.exits?.total > 0 && <span className={`grok-chip${context.exits.unresolved ? ' grok-chip-warn' : ''}`}>{context.exits.resolved}/{context.exits.total} bridge exits</span>}
       {context.stats.partial && <span className="grok-chip grok-chip-warn">Partial trace</span>}
     </div>
+
+    {context.serviceAccounts?.length > 0 && <details className="grok-service">
+      <summary>Service / protocol accounts · {context.serviceAccounts.length}</summary>
+      <ul>
+        {context.serviceAccounts.map(account => <li key={account.address}>
+          <span className="mono">{short(account.address)}</span>
+          <span>{account.reason || 'service account'}</span>
+          <span className="mono">{account.count} tx</span>
+        </li>)}
+      </ul>
+    </details>}
 
     <div>
       <p className="grok-label">Workflow preset</p>

@@ -6,6 +6,7 @@ import { timeText } from '@/lib/trace-time';
 import LabelBadge from '@/components/trace/LabelBadge';
 import PriceChip from '@/components/trace/PriceChip';
 import { formatUsd } from '@/lib/trace-insights';
+import { knownTag } from '@/lib/known-accounts';
 
 const directions = [['in', 'In'], ['out', 'Out']];
 
@@ -53,8 +54,8 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
               onClick={onSelect ? () => onSelect(row) : undefined}
               onKeyDown={onSelect ? event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row); } } : undefined}>
               <td>{row.warning && <span className="row-warn" title={row.warning} aria-label={row.warning}>⚠</span>}{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{timeText(row.time, zone)}</time> : 'Time unavailable'}</td>
-              <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) && <LabelBadge label={labelFor(row.from)}/>}</td>
-              <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) && <LabelBadge label={labelFor(row.to)}/>}</td>
+              <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) ? <LabelBadge label={labelFor(row.from)}/> : knownTag(row.from) && <span className="known-tag">{knownTag(row.from)}</span>}</td>
+              <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) ? <LabelBadge label={labelFor(row.to)}/> : knownTag(row.to) && <span className="known-tag">{knownTag(row.to)}</span>}</td>
               <td>{tokenName(row.token)}</td>
               <AmountCell row={row} priceFor={priceFor} zone={zone} plain={showUsd}/>
               {showUsd && <td className="mono">{formatUsd(row.usd)}</td>}

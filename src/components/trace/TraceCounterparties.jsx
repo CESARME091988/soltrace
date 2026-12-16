@@ -4,6 +4,7 @@ import TraceInstrument from '@/components/trace/TraceInstrument';
 import { walletFlowGraph } from '@/lib/trace-flow-map';
 import { validWallet } from '@/lib/trace-model';
 import { categoryTone } from '@/lib/entity-labels';
+import { knownTag } from '@/lib/known-accounts';
 import { bridges } from '@/lib/bridges';
 import { formatUsd } from '@/lib/trace-insights';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
@@ -61,18 +62,20 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
     const base = walletFlowGraph(view.root, visiblePeers, view.root, limit, rank);
     const nodes = base.nodes.map(node => {
       const label = labelFor?.(node.data.address);
+      const tag = knownTag(node.data.address);
       const lookalike = lookalikeSet.has(node.data.address);
-      if (!label && !lookalike) return node;
+      if (!label && !tag && !lookalike) return node;
+      const name = label ? `${label.entity} · ` : tag ? `${tag} · ` : '';
       return {
         ...node,
         data: {
           ...node.data,
-          calloutLabel: `${lookalike ? 'Lookalike · ' : ''}${label ? `${label.entity} · ` : ''}${node.data.calloutLabel}`,
-          labelTone: lookalike ? 'gray' : categoryTone(label?.category),
+          calloutLabel: `${lookalike ? 'Lookalike · ' : ''}${name}${node.data.calloutLabel}`,
+          labelTone: lookalike ? 'gray' : label ? categoryTone(label.category) : 'gray',
           muted: lookalike || node.data.muted,
         },
         className: lookalike ? 'xc-node-muted' : node.className,
-        ariaLabel: `${lookalike ? 'Lookalike address. ' : ''}${label ? `${label.entity} · ` : ''}${node.ariaLabel}`,
+        ariaLabel: `${lookalike ? 'Lookalike address. ' : ''}${name}${node.ariaLabel}`,
       };
     });
     const edges = [...base.edges];

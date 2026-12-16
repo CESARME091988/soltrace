@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth-middleware';
-import { buildCsv, keepValueMoved, readPricedPage, readValueMoved, runPricing } from '@/lib/value-moved.server';
+import { buildCsv, keepValueMoved, readPricedPage, readValueMoved, resolveMintSymbols, runPricing } from '@/lib/value-moved.server';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
@@ -14,6 +14,11 @@ export const priceInvestigation = createServerFn({ method: 'POST' }).middleware(
 export const getValueMoved = createServerFn().middleware([requireUser])
   .validator(z.object({ investigationId: id }))
   .handler(({ context, data }) => readValueMoved(context.getBase44(), data.investigationId, context.user.id));
+
+// Mint symbols for the handoff brief's token contract line.
+export const getTokenSymbols = createServerFn().middleware([requireUser])
+  .validator(z.object({ mints: z.array(z.string().max(64)).max(5) }))
+  .handler(({ context, data }) => resolveMintSymbols(context.getBase44(), data.mints));
 
 export const listPricedTransfers = createServerFn().middleware([requireUser])
   .validator(z.object({
