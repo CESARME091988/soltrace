@@ -1,0 +1,17 @@
+/* Desktop: the environment fits the frame it was given, so the stage itself
+   never scrolls. The narration block keeps its own scroll for the rare long
+   message, so nothing is clipped away. */
+@media (min-width: 901px) {
+  .trace-stage-layer[data-stage="capture"] { overflow: hidden; }
+  .ai-stage { padding: 8px 10px; gap: 8px; }
+  .ai-top { padding-bottom: 8px; }
+  .ai-grid { gap: 8px; }
+  .ai-panel { padding: 10px; gap: 8px; overflow-y: auto; }
+  .ai-kpis { gap: 6px; }
+  .ai-kpi { padding: 7px 8px; }
+  .ai-secondary { gap: 4px; }
+  .ai-bottom { padding-top: 6px; gap: 6px 12px; }
+  .ai-brief { padding: 8px 10px; gap: 6px; }
+  .ai-narration { max-height: 6.4em; overflow-y: auto; overscroll-behavior: contain; }
+  .ai-controls button { padding: 5px 9px; font-size: 11.5px; }
+}

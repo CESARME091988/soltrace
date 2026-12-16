@@ -3,7 +3,9 @@
 
 .trace-stage {
   position: relative;
-  height: var(--ws-h, calc(100dvh - 64px));
+  /* The measured height wins; before the first measurement the one chrome
+     variable decides, so the fallback can never drift from the frame. */
+  height: var(--ws-h, calc(100dvh - var(--ws-chrome, 50px)));
   min-height: 0;
   min-width: 0;
 }
@@ -19,9 +21,11 @@
   transition: opacity 200ms ease;
 }
 
-/* The environment keeps its own scroll: it is taller than the frame on short
-   screens and nothing may be cut off. */
-.trace-stage-layer[data-stage="capture"] { overflow-y: auto; overscroll-behavior: contain; }
+/* On a phone the environment is taller than the frame, so it scrolls. On the
+   desktop it is sized to fit and must not scroll at all. */
+@media (max-width: 900px) {
+  .trace-stage-layer[data-stage="capture"] { overflow-y: auto; overscroll-behavior: contain; }
+}
 .trace-stage-layer[data-stage="workspace"] { overflow: hidden; }
 
 .trace-stage-layer[data-active="true"] {

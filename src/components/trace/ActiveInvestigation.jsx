@@ -4,6 +4,7 @@ import { completionBriefing } from '@/lib/workspace-state';
 import LiveNetwork from '@/components/trace/LiveNetwork';
 import Address from '@/components/Address';
 import '@/components/trace/active-investigation.css';
+import '@/components/trace/capture-fit.css';
 
 const clock = seconds => `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 const plural = (value, one, many) => `${value} ${value === 1 ? one : many}`;

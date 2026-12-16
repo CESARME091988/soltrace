@@ -32,6 +32,8 @@ export default function InvestigationWorkspace({
   const [diagnostics, setDiagnostics] = useState(false);
   const [context, setContext] = useState(null);
   const [selection, setSelection] = useState(null);
+  // Live narration only feeds the collapsed peek row; the panel itself reads the
+  // evidence it is given.
   const [live, setLive] = useState(null);
   const shell = useRef(null);
 
@@ -143,7 +145,7 @@ export default function InvestigationWorkspace({
           onLive={publishLive}
         />
       </div>
-      <TraceIntelligencePanel metrics={shown} selected={selection} context={context} live={live} moduleId={moduleId}
+      <TraceIntelligencePanel metrics={shown} selected={selection} context={context} moduleId={moduleId}
         peek={peek} expanded={panelOpen} onModule={open} onCollapse={() => setPanelOpen(false)} onExpand={() => setPanelOpen(true)}/>
     </div>
 

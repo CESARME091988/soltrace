@@ -54,6 +54,8 @@ import TraceTransactionPanel from '@/components/trace/TraceTransactionPanel';
 import { buildBriefing } from '@/lib/trace-briefing';
 import { selectTransfer as selectTransferLeg } from '@/lib/transfer-select';
 import useLiveNarration from '@/hooks/useLiveNarration';
+import OverviewDashboard from '@/components/trace/overview/OverviewDashboard';
+import { overviewActivity, overviewCounterparties, overviewSentences, overviewSignals, overviewValue } from '@/lib/overview-model';
 
 const sources = [
   'Finalized Solana transactions read through Helius. Nothing beyond the retrieved pages is inferred.',
@@ -387,6 +389,37 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     handleSave({ pins: [...pins, { address: node.address, role: 'unknown', note: '' }] });
   };
 
+  // The Overview's figures, derived from the same calculations the document
+  // prints. Nothing here requests a price or re-reads a page.
+  const overview = useMemo(() => {
+    const value = overviewValue({ totals: priced?.analytics?.totals ?? null, summary: priced?.summary ?? null });
+    const counterparties = overviewCounterparties(entries, value, labelFor);
+    const activity = overviewActivity(entries, zone);
+    const subjectTransactions = new Set(entries.map(entry => entry.signature)).size;
+    const { signals, unknown } = overviewSignals({
+      value, counterparties, gaps, poisoning: poisoned.attempts.length, deposits,
+      bridged: linkedBridged, repeated: full.repeated, concentration, largest: largest[0] ?? null,
+      dayCount: activity.length,
+    });
+    const sentences = overviewSentences({
+      value, counterparties, pages: view.pages ?? 0, largest: largest[0] ?? null, unknown,
+      metrics: { subjectTransactions },
+    });
+    const evidence = [];
+    if (priced?.summary) evidence.push({ label: 'Value evidence', module: 'value' });
+    if (counterparties.length) evidence.push({ label: 'Counterparty evidence', module: 'counterparties' });
+    if (activity.length) evidence.push({ label: 'Timeline', module: 'timeline' });
+    if (signals.length) evidence.push({ label: 'Signal evidence', module: 'signals' });
+    return { value, counterparties, activity, signals, unknown, sentences, evidence };
+  }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, full, concentration, largest, view.pages]);
+
+  // What the reader picked in the Overview, so TRACE explains that selection
+  // instead of repeating the module's own text.
+  const overviewPick = useMemo(
+    () => (peer ? overview.counterparties.find(row => row.address === peer) ?? null : null),
+    [peer, overview],
+  );
+
   const sections = [
     ...(investigationId ? [{
       id: 'value',
@@ -399,7 +432,15 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'summary',
       title: 'Investigation summary',
       note: day ? `Showing ${day} ${zoneLabel(zone)}. Holdings are current; sharing and export cover the full trace.` : 'What the retrieved transactions show about this wallet.',
-      body: <div className="doc-body space-y-4"><TraceWindowNote value={view.window}/><TraceFindings findings={findings} partial={partial} range={range} zone={zone}/><WalletChronology peers={findings.peers} root={view.root} zone={zone} range={range}/></div>,
+      body: <div className="doc-body space-y-4">
+        <TraceWindowNote value={view.window}/>
+        <OverviewDashboard data={{ ...overview, day }} busy={busy} onWallet={pickAddress} onEvidence={focusWallet} onModule={focusSection} onDay={next => { setDay(next); clear(); }}/>
+        <details className="ov-more">
+          <summary>Full findings and chronology</summary>
+          <TraceFindings findings={findings} partial={partial} range={range} zone={zone}/>
+          <WalletChronology peers={findings.peers} root={view.root} zone={zone} range={range}/>
+        </details>
+      </div>,
     },
     {
       id: 'signals',
@@ -524,6 +565,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         first: focusedTimes.length ? Math.min(...focusedTimes) : null,
       } : null,
       selection,
+      // What the reader picked in the Overview: TRACE explains that selection
+      // rather than repeating the module's own text.
+      overview: overviewPick ? { address: overviewPick.address, label: overviewPick.label, share: overviewPick.share, count: overviewPick.count, direction: overviewPick.direction, usd: overviewPick.usd, tokens: overviewPick.tokens } : null,
       // Everything TRACE may speak about that changes without the page count
       // moving: the filter, the zone, the open transaction and the bridge scope.
       day: day ?? null,
@@ -532,7 +576,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       bridges: bridgeSummary,
       sections: sections.map(section => ({ id: section.id, title: section.title })),
     };
-  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections, day, transfer, bridgeSummary, labels]);
+  }, [investigationId, name, view, partial, entries, full, range, zone, largest, priced, linkedBridged, poisoned, deposits, labelFor, peer, filament, sections, day, transfer, bridgeSummary, labels, overviewPick]);
 
   // The workspace reads the same figures and the same selected wallet this
   // document already holds, so no second calculation exists.
