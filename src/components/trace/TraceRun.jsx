@@ -48,6 +48,11 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     return { peers: [...peers], stats: { in: inbound, out: outbound, bridges: 0 } };
   }, [view]);
 
+  // A run that has finished presents its report once; after that the reader's
+  // own choice decides, so the button label and the visible state agree.
+  const complete = !!view && !busy && !view.stopped && !(view.remaining > 0) && view.pages > 0;
+  useEffect(() => { if (complete) setOpen(true); }, [complete]);
+
   if (!view) return null;
 
   function toggleReport() {
@@ -59,7 +64,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   }
 
   const showGrid = gridMounted && !gridDone;
-  const showReport = view.pages > 0 && (busy || !view.remaining || open || minimized);
+  const showReport = view.pages > 0 && open;
 
   return <>
     <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume}

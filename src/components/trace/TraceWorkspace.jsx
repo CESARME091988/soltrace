@@ -6,16 +6,15 @@ import { tiers } from '@/lib/solana-tiers';
 import TraceForm from '@/components/trace/TraceForm';
 import StartInvestigationDialog from '@/components/trace/StartInvestigationDialog';
 
-export default function TraceWorkspace({ address, pass, userId }) {
-  const [depth, setDepth] = useState(0);
-  const [budget, setBudget] = useState(200);
-  const [notify, setNotify] = useState(false);
-  const [timeWindow, setTimeWindow] = useState({ from: '', to: '', startBefore: '' });
+// The form and the launch. Its settings live with the page, so the entity above
+// can narrate the one control the reader is touching.
+export default function TraceWorkspace({ address, pass, userId, depth, onDepth, budget, onBudget, notify, onNotify, window: timeWindow, onWindow, onFocus }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(null);
   const save = useStartInvestigation(userId, pass.ownerTest ? pass.tier : undefined);
   const maxDepth = tiers[pass.tier].maxDepth;
   const wallet = (address ?? '').slice(0, 100);
+
   function launch(value, hops) {
     if (save.isPending) return;
     save.reset();
@@ -28,6 +27,7 @@ export default function TraceWorkspace({ address, pass, userId }) {
     setError('');
     setPending({ wallet: value, depth: hops });
   }
+
   function begin(name) {
     if (!pending || save.isPending) return;
     save.mutate({
@@ -35,10 +35,11 @@ export default function TraceWorkspace({ address, pass, userId }) {
       from: timeWindow.from || undefined, to: timeWindow.to || undefined, startBefore: timeWindow.startBefore.trim() || undefined,
     }, { onError: () => setPending(null) });
   }
+
   return <>
-    <TraceForm wallet={wallet} depth={depth} onDepth={setDepth} maxDepth={maxDepth} budget={budget} onBudget={setBudget} notify={notify} onNotify={setNotify} window={timeWindow} onWindow={setTimeWindow} onTrace={launch} busy={save.isPending}/>
+    <TraceForm wallet={wallet} depth={depth} onDepth={onDepth} maxDepth={maxDepth} budget={budget} onBudget={onBudget} notify={notify} onNotify={onNotify} window={timeWindow} onWindow={onWindow} onTrace={launch} busy={save.isPending} onFocus={onFocus}/>
     {pending && <StartInvestigationDialog wallet={pending.wallet} busy={save.isPending} onCancel={() => setPending(null)} onStart={begin}/>}
-    {error && <p role="alert">{error}</p>}
-    {save.isError && <p role="alert">Could not start the investigation. Try again.</p>}
+    {error && <p className="trace-form-error" role="alert">{error}</p>}
+    {save.isError && <p className="trace-form-error" role="alert">Could not start the investigation. Try again.</p>}
   </>;
 }

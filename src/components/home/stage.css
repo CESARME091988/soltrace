@@ -143,10 +143,10 @@
 /* /trace: the same presence, with the real form on the right. */
 .tr-lookup {
   display: grid;
-  grid-template-columns: 47% 53%;
+  grid-template-columns: 48% 52%;
   align-items: center;
   min-height: calc(100vh - var(--nav-h, 64px));
-  padding: 0 0 0 5vw;
+  padding: 0 0 0 4vw;
   background:
     radial-gradient(56% 70% at 26% 50%, rgba(13, 36, 57, 0.85), rgba(4, 9, 18, 0) 72%),
     #040912;
@@ -155,17 +155,40 @@
 .tr-lookup-visual {
   position: relative;
   display: grid;
-  gap: 18px;
-  padding: 32px 20px 32px 0;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 16px 18px 16px 0;
+}
+
+/* The entity canvas fills the box it is given: without an explicit size the
+   drawing falls back to its intrinsic 300x150 and reads as a speck. */
+.tr-lookup-entity canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .tr-lookup-entity {
   position: relative;
-  height: min(52vh, 460px);
-  min-height: 280px;
+  width: 100%;
+  max-width: 660px;
+  height: clamp(360px, 48vh, 470px);
+  min-height: 0;
+  margin: 0 auto;
 }
 
-.tr-lookup-copy { max-width: 44ch; }
+.tr-lookup-entity::before {
+  content: "";
+  position: absolute;
+  inset: 12% 16%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 232, 181, 0.12), rgba(20, 232, 181, 0) 68%);
+  pointer-events: none;
+}
+
+.tr-lookup-copy { max-width: 46ch; text-align: center; justify-self: center; }
 
 .tr-lookup-panel {
   align-self: center;
@@ -179,6 +202,55 @@
 .tr-lookup-panel .trace-start-eyebrow,
 .tr-lookup-panel .trace-start-title,
 .tr-lookup-panel .trace-start-lede { padding: 0; }
+
+/* The question the entity asks, then TRACE's reading of the settings below it. */
+.tr-lookup-question {
+  margin: 10px 0 0;
+  font-family: var(--font-heading);
+  font-size: clamp(23px, 2.5vw, 33px);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+  color: #f1f5f9;
+}
+
+.tr-lookup-copy .tg-form-guide { margin-top: 12px; text-align: left; }
+.tr-lookup-copy .tr-stage-links { justify-content: center; margin-top: 8px; }
+
+/* The form: compact, aligned, no gap larger than it needs to be. */
+.tr-lookup-panel .trace-start-body { margin-top: 12px; }
+.tr-lookup-panel .trace-start-lede { margin-bottom: 10px; }
+.tr-lookup-panel .trace-controls { gap: 10px 16px; margin-top: 12px; }
+.tr-lookup-panel .trace-controls label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--st-text-3);
+}
+.tr-lookup-panel .trace-controls select { min-width: 148px; }
+.tr-lookup-panel .trace-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--st-text-2);
+}
+.tr-lookup-panel .trace-check input { width: auto; margin: 0; accent-color: #14e8b5; }
+.tr-lookup-panel .trace-window { margin-top: 12px; }
+
+.trace-wallet-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+.trace-form-error { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: #ffb3bf; }
 
 @media (max-width: 900px) {
   .tr-stage,

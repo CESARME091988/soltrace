@@ -79,7 +79,7 @@ await test('buildBriefing survives an array passed as largest (the reported cras
   input.largest = [input.largest];
   const briefing = mod.buildBriefing(input);
   const text = JSON.stringify(briefing);
-  assert.ok(text.includes('largest single movement'), 'largest movement claim is kept');
+  assert.match(text, /largest single movement/i, 'largest movement claim is kept');
   assert.ok(text.includes('1.5 SOL'), 'amount rendered from the first transfer');
 });
 
@@ -93,7 +93,10 @@ await test('buildBriefing with empty transfer arrays', () => {
     view: { pages: 0, budget: 0, remaining: 0, rows: [], root: 'A' },
     findings: { peers: new Map() }, entries: [], largest: null, range: null,
   }));
-  assert.ok(briefing.sections.length > 0);
+  // The brief is a headline, three sentences and two next steps, not sections.
+  assert.equal(typeof briefing.headline, 'string');
+  assert.ok(briefing.summary.length > 0);
+  assert.ok(Array.isArray(briefing.next));
   assert.ok(JSON.stringify(briefing).includes('cannot say where'));
 });
 
@@ -133,7 +136,10 @@ await test('liveStats is always the current count, never bucketed', () => {
 await test('milestones do not repeat', () => {
   const seen = new Set();
   const state = { bridges: 1, deposits: 0, priced: null, enrichmentDone: false, assets: 1 };
-  assert.ok(mod.milestoneFor(state, seen));
+  // The hook records the returned key before the next render, so the test does too.
+  const first = mod.milestoneFor(state, seen);
+  assert.ok(first);
+  seen.add(first.key);
   assert.equal(mod.milestoneFor(state, seen), null);
 });
 await test('a completion announcement never blocks pricing or enrichment', () => {
@@ -141,9 +147,11 @@ await test('a completion announcement never blocks pricing or enrichment', () =>
   const complete = { complete: true, pages: 3, txns: 9, bridges: 1, assets: 1 };
   const first = mod.milestoneFor(complete, seen);
   assert.ok(first.text.startsWith('Capture complete'));
+  seen.add(first.key);
   const priced = { ...complete, priced: { pricedCount: 4, unpricedCount: 2 } };
   const second = mod.milestoneFor(priced, seen);
   assert.ok(second.text.includes('Historical pricing covers 4 transfers'));
+  seen.add(second.key);
   const enriched = { ...priced, enrichmentDone: true };
   const third = mod.milestoneFor(enriched, seen);
   assert.ok(third.text.includes('Destination lookups'));
@@ -178,6 +186,21 @@ await test('selectTransfer reports ambiguity instead of guessing', () => {
   assert.equal(identical.leg, null);
   assert.equal(identical.ambiguous, true);
 });
+await test('legsOf normalises retrieved a/b endpoints to from/to', () => {
+  const legs = mod.legsOf(multi);
+  assert.deepEqual(legs.map(leg => [leg.index, leg.from, leg.to]), [[0, 'A', 'X'], [1, 'A', 'X'], [2, 'X', 'A']]);
+  assert.equal(legs[0].id, 'SIG1:0');
+  assert.equal(legs[0].units, '1000000000');
+  assert.equal(legs[0].decimals, 9);
+  assert.equal(legs[0].token, 'SOL');
+});
+
+await test('legsOf keeps an already-normalised leg intact', () => {
+  const [leg] = mod.legsOf(row([{ from: 'P', to: 'Q', token: 'USDC', units: '2500000', decimals: 6 }]));
+  assert.equal(leg.from, 'P');
+  assert.equal(leg.to, 'Q');
+});
+
 await test('selectTransfer resolves a single-leg transaction without an index', () => {
   const single = mod.selectTransfer(row([transfer()]), { signature: 'SIG1' });
   assert.equal(single.leg.index, 0);

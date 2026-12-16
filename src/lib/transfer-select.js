@@ -2,9 +2,17 @@
 // transaction signature plus the transfer's own index in that transaction, so a
 // transaction with several similar legs can never resolve to the wrong one.
 
-// Every leg of a transaction, each carrying its original index.
+// Every leg of a transaction, each carrying its original index. Retrieved
+// transfers name their endpoints a and b; the panel reads from and to, so both
+// are set here and nothing downstream has to guess which field is which.
 export function legsOf(row) {
-  return (row?.transfers ?? []).map((flow, index) => ({ ...flow, index, id: `${row.sig}:${index}` }));
+  return (row?.transfers ?? []).map((flow, index) => ({
+    ...flow,
+    from: flow.from ?? flow.a,
+    to: flow.to ?? flow.b,
+    index,
+    id: `${row.sig}:${index}`,
+  }));
 }
 
 // Returns { legs, leg, ambiguous }. leg is null when the requested transfer

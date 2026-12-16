@@ -5,11 +5,11 @@ import { activeWindow } from '@/lib/trace-window';
 const BLANK = { from: '', to: '', startBefore: '' };
 
 // Collapsible, optional: a normal trace is unchanged when every field stays blank.
-export default function TraceWindow({ value, onChange }) {
+export default function TraceWindow({ value, onChange, onFocus }) {
   const [open, setOpen] = useState(false);
   const set = key => e => onChange({ ...value, [key]: e.target.value });
   return <div className="trace-window">
-    <button type="button" className="trace-window-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button type="button" className="trace-window-toggle" aria-expanded={open} onFocus={onFocus} onClick={() => { onFocus?.(); setOpen(!open); }}>
       <CalendarRange size={15} aria-hidden="true"/> Time window / starting tx
       {activeWindow(value) && <span className="trace-window-on">active</span>}
     </button>
