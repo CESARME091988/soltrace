@@ -12,6 +12,7 @@ import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
 import { buildValueAnalytics, prepareRows, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
+import { summarizeCounterparties } from '@/lib/counterparty-scope';
 import { buildMoneyFlow } from '@/lib/money-flow';
 
 const SOL = 'SOL';
@@ -724,7 +725,7 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const entities = base44.asServiceRole.entities;
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
   const investigation = found.items?.[0];
-  if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null, tokens: {} };
+  if (!investigation) return { summary: null, chips: {}, edgeTotals: {}, counts: null, tokens: {}, counterparties: [], counterpartyScope: null };
   const summary = investigation.valueMovedSummary ?? null;
   if (!summary) return { summary: null, chips: {}, edgeTotals: {}, counts: null, stale: false, tokens: {} };
   // The trace grew past what the figures cover (a resumed run), and the owner
@@ -784,6 +785,16 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     includeChurn,
   });
   const analytics = analyticsOf(false);
+  // Per-counterparty historical totals over the same deduped, churn-free legs the
+  // analytics use, so a counterparty share in the Overview and a total in the KPI
+  // strip are the same population on the same basis. Local computation only: no
+  // price request is made here.
+  const prepared = prepareRows(
+    rows.map(withSolSymbol),
+    wallet,
+    exitFinder(address => labels.get(address) ?? null, address => bridgeNameByProgram.get(address) ?? null),
+  );
+  const counterparties = summarizeCounterparties(prepared.rows, wallet, { churn: prepared.churn });
   // The same flow with the churn legs put back, so the reader can see what the
   // flash loans added. The exit figures stay churn-free in both.
   const analyticsChurn = analytics.churn?.legs > 0 ? analyticsOf(true) : null;
@@ -792,7 +803,22 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     if (!row.mint || tokens[row.mint] || !row.symbol) continue;
     tokens[row.mint] = { symbol: row.symbol, name: row.token_name || '' };
   }
-  return { summary, chips, edgeTotals, stale, analytics, analyticsChurn, wallet, tokens, sources: [...sources], counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount } };
+  return {
+    summary,
+    chips,
+    edgeTotals,
+    stale,
+    analytics,
+    analyticsChurn,
+    // Additive: the per-address historical totals the Overview shares come from,
+    // and the population they cover. Existing consumers are untouched.
+    counterparties: [...counterparties.byAddress.values()],
+    counterpartyScope: counterparties.scope,
+    wallet,
+    tokens,
+    sources: [...sources],
+    counts: { total: rows.length, priced: pricedCount, unpriced: unpricedCount },
+  };
 }
 
 // Keep the figures as they are for the current trace: the offer to re-price is
