@@ -9,7 +9,7 @@ export default function ShareReport({ view, tier, node, merged = true, caseNode,
   const investigation = !!view && !node;
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild><button data-command="share" type="button" className="action inline-flex items-center gap-2"><Share2 size={16} aria-hidden="true"/> {investigation ? 'Share investigation' : 'Share'}</button></DialogTrigger>
-    <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto">
+    <DialogContent overlayClassName="z-[100]" className="z-[100] max-h-[88dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto">
       <DialogTitle>{investigation ? 'Share this investigation' : 'Share this report'}</DialogTitle>
       <DialogDescription>{investigation ? investigationId ? 'Publish the interactive report inside SolTrace, or share a separate public snapshot link.' : 'Sharing publishes a read-only snapshot that anyone with the link can open. Find the link again in Shared investigations. The snapshot may appear in Most shared investigations.' : 'Preview the exact text before copying. Copying or downloading makes the included evidence public. The report may appear in Most shared investigations.'}</DialogDescription>
       {open && investigationId && <>
