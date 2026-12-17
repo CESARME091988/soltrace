@@ -456,12 +456,25 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     [peer, overview],
   );
 
+  // What an unpriced investigation can still state: observed counts, assets and
+  // bridge evidence. Presentation facts read from the trace this document already
+  // holds, never a financial figure.
+  const observedFacts = useMemo(() => ({
+    pages: view.pages ?? 0,
+    transactions: new Set(entries.map(entry => entry.signature)).size,
+    legs: entries.length,
+    counterparties: full.peers.size,
+    assetCount: new Set(entries.map(entry => entry.token)).size,
+    assets: [...new Set(entries.map(entry => tokenName(entry.token)))].slice(0, 6),
+    bridges: bridgeSummary,
+  }), [view.pages, entries, full, bridgeSummary]);
+
   const sections = [
     ...(investigationId || priced?.summary ? [{
       id: 'value',
       title: 'Value moved',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
-      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={ownsValue && valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined}
+      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={ownsValue && valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined} observed={observedFacts} onSection={focusSection}
         networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/> : null}/></div>,
     }] : []),
     {

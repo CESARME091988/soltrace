@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { formatUsd } from '@/lib/trace-insights';
 import { PRICE_ATTRIBUTION, PRICE_NOTE } from '@/lib/value-moved-config';
 import { durationText, pricingStatus } from '@/lib/value-moved-analytics';
-import { netDirection } from '@/lib/money-format';
+import { financialCoverage } from '@/lib/financial-coverage';
 import { exportValueMovedCsv, keepPricing, priceInvestigation } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
 import ValueKpis from '@/components/trace/ValueKpis';
@@ -15,6 +15,10 @@ import TokenMix from '@/components/trace/TokenMix';
 import TopWallets from '@/components/trace/TopWallets';
 import ValueShareCard from '@/components/trace/ValueShareCard';
 import MoneyFlow from '@/components/trace/MoneyFlow';
+import FinancialWorkspace from '@/components/trace/financial/FinancialWorkspace';
+import FinancialSummary from '@/components/trace/financial/FinancialSummary';
+import UnpricedState from '@/components/trace/financial/UnpricedState';
+import '@/components/trace/financial/financial-workspace.css';
 import '@/components/trace/value-moved.css';
 import '@/components/trace/value-moved-visuals.css';
 
@@ -22,7 +26,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Summary card for priced transfers. The run is chunked server-side; one click
 // keeps calling the next batch until every transfer is priced.
-export default function ValueMovedCard({ investigationId, value, loading, onRefresh, disabled, onFilterDestination, networkGraph, focusRequest, onTrace, onPinWallet }) {
+export default function ValueMovedCard({ investigationId, value, loading, onRefresh, disabled, onFilterDestination, networkGraph, focusRequest, onTrace, onPinWallet, observed, onSection }) {
   const price = useServerFn(priceInvestigation);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [running, setRunning] = useState(false);
@@ -45,8 +49,6 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
   const summary = value?.summary ?? null;
   const analytics = value?.analytics ?? null;
   const totals = analytics?.totals ?? null;
-  // A net figure reads as a direction; the signed value stays beside it.
-  const netView = netDirection(totals?.netMovedUsd);
   // The same flow with the churn legs put back, for the reader who wants to see
   // what the flash loans added.
   const analyticsChurn = value?.analyticsChurn ?? null;
@@ -168,53 +170,24 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
       {pricingStatus(finished.priced, finished.unpriced)} · {formatUsd(finished.totalUsd)} gross transfer volume across all hops.
     </p>}
 
-    {!summary && !running && !finished && <p className="vm-note">Price every transfer at the moment it moved using CoinGecko hourly data. Cached prices are reused, so a re-run makes far fewer requests.</p>}
-
-    {totals && <>
-      <div className="vm-headline">
-        <div className="vm-headline-fig" data-main="true" title={`Priced value the wallet sent that the trace can attribute to an exit, after matched round trips are removed. Bridge initiations ${formatUsd(totals.bridgeInitiatedUsd ?? totals.exitedBridgesUsd ?? 0)} · verified refunds ${formatUsd(totals.bridgeRefundedUsd ?? 0)} · verified destination settlement ${formatUsd(totals.bridgeSettledUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Counterparties that kept a remainder ${formatUsd(totals.exitedCounterpartiesUsd ?? 0)}. Every counterparty is netted: what the wallet sent it minus what it sent back, so a counterparty that received and sent back a comparable amount nets to nothing. Not traced further ${formatUsd(totals.exitedNotTracedUsd ?? 0)} across ${totals.exitedNotTracedCount ?? 0} counterparties for which no further movement was retrieved, disclosed rather than counted as exits.`}>
-          <span className="vm-headline-label">Classified outbound value</span>
-          <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.exitedUsd)}</strong>
-          <span className="vm-headline-split">
-            Bridge initiations {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} legs)
-            {totals.bridgeSettledUsd > 0 && <>{' · '}verified settlement {formatUsd(totals.bridgeSettledUsd)}</>}
-            {totals.bridgeRefundedUsd > 0 && <>{' · '}refunded {formatUsd(totals.bridgeRefundedUsd)}</>}
-            {' · '}CEX {formatUsd(totals.exitedExchangesUsd ?? 0)}
-            {' · '}Counterparties {formatUsd(totals.exitedCounterpartiesUsd ?? 0)}
+    {totals ? <FinancialWorkspace
+      summary={<FinancialSummary totals={totals} bridge={totals.bridgeMetrics ?? null} coverage={financialCoverage({ totals, summary })} onSection={onSection}/>}
+      flow={<>
+        {churn?.legs > 0 && <div className="vm-churn">
+          <span className="vm-churn-badge">
+            {churn.txCount} suspected round-trip tx · {formatUsd(churn.usd)} cycled{churn.seconds ? ` in ${durationText(churn.seconds)}` : ''}
           </span>
-        </div>
-        <div className="vm-headline-fig" title={`Sent minus received, flash-loan churn included. Signed value ${formatUsd(totals.netMovedUsd)}. It is not a loss: churn counts value that moved through the wallet and back.`}>
-          <span className="vm-headline-label">{netView.label}</span>
-          <strong className="vm-headline-value">{netView.value}</strong>
-          <span className="vm-headline-split">Sent minus received, churn included · signed {netView.signed}</span>
-        </div>
-        <span className="vm-gross" title="The sum of every transfer, counting each observed leg once along the traced path, matched round trips included.">
-          Gross transfer volume {formatUsd(totals.grossUsd)}
-        </span>
-      </div>
-      <p className="vm-headline-note">Totals include matched return movements through the wallet. “Classified outbound value” is the priced value attributed to an exit, with bridge initiations shown net of verified refunds; verified destination settlement is a separate figure.</p>
-      {churn?.legs > 0 && <div className="vm-churn">
-        <span className="vm-churn-badge">
-          {churn.txCount} suspected round-trip tx · {formatUsd(churn.usd)} cycled{churn.seconds ? ` in ${durationText(churn.seconds)}` : ''}
-        </span>
-        <span className="vm-churn-note">{churn.legs} legs excluded from the exit figures</span>
-        <label className="vm-churn-toggle">
-          <input type="checkbox" checked={hideChurn} onChange={event => setHideChurn(event.target.checked)} />
-          Hide churn
-        </label>
-      </div>}
-      <p className="vm-status">
-        {pricingStatus(totals.pricedCount, totals.unpricedCount)}
-        {/* Value the reconciliation held back from every figure above, so the
-            coverage line never reads as if those records did not exist. */}
-        {totals.unresolvedCount > 0 && ` · ${totals.unresolvedCount} unresolved record${totals.unresolvedCount === 1 ? '' : 's'} (${formatUsd(totals.unresolvedPotentialUsd)} potential, not counted)`}
-        {totals.valuationConflictCount > 0 && ` · ${totals.valuationConflictCount} conflicting valuation${totals.valuationConflictCount === 1 ? '' : 's'} withheld`}
-      </p>
-      <MoneyFlow investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
-        version={summary?.pricedAt ?? ''} hideChurn={hideChurn}
-        networkGraph={networkGraph} onTrace={onTrace} onPinWallet={onPinWallet} disabled={disabled}/>
-      <ValueKpis analytics={analytics}/>
-      <div className="vm-viz">
+          <span className="vm-churn-note">{churn.legs} legs excluded from the exit figures</span>
+          <label className="vm-churn-toggle">
+            <input type="checkbox" checked={hideChurn} onChange={event => setHideChurn(event.target.checked)} />
+            Hide churn
+          </label>
+        </div>}
+        <MoneyFlow investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
+          version={summary?.pricedAt ?? ''} hideChurn={hideChurn}
+          networkGraph={networkGraph} onTrace={onTrace} onPinWallet={onPinWallet} disabled={disabled}/>
+      </>}
+      intelligence={<>
         <ValueOverTime analytics={analytics}/>
         <div className="vm-viz-split">
           <ValueSankey analytics={flowAnalytics} onSelect={group => {
@@ -224,9 +197,21 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
           }}/>
           <TokenMix analytics={analytics}/>
         </div>
-      </div>
-      <TopWallets analytics={analytics} onFocus={focusWallet}/>
-    </>}
+        <TopWallets analytics={analytics} onFocus={focusWallet}/>
+      </>}
+      evidence={<>
+        <p className="vm-status">
+          {pricingStatus(totals.pricedCount, totals.unpricedCount)}
+          {/* Value the reconciliation held back from every figure above, so the
+              coverage line never reads as if those records did not exist. */}
+          {totals.unresolvedCount > 0 && ` · ${totals.unresolvedCount} unresolved record${totals.unresolvedCount === 1 ? '' : 's'} (${formatUsd(totals.unresolvedPotentialUsd)} potential, not counted)`}
+          {totals.valuationConflictCount > 0 && ` · ${totals.valuationConflictCount} conflicting valuation${totals.valuationConflictCount === 1 ? '' : 's'} withheld`}
+        </p>
+        <ValueKpis analytics={analytics}/>
+        <p className="fw-note">Each observed leg once: the gross figure counts every observed leg once along the traced path, and value for which no further movement was retrieved is disclosed rather than counted as exits.</p>
+        {onSection && <button type="button" className="fw-detail-action" onClick={() => onSection('priced')}>Open priced transfers</button>}
+      </>}
+    /> : (!running && <FinancialWorkspace unpriced={<UnpricedState observed={observed} onPrice={run} running={running} disabled={disabled || loading} onSection={onSection}/>}/>)}
 
     {message && !running && <p className="vm-note" role="status">{message}</p>}
     {error && <p className="vm-note" role="alert">{error}</p>}
