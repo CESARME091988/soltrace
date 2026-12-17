@@ -1,3 +1,5 @@
+import { layoutFlow } from './money-flow-map.js';
+
 // The money flow explorer model: one reconciled transfer leg in, one drawable,
 // filterable, replayable financial map out.
 //
@@ -725,24 +727,68 @@ export function playbackStops(edges) {
 
 // The visible population, stated in one line. Every figure counts the same
 // filtered legs once: a leg in a multi-hop route is one leg, not one per hop.
-export function populationSummary(legs, { edges, nodes, plan, excluded, priced }) {
+// Pricing availability is read from the eligible legs themselves, never from a
+// caller that might forget to pass it: a population with priced legs is not
+// "entirely unpriced" because an argument was omitted.
+export function pricingState(legs) {
+  const priced = (legs ?? []).filter(leg => leg.priced).length;
+  const total = (legs ?? []).length;
+  if (!total) return 'empty';
+  if (!priced) return 'unpriced';
+  if (priced < total) return 'partial';
+  return 'priced';
+}
+
+export function populationSummary(legs, { edges, nodes, plan, excluded, priced } = {}) {
+  const wallet = plan?.subject?.id ?? '';
   const pricedLegs = legs.filter(leg => leg.priced);
   const usd = pricedLegs.reduce((sum, leg) => sum + (leg.usd ?? 0), 0);
   const assets = new Set(legs.map(leg => leg.mint).filter(Boolean));
+
+  // Three different populations, named separately: the subject, the wallets it
+  // exchanged with directly, and the accounts that only appear as context.
+  const direct = new Set();
+  const context = new Set();
+  const programs = new Set();
+  for (const leg of legs) {
+    if (!leg.from || !leg.to) continue;
+    const touches = leg.from === wallet || leg.to === wallet;
+    const other = leg.from === wallet ? leg.to : leg.to === wallet ? leg.from : null;
+    if (touches && other) direct.add(other);
+    else {
+      if (leg.from !== wallet) context.add(leg.from);
+      if (leg.to !== wallet) context.add(leg.to);
+    }
+    if (leg.program) {
+      if (leg.from !== wallet) programs.add(leg.from);
+      if (leg.to !== wallet) programs.add(leg.to);
+    }
+  }
+  const contextOnly = [...context].filter(id => !direct.has(id));
+
   return {
     legs: legs.length,
     pricedLegs: pricedLegs.length,
     unpricedLegs: legs.length - pricedLegs.length,
-    wallets: nodes.length,
-    edges: edges.length,
+    wallets: nodes?.length ?? 0,
+    edges: edges?.length ?? 0,
+    subject: wallet ? 1 : 0,
+    direct: direct.size,
+    context: contextOnly.length,
+    programs: programs.size,
+    shown: plan?.shown?.length ?? 0,
     grouped: plan?.grouped ?? 0,
+    otherNodes: plan?.groups?.length ?? 0,
     filteredOut: excluded?.count ?? 0,
     filteredOutUsd: excluded?.usd ?? 0,
     usd: Math.round(usd * 100) / 100,
     assets: assets.size,
     from: legs.reduce((min, leg) => (leg.time && (!min || leg.time < min) ? leg.time : min), 0),
     to: legs.reduce((max, leg) => (leg.time > max ? leg.time : max), 0),
-    unpriced: !priced,
+    pricing: pricingState(legs),
+    priced: priced ?? pricedLegs.length > 0,
+    unpriced: pricedLegs.length === 0,
+    partial: pricedLegs.length > 0 && pricedLegs.length < legs.length,
   };
 }
 
@@ -769,8 +815,10 @@ export function buildExplorerModel({ legs, wallet, labels, filters, density, met
     })()
     : base;
   const ranked = rankPaths(graph.edges, { wallet });
-  const view = layout({
-    wallet, nodes: graph.nodes, edges: graph.edges, plan, width, height, metric, asset,
+  // The drawn map projects every eligible edge onto its visual representative,
+  // so a grouped wallet's value is drawn as an Other ribbon instead of dropped.
+  const view = layoutFlow({
+    wallet, nodes: graph.nodes, edges: graph.edges, plan, labels, width, height, metric, asset,
   });
   const playback = playbackStops(graph.edges);
   return {
@@ -787,6 +835,9 @@ export function buildExplorerModel({ legs, wallet, labels, filters, density, met
     view,
     stops: playback.stops,
     untimed: playback.untimed,
-    summary: populationSummary(filtered.legs, { edges: graph.edges, nodes: graph.nodes, plan, excluded: filtered.excluded }),
+    summary: populationSummary(filtered.legs, {
+      edges: graph.edges, nodes: graph.nodes, plan, excluded: filtered.excluded,
+      priced: filtered.legs.some(leg => leg.priced),
+    }),
   };
 }

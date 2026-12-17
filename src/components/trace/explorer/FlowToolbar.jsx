@@ -36,7 +36,7 @@ export default function FlowToolbar({
   view, onView, networkAvailable, density, onDensity, metric, onMetric,
   filters, onFilters, onReset, showPrograms, onPrograms, particles, onParticles,
   labels, onLabels, onFit, onZoomIn, onZoomOut, onResetView, onFullscreen, fullscreen,
-  onPng, canExport, assets, disabled, analysis,
+  onPng, onPngFrame, canExport, assets, disabled, analysis,
 }) {
   const [panel, setPanel] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -98,7 +98,8 @@ export default function FlowToolbar({
           <button type="button" role="menuitem" onClick={onZoomIn}><Plus size={12} aria-hidden="true" /> Zoom in</button>
           <button type="button" role="menuitem" onClick={onZoomOut}><Minus size={12} aria-hidden="true" /> Zoom out</button>
           <button type="button" role="menuitem" onClick={onResetView}><RotateCcw size={12} aria-hidden="true" /> Reset view</button>
-          <button type="button" role="menuitem" disabled={!canExport} onClick={onPng}><Download size={12} aria-hidden="true" /> Export PNG</button>
+          <button type="button" role="menuitem" disabled={!canExport} onClick={onPng}><Download size={12} aria-hidden="true" /> Export complete flow</button>
+          <button type="button" role="menuitem" disabled={!canExport} onClick={onPngFrame}><Download size={12} aria-hidden="true" /> Export current frame</button>
         </div>}
       </div>
     </div>

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
-import { buildExplorerModel, fitCamera, playbackAt, screenToWorld } from '@/lib/money-flow-explorer';
+import { buildExplorerModel, fitCamera, initialFilters, playbackAt, screenToWorld } from '@/lib/money-flow-explorer';
 import { compactUsd, countText } from '@/lib/money-figure';
 import { exportSvgPng } from '@/lib/money-flow-png';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
@@ -13,12 +13,6 @@ import FlowToolbar, { filterChips } from '@/components/trace/explorer/FlowToolba
 import FlowPlayback from '@/components/trace/explorer/FlowPlayback';
 import FlowEvidence from '@/components/trace/explorer/FlowEvidence';
 import '@/components/trace/explorer/explorer.css';
-
-const EMPTY_FILTERS = {
-  mode: 'individual', minIndividual: 0, minRelationship: 0, asset: '', search: '',
-  directions: ['in', 'out'], price: ['exact', 'nearest', 'unpriced'],
-  entities: false, bridge: false, churn: false, flash: false, from: null, to: null,
-};
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -36,7 +30,8 @@ const LEGEND = [
 // ranked, drawn and replayed from one model. Nothing here fetches blockchain
 // data, requests a price or writes an investigation.
 export default function MoneyFlowExplorer({
-  investigationId, enabled, focusRequest, networkGraph, onTrace, onPinWallet, disabled, version, hideChurn = true,
+  investigationId, enabled, focusRequest, onTrace, onPinWallet, disabled, version, hideChurn = true,
+  onChurnChange, onSelectAddress,
 }) {
   const fetchFlow = useServerFn(getMoneyFlow);
   const query = useQuery({
@@ -49,7 +44,7 @@ export default function MoneyFlowExplorer({
   const flow = query.data ?? null;
 
   const [view, setView] = useState('flow');
-  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, churn: !hideChurn }));
+  const [filters, setFilters] = useState(() => initialFilters({ includeChurn: !hideChurn }));
   const [density, setDensity] = useState('smart');
   const [metric, setMetric] = useState('usd');
   const [selection, setSelection] = useState(null);
@@ -92,6 +87,10 @@ export default function MoneyFlowExplorer({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // The module reads the map's round-trip control, so its own label can never
+  // contradict the population the chart is actually drawing.
+  useEffect(() => { onChurnChange?.(!!filters.churn); }, [filters.churn, onChurnChange]);
 
   const usdAvailable = useMemo(() => (flow?.legs ?? []).some(leg => leg.priced), [flow]);
   useEffect(() => {
@@ -242,42 +241,55 @@ export default function MoneyFlowExplorer({
   const select = next => {
     setSelection(next ?? null);
     if (next?.kind === 'group') setPromoted([]);
+    // The module offers "Open in Network" for whatever the reader has selected;
+    // a group is not an address, so it offers none.
+    onSelectAddress?.(next?.kind === 'node' ? next.id : null);
   };
 
   const resetFilters = () => {
-    setFilters({ ...EMPTY_FILTERS, churn: !hideChurn });
+    setFilters(initialFilters({ includeChurn: !hideChurn }));
     setPromoted([]);
     setSelection(null);
     setIndex(null);
     setPlaying(false);
   };
 
-  const exportPng = async () => {
+  // Two exports, one snapshot: the complete filtered flow, or the frame the
+  // reader is currently looking at. Both state the same population, scope and
+  // pricing basis the map was drawn with.
+  const exportPng = async ({ frame = false } = {}) => {
     if (!redraw) return;
     const restore = camera;
-    setCamera({ k: 1, x: 0, y: 0 });
+    if (!frame) setCamera({ k: 1, x: 0, y: 0 });
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    // The image states the scope it was drawn for, so it cannot be read without
-    // its filters, its population, its pricing source and its limitations.
     const applied = filterChips(filters, !!filters.programs).map(([label]) => label);
+    const drawn = redraw.population ?? {};
     const meta = {
       title: flow?.name || 'Money flow',
       subject: redraw.wallet,
-      brandNote: 'Blockchain investigation workspace',
+      brandNote: frame && cursor
+        ? `Playback frame · ${new Date(cursor * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+        : 'Blockchain investigation workspace',
       population: [
         `${countText(model.summary.legs)} of ${countText(model.allLegs.length)} reconciled legs`,
-        `${countText(model.summary.wallets)} wallets`,
-        `${compactUsd(model.summary.usd)} visible historical value`,
-        ...(model.summary.grouped > 0 ? [`${countText(model.summary.grouped)} grouped`] : []),
+        `${countText(model.summary.direct)} direct counterparties`,
+        ...(model.summary.context > 0 ? [`${countText(model.summary.context)} transaction-context wallets`] : []),
+        `drawn: subject + ${countText(drawn.shown ?? 0)} named wallets + ${countText(drawn.otherNodes ?? 0)} Other groups (${countText(drawn.grouped ?? 0)} wallets)`,
+        `${compactUsd(model.summary.usd)} historical value`,
         ...(model.summary.unpricedLegs > 0 ? [`${countText(model.summary.unpricedLegs)} unpriced legs`] : []),
+        ...(drawn.internalLegs > 0 ? [`${countText(drawn.internalLegs)} internal group movements`] : []),
         ...(applied.length ? [`filters: ${applied.join(', ')}`] : []),
       ].join(' · '),
-      legend: [...LEGEND, { label: 'Dashed is an association without a price point', color: '#64748b', kind: 'line' }],
+      legend: [
+        ...LEGEND,
+        { label: 'Dashed is an association without a price point', color: '#64748b', kind: 'line' },
+        { label: 'Ribbon width follows the square root of the amount', color: '#64748b', kind: 'line' },
+      ],
       note: `${PRICE_ATTRIBUTION.label}. Values are historical USD at the time each transfer moved; unpriced legs carry no dollar value. The map draws only the transfers this investigation retrieved.`,
     };
     try {
-      await exportSvgPng(svgRef.current, `soltrace-money-flow-${String(redraw.wallet).slice(0, 6)}.png`, meta);
-      toast.success('Money flow exported.');
+      await exportSvgPng(svgRef.current, `soltrace-money-flow-${String(redraw.wallet).slice(0, 6)}${frame ? '-frame' : ''}.png`, meta);
+      toast.success(frame ? 'Playback frame exported.' : 'Money flow exported.');
     } catch {
       toast.error('The money flow could not be exported.');
     } finally {
@@ -292,7 +304,7 @@ export default function MoneyFlowExplorer({
   return <section className="mfx" ref={rootRef} aria-label="Money flow explorer">
     <div className="mfx-shell">
       <FlowToolbar
-        view={view} onView={setView} networkAvailable={!!networkGraph}
+        view={view} onView={setView} networkAvailable={false}
         density={density} onDensity={setDensity} metric={metric} onMetric={setMetric}
         filters={filters} onFilters={setFilters} onReset={resetFilters}
         showPrograms={!!filters.programs} onPrograms={next => setFilters(current => ({ ...current, programs: next }))}
@@ -307,7 +319,8 @@ export default function MoneyFlowExplorer({
           else rootRef.current?.requestFullscreen?.().catch(() => setFullscreen(false));
         }}
         fullscreen={fullscreen}
-        onPng={exportPng} canExport={!!redraw}
+        onPng={() => exportPng({ frame: false })} onPngFrame={() => exportPng({ frame: true })}
+        canExport={!!redraw}
         assets={assets} disabled={disabled || !usdAvailable}
         analysis={model?.pathAnalysis}
       />
@@ -317,16 +330,19 @@ export default function MoneyFlowExplorer({
           : !flow?.legs?.length ? <div className="mfx-hint" role="status">
             <p>No transfer legs are stored for this investigation yet.</p>
           </div>
-            : view === 'network' && networkGraph ? <div className="mfx-network">{networkGraph}</div>
-              : !redraw ? <p className="mfx-hint">Nothing to map.</p>
+            : !redraw ? <p className="mfx-hint">Nothing to map.</p>
                 : <>
                   <div className="mfx-population" role="status" aria-live="polite">
                     <b>{countText(model.summary.legs)}</b> of {countText(model.allLegs.length)} reconciled transfer legs
-                    {' · '}{countText(model.summary.wallets)} wallets shown
-                    {model.summary.grouped > 0 && <> · {countText(model.summary.grouped)} grouped</>}
+                    {' · '}{countText(model.summary.direct)} direct counterparties
+                    {model.summary.context > 0 && <> · {countText(model.summary.context)} transaction-context wallets</>}
+                    {' · drawn: '}{countText(model.summary.subject)} subject
+                    {(redraw.population?.shown ?? 0) > 0 && ` + ${countText(redraw.population.shown)} named wallets`}
+                    {(redraw.population?.otherNodes ?? 0) > 0 && ` + ${countText(redraw.population.otherNodes)} Other groups (${countText(redraw.population.grouped)} wallets)`}
                     {model.summary.filteredOut > 0 && <> · {countText(model.summary.filteredOut)} filtered out</>}
                     {' · '}{compactUsd(model.summary.usd)} visible historical value
                     {model.summary.unpricedLegs > 0 && <> · {countText(model.summary.unpricedLegs)} unpriced legs</>}
+                    {(redraw.represented?.internalLegs ?? 0) > 0 && <> · {countText(redraw.represented.internalLegs)} internal group movements</>}
                     {range.from > 0 && <> · {new Date(range.from * 1000).toISOString().slice(0, 10)} → {new Date(range.to * 1000).toISOString().slice(0, 10)} UTC</>}
                     {model.mode === 'relationship' && <> · minimum applies to the aggregated relationship</>}
                   </div>

@@ -483,7 +483,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const sections = [
     ...(investigationId || priced?.summary ? [{
       id: 'value',
-      title: 'Value moved',
+      title: 'Money flow',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
       body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={ownsValue && valueQuery.isPending} readError={ownsValue && valueQuery.isError} onRefresh={refreshPriced} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined} observed={observedFacts} onSection={focusSection}
         networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/> : null}/></div>,

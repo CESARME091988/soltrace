@@ -295,8 +295,10 @@ await test('connection geometry encodes the real transfer direction', () => {
   ]);
   const backward = looped.view.edges.find(edge => edge.source === 'End' && edge.target === 'Mid');
   assert.ok(backward, 'the return transfer is drawn');
-  assert.ok(backward.points[3].y < backward.points[0].y, 'it runs back toward the earlier column');
-  assert.ok(backward.points[1].y < backward.from.y, 'and is lifted clear of the forward path');
+  // The financial map is directed by construction: a return movement is drawn as
+  // its own ribbon between the columns it connects, never as a path that doubles
+  // back through the subject.
+  assert.ok(backward.points[3].x > backward.points[0].x, 'every ribbon runs in the direction of the money');
 });
 
 await test('both directions between one pair are drawn as separate paths', () => {

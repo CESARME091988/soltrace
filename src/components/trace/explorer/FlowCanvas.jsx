@@ -78,6 +78,10 @@ export default function FlowCanvas({
 
   const selectedNode = selection?.kind === 'node' ? selection.id : null;
   const selectedEdge = selection?.kind === 'edge' ? selection.id : null;
+  // A bidirectional counterparty is drawn once per side; both aliases light up.
+  const selectedAddress = selectedNode
+    ? (view.nodes.find(node => node.id === selectedNode)?.address || selectedNode)
+    : null;
   const related = new Set();
   if (selectedNode) {
     for (const edge of view.edges) {
@@ -145,13 +149,15 @@ export default function FlowCanvas({
         {view.edges.map(edge => {
           if (!visibleEdge(edge)) return null;
           const tone = toneOf(edge);
-          const width = Math.max(1, edge.width * (playback ? Math.min(1, 0.4 + 0.6 * (liveCount(edge) / Math.max(1, edge.count))) : 1));
+          const width = Math.max(3, edge.width * (playback ? Math.min(1, 0.4 + 0.6 * (liveCount(edge) / Math.max(1, edge.count))) : 1));
+          const active = selectedEdge === edge.id;
           return <g key={edge.id} opacity={alpha('edge', edge.id)}>
-            <path d={edge.path} fill="none" stroke={tone} strokeWidth={width}
-              strokeOpacity={selectedEdge === edge.id ? 0.95 : 0.5} strokeLinecap="round"
-              strokeDasharray={edge.dashed ? '4 4' : undefined} />
-            <path d={edge.path} fill="none" stroke="transparent" strokeWidth={Math.max(16, width + 12)}
-              style={{ cursor: 'pointer' }}
+            {/* A closed ribbon: the value is the width, not a hairline. */}
+            <path d={edge.ribbon} fill={tone} fillOpacity={active ? 0.58 : edge.dashed ? 0.14 : 0.3} />
+            <path d={edge.path} fill="none" stroke={tone} strokeWidth={Math.max(1, Math.min(2.6, width / 6))}
+              strokeOpacity={active ? 0.95 : 0.55} strokeLinecap="round"
+              strokeDasharray={edge.dashed ? '5 5' : undefined} />
+            <path d={edge.ribbon} fill="transparent" style={{ cursor: 'pointer' }}
               onPointerDown={event => event.stopPropagation()}
               onClick={event => { event.stopPropagation(); onSelect?.({ kind: 'edge', id: edge.id, edge }); }} />
           </g>;
@@ -171,9 +177,9 @@ export default function FlowCanvas({
             ? (live ? live.inUsd + live.outUsd : (node.inUsd ?? 0) + (node.outUsd ?? 0))
             : live ? live.inUsd + live.outUsd : node.totalUsd ?? 0;
           const label = labelById.get(node.id);
-          const showLabel = showLabels && (label?.visible || selectedNode === node.id);
-          const active = selectedNode === node.id;
-          return <g key={node.id} opacity={alpha('node', node.id)}
+          const active = selectedNode === node.id || (!!selectedAddress && node.address === selectedAddress);
+          const showLabel = showLabels && (label?.visible || active);
+          return <g key={node.key ?? node.id} opacity={alpha('node', node.id)}
             className="mfx-node"
             role="button"
             tabIndex={0}
@@ -198,14 +204,15 @@ export default function FlowCanvas({
               strokeDasharray={node.other ? '3 3' : undefined} />}
             {active && <circle cx={node.x} cy={node.y} r={node.r + 5} fill="none" stroke="#ffffff" strokeOpacity="0.8" strokeWidth="1.4" />}
             {showLabel && <text x={label.x} y={label.y} textAnchor={label.anchor}
-              fill={node.subject ? '#eafff9' : '#e2e8f0'} fontSize={node.subject ? 11.5 : 10}
-              fontFamily={node.subject ? UI : MONO} fontWeight={node.subject ? 600 : 400}
-              stroke="#080b14" strokeWidth="3" paintOrder="stroke">
+              fill={node.subject ? '#eafff9' : '#e6edf7'} fontSize={node.subject ? 13.5 : 12.5}
+              fontFamily={node.subject ? UI : MONO} fontWeight={node.subject ? 600 : 500}
+              stroke="#080b14" strokeWidth="3.4" paintOrder="stroke">
               {label.text}
             </text>}
-            {showLabel && (value > 0 || node.unpriced > 0) && <text x={label.x} y={label.y + 11} textAnchor={label.anchor}
-              fill={value > 0 ? '#94a3b8' : '#64748b'} fontSize="9" fontFamily={MONO} stroke="#080b14" strokeWidth="3" paintOrder="stroke">
-              {valueText(node, value)}
+            {showLabel && label.value && <text x={label.x} y={label.y + 13} textAnchor={label.anchor}
+              fill={value > 0 || playback ? '#9fb0c6' : '#64748b'} fontSize="10.5" fontFamily={MONO}
+              stroke="#080b14" strokeWidth="3" paintOrder="stroke">
+              {playback ? valueText(node, value) : label.value}
             </text>}
           </g>;
         })}

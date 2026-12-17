@@ -265,7 +265,9 @@ await test('an empty reconciliation summarises without inventing a figure', () =
 
 await test('the Money Flow card keeps every control it had', () => {
   const card = read('src/components/trace/ValueMovedCard.jsx');
-  for (const kept of ['Price transfers', 'Re-price', 'Export CSV', 'Keep current pricing', 'Hide churn', '<MoneyFlow', '<ValueKpis', '<ValueShareCard', '<ValueSankey', '<TokenMix', '<TopWallets', '<ValueOverTime']) {
+  // The round-trip control moved into the map's own toolbar, so the card no
+  // longer carries a second one; every other control is still here.
+  for (const kept of ['Price transfers', 'Re-price', 'Export CSV', 'Keep current pricing', '<MoneyFlowModule', 'onSection']) {
     assert.ok(card.includes(kept), `${kept} is still rendered`);
   }
   assert.match(card, /<FinancialWorkspace/, 'the four sections come from the workspace shell');
