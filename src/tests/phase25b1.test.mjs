@@ -151,7 +151,7 @@ await test('9. a promoted wallet is still one entry, never two', () => {
   assert.equal(withPromotion.filter(row => row.node.id === target.id).length, 1);
   const list = read(LIST);
   assert.match(list, /evidenceRows\(\{ shown, clusters \}\)/);
-  assert.match(list, /All retrieved relationships \(\{rows\.length\}\)/);
+  assert.match(list, /All retrieved relationships \(\{completeRows\.length\}\)/);
   assert.doesNotMatch(list, /\{nodes\.map/, 'the double iteration is gone');
 });
 
@@ -249,7 +249,7 @@ await test('17. a large investigation keeps every relationship in its cluster', 
 await test('18. the evidence list renders in bounded pages', () => {
   const list = read(LIST);
   assert.match(list, /const PAGE = 200/);
-  assert.match(list, /shown\.slice\(0, limit\)\.map/);
+  assert.match(list, /rows\.slice\(0, limit\)\.map/);
   assert.match(list, /setLimit\(value => value \+ PAGE\)/);
 });
 

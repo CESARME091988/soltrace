@@ -134,28 +134,46 @@ export function labelSet({ nodes = [], mode = 'smart', selected = null, cap = 24
   return ids;
 }
 
+// A bridge or destination context node is evidence about a route, never a wallet
+// the trace retrieved. The two populations are counted apart so a context node can
+// never inflate a counterparty total.
+const isContextNode = node => node.kind === 'bridge' || node.kind === 'destination'
+  || String(node.id).startsWith('bridge:') || String(node.id).startsWith('evm:');
+
 export function networkView({
   graph = null, filters = DEFAULT_FILTERS, limit = 15, sizeBy = 'transfers',
   labelMode = 'smart', selected = null, lookalikes = [], infra = null,
 } = {}) {
   const population = graph?.nodes ?? [];
   const context = { lookalikes: new Set(lookalikes ?? []), infra };
-  const kept = population.filter(node => passesFilters(node, filters, context));
+  // The direct counterparties the trace retrieved, and the context nodes the
+  // workspace adds for reading. Only the first is a wallet population.
+  const direct = population.filter(node => !isContextNode(node));
+  const contextNodes = population.filter(node => isContextNode(node));
+  const kept = direct.filter(node => passesFilters(node, filters, context));
   const drawn = limitPerDirection(kept, limit);
-  const nodes = sizeNodes(drawn, sizeBy);
-  const discovered = graph?.counts?.discovered ?? population.filter(node => node.kind !== 'bridge' && !String(node.id).startsWith('evm:')).length;
+  const nodes = sizeNodes([...drawn, ...contextNodes], sizeBy);
   return {
     nodes,
+    // Every retrieved direct counterparty exactly once, whatever the display
+    // settings hide. The complete evidence list reads this, never `nodes`.
+    all: [...direct].sort(byRank),
     labelIds: labelSet({ nodes, mode: labelMode, selected }),
     // The stage groups whatever is left above its own drawing cap, so this is the
     // count it may group, not a wallet that was dropped.
     limit: Math.max(1, nodes.length),
     counts: {
-      discovered,
+      // The four direct categories are mutually exclusive and reconcile to
+      // discovered: displayed + limited + excluded = discovered.
+      discovered: direct.length,
       filtered: kept.length,
-      excluded: population.length - kept.length,
+      excluded: direct.length - kept.length,
       limited: kept.length - drawn.length,
       displayed: drawn.length,
+      // Context is printed on its own line and never added to a wallet total.
+      context: contextNodes.length,
+      bridgeContext: contextNodes.filter(node => node.kind === 'bridge' || String(node.id).startsWith('bridge:')).length,
+      destinationContext: contextNodes.filter(node => node.kind === 'destination' || String(node.id).startsWith('evm:')).length,
     },
     fallbackSized: sizeBy === 'value' ? nodes.filter(node => node.sizedBy !== sizeBy).length : 0,
   };

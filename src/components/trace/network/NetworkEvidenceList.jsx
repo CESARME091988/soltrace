@@ -29,11 +29,15 @@ function Row({ node, selected, onSelect }) {
   </li>;
 }
 
-export default function NetworkEvidenceList({ shown = [], clusters = [], selected, openCluster = null, onCluster, onSelect }) {
-  // The list is built from the adapter's own partition, and de-duplicated, so its
-  // total is the number of retrieved counterparties and never a wallet twice.
-  const rows = evidenceRows({ shown, clusters });
-  const grouped = rows.filter(row => row.clusterId).length;
+export default function NetworkEvidenceList({ shown = [], clusters = [], all = [], selected, openCluster = null, onCluster, onSelect }) {
+  // Two readings of one population: every counterparty the trace retrieved, or the
+  // ones the canvas is drawing now. A display filter or a wallet limit can change
+  // the second, never the first, and each wallet appears exactly once.
+  const visibleRows = evidenceRows({ shown, clusters });
+  const completeRows = all.length ? all.map(node => ({ node, clusterId: null })) : visibleRows;
+  const [scope, setScope] = useState('all');
+  const rows = scope === 'visible' ? visibleRows : completeRows;
+  const grouped = visibleRows.filter(row => row.clusterId).length;
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(() => new Set());
   const [limit, setLimit] = useState(PAGE);
@@ -59,9 +63,13 @@ export default function NetworkEvidenceList({ shown = [], clusters = [], selecte
   };
 
   return <details className="ns-list" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>All retrieved relationships ({rows.length})</summary>
+    <summary>All retrieved relationships ({completeRows.length})</summary>
     {open && <div className="ns-list-body">
-      {clusters.length > 0 && <section>
+      <div className="ns-scope" role="group" aria-label="Evidence scope">
+        <button type="button" aria-pressed={scope === 'all'} onClick={() => setScope('all')}>All retrieved ({completeRows.length})</button>
+        <button type="button" aria-pressed={scope === 'visible'} onClick={() => setScope('visible')}>Currently visible ({visibleRows.length})</button>
+      </div>
+      {scope === 'visible' && clusters.length > 0 && <section>
         <p className="ns-group-heading">Grouped wallets ({grouped})</p>
         {clusters.map(cluster => <div key={cluster.id} className="ns-group" data-open={isOpen(cluster) || undefined}>
           <button type="button" className="ns-group-toggle" aria-expanded={isOpen(cluster)} onClick={() => toggle(cluster)}>
@@ -75,10 +83,10 @@ export default function NetworkEvidenceList({ shown = [], clusters = [], selecte
         </div>)}
       </section>}
       <section>
-        <p className="ns-group-heading">Shown individually ({shown.length})</p>
-        <ul>{shown.slice(0, limit).map(node => <Row key={node.id} node={node} selected={selected} onSelect={onSelect}/>)}</ul>
-        {shown.length > limit && <button type="button" className="ns-more" onClick={() => setLimit(value => value + PAGE)}>
-          Show {Math.min(PAGE, shown.length - limit)} more
+        <p className="ns-group-heading">{scope === 'all' ? `Every retrieved counterparty (${completeRows.length})` : `Shown individually (${shown.length})`}</p>
+        <ul>{rows.slice(0, limit).map(row => <Row key={row.node.id} node={row.node} selected={selected} onSelect={onSelect}/>)}</ul>
+        {rows.length > limit && <button type="button" className="ns-more" onClick={() => setLimit(value => value + PAGE)}>
+          Show {Math.min(PAGE, rows.length - limit)} more
         </button>}
       </section>
     </div>}

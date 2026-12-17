@@ -30,7 +30,7 @@ const INSETS = { top: 46, right: 10, bottom: 66, left: 10 };
 
 const TWEEN_MS = 420;
 
-export default function NetworkStage({ graph, running = false, selected: controlled = undefined, onSelect, labelIds = null, limit: limitProp = null, sizeControl = true }) {
+export default function NetworkStage({ graph, running = false, selected: controlled = undefined, onSelect, labelIds = null, limit: limitProp = null, sizeControl = true, drawn: drawnProp = null, all = null }) {
   const frame = useRef(null);
   const tween = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -70,7 +70,12 @@ export default function NetworkStage({ graph, running = false, selected: control
   // the stage groups above a limit the frame can hold.
   const limit = limitProp ?? (size.width && size.width < 720 ? 48 : 120);
   const sized = useMemo(() => sizedNodes(graph?.nodes ?? [], sizeBy), [graph, sizeBy]);
-  const view = useMemo(() => aggregateNodes(sized, { limit }), [sized, limit]);
+  // A caller that has already decided what to draw passes `drawn`; the rest of the
+  // population still travels in `graph.nodes`, so a wallet outside the current
+  // limit can be promoted and drawn when it is selected.
+  const view = useMemo(() => (drawnProp
+    ? { shown: drawnProp, clusters: [], counts: { discovered: drawnProp.length, displayed: drawnProp.length, aggregated: 0 } }
+    : aggregateNodes(sized, { limit })), [drawnProp, sized, limit]);
   const byId = useMemo(() => new Map(sized.map(node => [node.id, node])), [sized]);
   const promoted = useMemo(() => {
     if (!promotedId) return null;
@@ -172,6 +177,15 @@ export default function NetworkStage({ graph, running = false, selected: control
     if (!controlled && was) animateTo({ x: 0, y: 0 }, 1);
   }, [controlled, animateTo]);
 
+  // A wallet selected from outside the canvas (the complete evidence list, the
+  // report) is revealed through the same promotion, so a display limit never hides
+  // the wallet the reader asked for.
+  useEffect(() => {
+    if (!controlled) return;
+    if (view.shown.some(node => node.id === controlled)) return;
+    if (byId.has(controlled)) setPromotedId(controlled);
+  }, [controlled, view, byId]);
+
   const fullscreen = () => {
     const element = frame.current;
     if (!element) return;
@@ -229,6 +243,7 @@ export default function NetworkStage({ graph, running = false, selected: control
         {view.counts.aggregated > 0 && <span data-tone="warn"> · {view.counts.aggregated} grouped</span>}
         {counts.limited > 0 && <span data-tone="note"> · {counts.limited} outside the wallet limit</span>}
         {counts.excluded > 0 && <span data-tone="note"> · {counts.excluded} excluded by filters</span>}
+        {counts.context > 0 && <span data-tone="note"> · plus {counts.context} bridge/destination context {counts.context === 1 ? 'node' : 'nodes'}, not counterparties</span>}
         {' · '}<b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'}
         {promoted && <span data-tone="note"> · selected wallet shown from its group</span>}
         {openCluster && <span data-tone="note"> · group open: {openMembers} wallets</span>}
@@ -243,6 +258,7 @@ export default function NetworkStage({ graph, running = false, selected: control
       <NetworkEvidenceList
         shown={view.shown}
         clusters={view.clusters}
+        all={all}
         selected={selected}
         openCluster={openCluster}
         onCluster={setOpenCluster}

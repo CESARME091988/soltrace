@@ -165,9 +165,13 @@ export default function NetworkWorkbench({
       <NetworkStage
         graph={{
           ...graph,
-          nodes: model.nodes,
+          // The whole population travels to the stage, so a wallet hidden by the
+          // limit can still be promoted; only `drawn` reaches the canvas.
+          nodes: population,
           counts: { ...graph.counts, ...model.counts },
         }}
+        drawn={model.nodes}
+        all={model.all}
         labelIds={model.labelIds}
         limit={model.limit}
         sizeControl={false}
