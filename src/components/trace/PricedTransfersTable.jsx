@@ -4,6 +4,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { exportValueMovedCsv, listPricedTransfers } from '@/lib/value-moved';
+import { exportPublishedPricedCsv, listPublishedPriced } from '@/lib/published-investigations';
 import { downloadCsv } from '@/lib/value-moved-client';
 import { PRICE_ATTRIBUTION, PRICE_SOURCE_LABELS } from '@/lib/value-moved-config';
 import { formatUsd, isStable } from '@/lib/trace-insights';
@@ -25,9 +26,12 @@ const FOOTERS = {
 };
 
 // Every priced transfer, paged and filtered on the server.
-export default function PricedTransfersTable({ investigationId, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc' }) {
-  const list = useServerFn(listPricedTransfers);
-  const exportCsv = useServerFn(exportValueMovedCsv);
+// `publishedId` reads the same rows through a published copy, so a viewer sees
+// the table the owner sees without access to the owner's investigation record.
+export default function PricedTransfersTable({ investigationId, publishedId, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc' }) {
+  const list = useServerFn(publishedId ? listPublishedPriced : listPricedTransfers);
+  const exportCsv = useServerFn(publishedId ? exportPublishedPricedCsv : exportValueMovedCsv);
+  const scope = publishedId ? { id: publishedId } : { investigationId };
   const [confidence, setConfidence] = useState('all');
   const [sort, setSort] = useState('value');
   const [token, setToken] = useState('all');
@@ -40,8 +44,8 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
   const addresses = groupFilter?.addresses ?? null;
 
   const query = useQuery({
-    queryKey: ['priced-transfers', investigationId, confidence, sort, token, minUsd, direction, hideChurn, groupFilter?.id ?? 'all', cursor ?? 'first'],
-    queryFn: () => list({ data: { investigationId, confidence, sort, token, minUsd: Number(minUsd) || 0, direction, hideChurn, addresses: addresses ?? undefined, cursor } }),
+    queryKey: ['priced-transfers', publishedId ?? investigationId, confidence, sort, token, minUsd, direction, hideChurn, groupFilter?.id ?? 'all', cursor ?? 'first'],
+    queryFn: () => list({ data: { ...scope, confidence, sort, token, minUsd: Number(minUsd) || 0, direction, hideChurn, addresses: addresses ?? undefined, cursor } }),
     retry: false,
     // The rows on screen stay while the next filter's results load.
     placeholderData: keepPreviousData,
@@ -50,7 +54,7 @@ export default function PricedTransfersTable({ investigationId, groupFilter, onC
   async function download() {
     setBusy(true);
     try {
-      const result = await exportCsv({ data: { investigationId } });
+      const result = await exportCsv({ data: scope });
       downloadCsv(result.csv);
       toast.success(`Exported ${result.count} transfers.`);
     } catch {

@@ -22,7 +22,7 @@ import '@/components/trace/workspace/workspace.css';
 // nothing here.
 export default function InvestigationWorkspace({
   view, name, metrics, capture, checkpoint, busy, wait, canResume, priced, onPriced,
-  reportProps, initialDocument = false, focusModule = null,
+  reportProps, initialDocument = false, focusModule = null, documentRequest = 0, readOnly = false,
   onPause, onResume, onStop, onReturnToVisualization, onStartAnother,
 }) {
   const [moduleId, setModuleId] = useState('network');
@@ -56,6 +56,12 @@ export default function InvestigationWorkspace({
     setShowDocument(false);
     setModuleId(moduleById(focusModule).id);
   }, [focusModule]);
+
+  // A published run asks for the printable report from its environment, which
+  // may already have this workspace mounted.
+  useEffect(() => {
+    if (documentRequest > 0) setShowDocument(true);
+  }, [documentRequest]);
 
   // TRACE asks for a report section; the workspace opens the module that holds
   // it instead of scrolling to a section that is not mounted. The completed
@@ -115,7 +121,7 @@ export default function InvestigationWorkspace({
 
       <div className="ws-bar-actions">
         <button type="button" onClick={onReturnToVisualization} title="Return to the live visualization"><Network size={15} aria-hidden="true"/><span>Visualization</span></button>
-        <ShareReport key={view.root} view={view} tier={reportProps.tier} investigationId={reportProps.investigationId} busy={busy}/>
+        {!readOnly && <ShareReport key={view.root} view={view} tier={reportProps.tier} investigationId={reportProps.investigationId} busy={busy}/>}
         <button type="button" onClick={() => open('reports')} title="Export this investigation"><Download size={15} aria-hidden="true"/><span>Export</span></button>
         <button type="button" aria-pressed={showDocument} onClick={() => setShowDocument(value => !value)} title="The printable full report"><span>{showDocument ? 'Return to network' : 'Full report'}</span></button>
         <button type="button" onClick={toggleFullscreen} title="Fullscreen workspace" aria-label="Fullscreen workspace"><Maximize2 size={15} aria-hidden="true"/></button>

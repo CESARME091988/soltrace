@@ -19,7 +19,8 @@ import '@/components/app/workstation.css';
 
 // An open investigation is a workstation, not a document page: it owns its own
 // single-viewport frame, so the shell gives it one chrome row and nothing else.
-const isWorkstation = pathname => /^\/trace\/[^/]+\/?$/.test(pathname);
+// A published investigation is the same workstation, opened read-only.
+const isWorkstation = pathname => /^\/(trace|shared-investigations)\/[^/]+\/?$/.test(pathname);
 
 export default function AppShell({ children }) {
   const pathname = useRouterState({ select: state => state.location.pathname });

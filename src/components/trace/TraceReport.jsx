@@ -72,15 +72,18 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, value, publishedId }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
   const solPrice = useQuery({ queryKey: ['sol-price'], queryFn: () => getSolPrice(), staleTime: 600000, retry: false });
   const caseQuery = useQuery({ queryKey: ['case-data', investigationId], queryFn: () => getCaseData({ data: { investigationId } }), enabled: !!investigationId, staleTime: 30000, retry: false });
   // Value moved stays absent (and the document unchanged) until an investigation is priced.
-  const valueQuery = useQuery({ queryKey: ['value-moved', investigationId], queryFn: () => getValueMoved({ data: { investigationId } }), enabled: !!investigationId, staleTime: 15000, retry: false });
-  const priced = valueQuery.data ?? null;
+  // A published copy carries its pricing with it, so a viewer reads the same
+  // figures without a request and without the owner's records.
+  const ownsValue = value === undefined;
+  const valueQuery = useQuery({ queryKey: ['value-moved', investigationId], queryFn: () => getValueMoved({ data: { investigationId } }), enabled: !!investigationId && ownsValue, staleTime: 15000, retry: false });
+  const priced = ownsValue ? (valueQuery.data ?? null) : value;
   // A price belongs to one transfer leg, so the lookup is that leg's own locator
   // (its signature plus its index inside the transaction). An address pair is not
   // an identity: one transaction can carry several legs between the same wallets.
@@ -454,11 +457,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   );
 
   const sections = [
-    ...(investigationId ? [{
+    ...(investigationId || priced?.summary ? [{
       id: 'value',
       title: 'Value moved',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
-      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined}
+      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={ownsValue && valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined}
         networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/> : null}/></div>,
     }] : []),
     {
@@ -499,11 +502,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         ? <NetworkWorkbench view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} priced={priced} lookalikes={poisoned.lookalikes} selected={peer} onSelect={pickAddress} onEvmWallet={evmWallet.openWallet} onSection={focusSection}/>
         : <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>,
     }] : []),
-    ...(investigationId && priced?.summary ? [{
+    ...(priced?.summary && (investigationId || publishedId) ? [{
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} publishedId={publishedId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
     }] : []),
     {
       id: 'timeline',

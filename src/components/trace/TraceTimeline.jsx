@@ -189,7 +189,8 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     {!rows.length && <p className="doc-line">No flows match these filters.</p>}
 
     <div className="tl-add">
-      {!formOpen ? <button type="button" className="st-btn-quiet" onClick={() => setFormOpen(true)}><Plus size={14} aria-hidden="true"/> Add event from another chain</button>
+      {/* A read-only view has no case file to write to, so the event form is not offered. */}
+      {!onAddEvent ? null : !formOpen ? <button type="button" className="st-btn-quiet" onClick={() => setFormOpen(true)}><Plus size={14} aria-hidden="true"/> Add event from another chain</button>
         : <form className="tl-form" onSubmit={submit}>
           <label>Chain <select value={draft.chain} onChange={event => setDraft({ ...draft, chain: event.target.value })}>{['ethereum', 'base', 'arbitrum', 'polygon', 'bnb', 'bitcoin', 'tron', 'solana', 'other'].map(chain => <option key={chain} value={chain}>{chain}</option>)}</select></label>
           <label>Time <input type="datetime-local" value={draft.at} onChange={event => setDraft({ ...draft, at: event.target.value })} required/></label>
