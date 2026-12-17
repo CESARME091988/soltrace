@@ -232,6 +232,14 @@ export function reportMarkdown(report) {
   if (report.bridgeReconciliation) {
     const rec = report.bridgeReconciliation;
     lines.push('', '## Bridge reconciliation', '', `- ${rec.metrics.uniqueRequests} requests · ${formatUsd(rec.metrics.outboundUsd)} initiated · ${formatUsd(rec.metrics.outboundRefundedUsd)} verified refunds · ${formatUsd(rec.metrics.outboundNetUsd)} net outstanding · ${rec.metrics.verifiedSettlements} verified settlements`);
+    // Refunds the evidence supports but does not confirm are stated beside the
+    // confirmed figure, with the effect they would have if they were confirmed.
+    const unconfirmed = [
+      rec.metrics.corroboratedRefundUsd ? `${formatUsd(rec.metrics.corroboratedRefundUsd)} corroborated` : null,
+      rec.metrics.possibleRefundUsd ? `${formatUsd(rec.metrics.possibleRefundUsd)} possible` : null,
+      rec.metrics.ambiguousRefundUsd ? `${formatUsd(rec.metrics.ambiguousRefundUsd)} ambiguous` : null,
+    ].filter(Boolean);
+    if (unconfirmed.length) lines.push(`- Not confirmed: ${unconfirmed.join(' · ')}. Net outstanding would be ${formatUsd(rec.metrics.netOutstandingAssumingPossibleUsd)} if they were confirmed.`);
     for (const request of rec.requests) lines.push(`- ${request.bridge} · ${request.state} · initiated ${request.initiatedUsd}${request.refundedUsd ? ` · refunded ${request.refundedUsd}` : ''} · net ${request.netUsd} · \`${request.signature}\` · ${request.evidence}`);
   }  if (report.destinationWallets?.length) {
     lines.push('', '## Destination wallets', '');
@@ -334,6 +342,12 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
     const rec = report.bridgeReconciliation;
     heading('Bridge reconciliation');
     line(`${rec.metrics.uniqueRequests} requests · ${formatUsd(rec.metrics.outboundUsd)} initiated · ${formatUsd(rec.metrics.outboundRefundedUsd)} verified refunds · ${formatUsd(rec.metrics.outboundNetUsd)} net outstanding · ${rec.metrics.verifiedSettlements} verified settlements`, 9, 'normal', 12);
+    const unconfirmed = [
+      rec.metrics.corroboratedRefundUsd ? `${formatUsd(rec.metrics.corroboratedRefundUsd)} corroborated` : null,
+      rec.metrics.possibleRefundUsd ? `${formatUsd(rec.metrics.possibleRefundUsd)} possible` : null,
+      rec.metrics.ambiguousRefundUsd ? `${formatUsd(rec.metrics.ambiguousRefundUsd)} ambiguous` : null,
+    ].filter(Boolean);
+    if (unconfirmed.length) line(`Not confirmed: ${unconfirmed.join(' · ')}. Net outstanding would be ${formatUsd(rec.metrics.netOutstandingAssumingPossibleUsd)} if they were confirmed.`, 9, 'normal', 11);
     for (const request of rec.requests) line(`• ${request.bridge} · ${request.state} · initiated ${request.initiatedUsd}${request.refundedUsd ? ` · refunded ${request.refundedUsd}` : ''} · net ${request.netUsd}`, 9, 'normal', 12);
   }
 

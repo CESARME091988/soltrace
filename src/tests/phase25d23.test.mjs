@@ -206,10 +206,10 @@ await test('SOL funding with a PYUSD deposit reports PYUSD as the deposit', () =
   const rows = [
     row({ sig: 'A', i: 0, to: VAULT, amount: 1500, value: 85331.17 }),
     row({ sig: 'A', i: 1, from: ROUTER, to: VAULT, mint: PYUSD, symbol: 'PYUSD', amount: 85528.008772, units: '85528008772', value: 85531.945775 }),
-    row({ sig: 'R', i: 0, from: VAULT, to: SUBJECT, mint: PYUSD, symbol: 'PYUSD', amount: 85528.00874, units: '85528008740', value: 85531.945743, time: T0 + 1, direction: 'in' }),
+    row({ sig: 'R', i: 0, from: VAULT, to: SUBJECT, mint: PYUSD, symbol: 'PYUSD', amount: 85528.00874, units: '85528008740', value: 85531.945743, time: T0 + 1, direction: 'in', orderId: '1' }),
     row({ sig: 'S', i: 0, from: ROUTER, to: SUBJECT, amount: 1498.437772039, units: '1498437772039', value: 85242.303401, time: T0 + 54, direction: 'in' }),
   ];
-  const recon = reconcileBridges({ hops: [hop({ sig: 'A', units: 1500 })], rows, wallet: SUBJECT });
+  const recon = reconcileBridges({ hops: [hop({ sig: 'A', order: '1', units: 1500 })], rows, wallet: SUBJECT });
   const request = recon.requests[0];
   assert.equal(request.deposit.assetKey, PYUSD);
   assert.equal(request.deposit.amount, 85528.008772);
@@ -223,10 +223,10 @@ await test('a later SOL swap is never read as the refund', () => {
   const rows = [
     row({ sig: 'A', i: 0, to: VAULT, amount: 1500, value: 85331.17 }),
     row({ sig: 'A', i: 1, from: ROUTER, to: VAULT, mint: PYUSD, symbol: 'PYUSD', amount: 85528.008772, units: '85528008772', value: 85531.945775 }),
-    row({ sig: 'R', i: 0, from: VAULT, to: SUBJECT, mint: PYUSD, symbol: 'PYUSD', amount: 85528.00874, units: '85528008740', value: 85531.945743, time: T0 + 1, direction: 'in' }),
+    row({ sig: 'R', i: 0, from: VAULT, to: SUBJECT, mint: PYUSD, symbol: 'PYUSD', amount: 85528.00874, units: '85528008740', value: 85531.945743, time: T0 + 1, direction: 'in', orderId: '1' }),
     row({ sig: 'S', i: 0, from: ROUTER, to: SUBJECT, amount: 1498.437772039, units: '1498437772039', value: 85242.303401, time: T0 + 54, direction: 'in' }),
   ];
-  const recon = reconcileBridges({ hops: [hop({ sig: 'A', units: 1500 })], rows, wallet: SUBJECT });
+  const recon = reconcileBridges({ hops: [hop({ sig: 'A', order: '1', units: 1500 })], rows, wallet: SUBJECT });
   assert.ok(!recon.requests[0].refundLegLocators.some(locator => locator.includes('S:')), 'the swap output is not a refund');
   assert.equal(recon.requests[0].refundedUsd, 85531.945743);
 });
@@ -234,9 +234,9 @@ await test('a later SOL swap is never read as the refund', () => {
 await test('a refund is partial by quantity, not by historical USD', () => {
   const rows = [
     row({ sig: 'A', i: 0, from: ROUTER, to: VAULT, mint: PYUSD, symbol: 'PYUSD', amount: 100, units: '100000000', value: 100.01 }),
-    row({ sig: 'R', i: 0, from: VAULT, to: SUBJECT, mint: PYUSD, symbol: 'PYUSD', amount: 99.9999, units: '99999900', value: 119.99, time: T0 + 1, direction: 'in' }),
+    row({ sig: 'R', i: 0, from: VAULT, to: SUBJECT, mint: PYUSD, symbol: 'PYUSD', amount: 99.9999, units: '99999900', value: 119.99, time: T0 + 1, direction: 'in', orderId: '1' }),
   ];
-  const recon = reconcileBridges({ hops: [hop({ sig: 'A', units: 100, assetKey: PYUSD, decimals: 6 })], rows, wallet: SUBJECT });
+  const recon = reconcileBridges({ hops: [hop({ sig: 'A', order: '1', units: 100, assetKey: PYUSD, decimals: 6 })], rows, wallet: SUBJECT });
   const request = recon.requests[0];
   assert.equal(request.state, 'partially-refunded', 'the quantity is short, so the deposit is not fully returned');
   assert.equal(request.netOutstandingQuantity, 0.0001);

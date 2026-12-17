@@ -120,7 +120,9 @@ await test('a fully refunded request contributes zero and keeps both transaction
   const hops = bridgeHops({ root: SUBJECT, rows: [tx()] }, { hidden: new Set() });
   const rows = [
     leg(),
-    leg({ signature: 'refund1', hop_index: 0, amount: 10, units: solUnits(10), value_usd: 1000, from_address: ORDER, to_address: SUBJECT, block_time: 1_100 }),
+    // A provider refund record is what makes this a confirmed refund; the deposit
+    // account alone never does.
+    leg({ signature: 'refund1', hop_index: 0, amount: 10, units: solUnits(10), value_usd: 1000, from_address: ORDER, to_address: SUBJECT, block_time: 1_100, refund: true }),
   ];
   const totals = analyticsOf(hops, rows).totals;
   assert.equal(totals.bridgeInitiatedUsd, 1000);
@@ -135,7 +137,7 @@ await test('a partial refund reduces the outstanding value', () => {
   const hops = bridgeHops({ root: SUBJECT, rows: [tx()] }, { hidden: new Set() });
   const rows = [
     leg(),
-    leg({ signature: 'refund1', hop_index: 0, amount: 4, units: solUnits(4), value_usd: 400, from_address: ORDER, to_address: SUBJECT, block_time: 1_100 }),
+    leg({ signature: 'refund1', hop_index: 0, amount: 4, units: solUnits(4), value_usd: 400, from_address: ORDER, to_address: SUBJECT, block_time: 1_100, refund: true }),
   ];
   const totals = analyticsOf(hops, rows).totals;
   assert.equal(totals.bridgeRefundedUsd, 400);

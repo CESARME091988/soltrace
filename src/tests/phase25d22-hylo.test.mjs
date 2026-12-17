@@ -69,7 +69,8 @@ await test('the HYLO trace reconciles to one request per detected exit', () => {
     return counts;
   }, {});
   console.log(`\nHYLO reconciliation — ${outbound.length} requests · ${Object.entries(byBridge).map(([id, n]) => `${n} ${id}`).join(', ')}`);
-  console.log(`initiated ${usd(reconciled.metrics.outboundUsd)} · refunded ${usd(reconciled.metrics.outboundRefundedUsd)} · net ${usd(reconciled.metrics.outboundNetUsd)} · settled ${reconciled.metrics.verifiedSettlements}`);
+  console.log(`initiated ${usd(reconciled.metrics.outboundUsd)} · verified refunds ${usd(reconciled.metrics.outboundRefundedUsd)} · confirmed net ${usd(reconciled.metrics.outboundNetUsd)} · settled ${reconciled.metrics.verifiedSettlements}`);
+  console.log(`refund confidence — verified ${reconciled.metrics.verifiedRefunds} · corroborated ${reconciled.metrics.corroboratedRefunds} · possible ${reconciled.metrics.possibleRefunds} · ambiguous ${reconciled.metrics.ambiguousRefunds} · unconfirmed value ${usd(reconciled.metrics.corroboratedRefundUsd + reconciled.metrics.possibleRefundUsd)} · net if confirmed ${usd(reconciled.metrics.netOutstandingAssumingPossibleUsd)}`);
   // Every figure per asset: quantities of two assets are never summed.
   const funding = outbound.reduce((map, request) => {
     const key = request.funding?.assetKey ?? '';

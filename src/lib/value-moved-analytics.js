@@ -112,9 +112,13 @@ const sameSize = (value, target) => target > 0 && Math.abs(value - target) / tar
 // A leg a detected bridge hop carries is an exit by transaction evidence even
 // when the account that received it has no label: the hop index is keyed by the
 // leg's own locator, so only the legs the request actually used qualify.
-export const exitFinder = (labelFor, bridgeNameFor, hopLegs = null) => subject => {
+export const exitFinder = (labelFor, bridgeNameFor, hopLegs = null, refundLocators = null) => subject => {
   const row = subject && typeof subject === 'object' ? subject : null;
   if (row && hopLegs?.has(transferLocator(row))) return true;
+  // A verified refund returns the subject's own deposit: it is the same value
+  // coming back, never a cycle of new funds, so it is held out of churn matching
+  // exactly like an exit. Its transfer record stays in the trace.
+  if (row && refundLocators?.has(transferLocator(row))) return true;
   const address = row ? (row.direction === 'out' ? row.to_address : row.from_address) : subject;
   if (!address) return false;
   if (bridgeNameFor?.(address)) return true;
@@ -586,7 +590,7 @@ export function buildValueAnalytics({
   const bridge = reconcileBridges({ hops: hops ?? [], rows, wallet });
   const {
     rows: unique, churn, churnSource, churnInfo: churnStats, reconcile, potential, valuationConflicts,
-  } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor, bridge.byLocator));
+  } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor, bridge.byLocator, bridge.refundLocators));
   const totals = totalsOf(unique, churn, reconcile, { potential, valuationConflicts });
   const final = traceToFinal(unique, churn, wallet, labelFor, bridgeNameFor, bridge);
   // The reconciliation is the single source for bridge value: the deposit asset

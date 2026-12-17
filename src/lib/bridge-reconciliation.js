@@ -171,44 +171,115 @@ export function depositCandidates(signature, rows) {
   return out.sort((a, b) => a.assetKey.localeCompare(b.assetKey));
 }
 
-// Refund candidates for one deposit: inbound legs of the same asset, after the
-// initiation, in another transaction, carrying the provider's own request id when
-// one is known. A shared deposit account alone is never enough; the quantity has
-// to answer the deposit as well.
+// ── exact quantities ──────────────────────────────────────
+//
+// A quantity is exact when it is stated in integer base units. A stored pair of
+// raw units and decimals is trusted as stored (legacy compatibility); decimals
+// are derived from the pair only when the pair reproduces its own amount, so a
+// mis-scaled record can never silently pass as exact.
+export function exactQuantityOf(row) {
+  const units = row?.units == null ? null : String(row.units);
+  if (!units || !/^\d+$/.test(units)) return null;
+  let decimals = Number.isInteger(row?.decimals) ? row.decimals : null;
+  const amount = Number(row?.amount);
+  if (decimals == null && Number.isFinite(amount) && amount > 0) {
+    const derived = Math.round(Math.log10(Number(units) / amount));
+    if (Number.isFinite(derived) && derived >= 0 && derived <= 18) {
+      const back = Number(units) / 10 ** derived;
+      if (Math.abs(back - amount) <= Math.abs(amount) * 1e-9) decimals = derived;
+    }
+  }
+  if (decimals == null) return null;
+  return { units: BigInt(units), decimals };
+}
+
+// Exact decimal text for integer base units, never through a float.
+export function formatUnitsExact(units, decimals) {
+  const negative = units < 0n;
+  const digits = (negative ? -units : units).toString().padStart(decimals + 1, '0');
+  const whole = digits.slice(0, digits.length - decimals);
+  const fraction = decimals ? digits.slice(digits.length - decimals).replace(/0+$/, '') : '';
+  return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
+}
+
+// A quantity scaled to another number of decimals, only when no base unit is lost.
+export function scaleUnits(quantity, decimals) {
+  if (!quantity) return null;
+  if (quantity.decimals === decimals) return quantity.units;
+  if (quantity.decimals < decimals) return quantity.units * 10n ** BigInt(decimals - quantity.decimals);
+  const factor = 10n ** BigInt(quantity.decimals - decimals);
+  return quantity.units % factor === 0n ? quantity.units / factor : null;
+}
+
+// ── refund eligibility ────────────────────────────────────
+//
+// A refund is an assertion about one request, so it needs evidence that names
+// that request. A similar quantity, the same token, a short interval, a shared
+// deposit account on its own, or being the only eligible request is circumstance,
+// never identity: none of them may establish a verified refund.
+//
+//   verified     the provider's own request id, or a provider refund record
+//   corroborated two independent circumstances (the deposit account returned the
+//                asset, in the deposit's own quantity), no provider confirmation
+//   possible     one circumstance (a returning deposit account, or the deposit's
+//                quantity inside the window)
+//   ambiguous    two requests are equally entitled to the same leg
+//   unrelated    nothing identifies the request: rejected before the ledger
+//
+// Only a verified refund reduces confirmed outstanding value.
 const REFUND_WINDOW_SECONDS = 900;
 const REFUND_TOLERANCE = 0.001;
+const RANK = { verified: 3, corroborated: 2, possible: 1 };
+
+export const REFUND_CONFIDENCE = ['verified', 'corroborated', 'possible', 'ambiguous', 'unrelated'];
+
+// A row's own statement that it is a provider refund record. Absent a provider
+// id, this is the only transaction-level evidence of a refund.
+const providerRefundOf = row => !!(
+  row?.refund === true
+  || row?.providerRefund === true
+  || row?.refundInstruction === true
+  || String(row?.kind ?? '').toLowerCase() === 'refund'
+  || String(row?.orderType ?? '').toLowerCase() === 'refund'
+);
 
 export function refundCandidates({ request, rows, wallet }) {
   const deposit = request.deposit;
   if (!deposit || !(deposit.amount > 0)) return [];
   const target = quantityOf(deposit.row ?? { amount: deposit.amount, units: deposit.units, mint: deposit.assetKey });
+  const at = Number(request.time) || 0;
   return (rows ?? [])
     .filter(row => rowAssetKey(row) === deposit.assetKey)
     .filter(row => (row.direction ?? directionOf(row, wallet)) === 'in')
     .filter(row => String(row.signature ?? '') !== request.signature)
-    .filter(row => {
-      const time = Number(row.block_time) || 0;
-      return time >= (Number(request.time) || 0) && time <= (Number(request.time) || 0) + REFUND_WINDOW_SECONDS;
-    })
     .map(row => {
       const quantity = quantityOf(row);
       const orderId = String(row.orderId ?? '');
-      const orderConflict = !!request.orderId && !!orderId && orderId !== request.orderId;
+      // A provider id that contradicts the request is evidence against, not a
+      // missing attribute: it blocks every weaker fallback outright.
+      if (request.orderId && orderId && orderId !== request.orderId) return null;
       const orderMatch = !!request.orderId && orderId === request.orderId;
+      const providerRefund = providerRefundOf(row);
       const accountMatch = !!deposit.account && String(row.from_address ?? '') === deposit.account;
       const quantityMatch = sameQuantity(quantity, target, REFUND_TOLERANCE);
-      // A provider id that contradicts the request blocks the weaker address
-      // fallback entirely.
-      if (orderConflict) return null;
-      let priority = 0;
-      if (orderMatch) priority = 3;
-      else if (accountMatch && quantityMatch) priority = 2;
-      else if (quantityMatch) priority = 1;
-      else if (accountMatch) priority = 0;
-      return { row, locator: transferLocator(row), quantity, priority, orderId };
+      const time = Number(row.block_time) || 0;
+      const inWindow = time >= at && time <= at + REFUND_WINDOW_SECONDS;
+      // Evidence that identifies the request. Circumstances do not qualify.
+      const identified = orderMatch || providerRefund || accountMatch;
+      // Without identity a transfer is a candidate only when its quantity answers
+      // the deposit inside the window. Otherwise it is unrelated and never enters
+      // the ledger at all, so it can never be credited to a request.
+      if (!identified && !(quantityMatch && inWindow)) return null;
+      // Circumstantial evidence also has to be timely. A provider id or a provider
+      // refund record does not: a delayed refund is still that request's refund.
+      if (!orderMatch && !providerRefund && !inWindow) return null;
+      const confidence = orderMatch || providerRefund
+        ? 'verified'
+        : (accountMatch && quantityMatch ? 'corroborated' : 'possible');
+      return { row, locator: transferLocator(row), quantity, confidence, orderId, orderMatch, providerRefund, accountMatch, quantityMatch };
     })
     .filter(Boolean)
-    .sort((a, b) => (b.priority - a.priority)
+    .sort((a, b) => (RANK[b.confidence] - RANK[a.confidence])
       || ((Number(a.row.block_time) || 0) - (Number(b.row.block_time) || 0))
       || String(a.locator).localeCompare(String(b.locator)));
 }
@@ -219,57 +290,135 @@ export function refundCandidates({ request, rows, wallet }) {
 // request claims from it at most what it still needs, so one refund can never
 // cancel two deposits. When two requests are equally entitled to the same leg,
 // neither is allocated it: the allocation stays unresolved rather than guessed.
+const emptyAllocation = () => ({
+  verifiedUnits: 0n, verifiedQuantity: 0, verifiedUsd: 0, verifiedLocators: [],
+  corroboratedUnits: 0n, corroboratedQuantity: 0, corroboratedUsd: 0, corroboratedLocators: [],
+  possibleUnits: 0n, possibleQuantity: 0, possibleUsd: 0, possibleLocators: [],
+  ambiguousLocators: [], ambiguousUsd: 0,
+  decimals: 0, depositUnits: 0n,
+  netOutstandingUnits: 0n, netOutstandingQuantity: 0, netOutstandingExact: null, residualExact: null,
+  assumingCorroboratedUnits: 0n, assumingCorroboratedQuantity: 0,
+  assumingPossibleUnits: 0n, assumingPossibleQuantity: 0,
+});
+
 export function allocateRefunds(requests, rows, wallet) {
-  const ledger = new Map();
   const proposals = [];
   for (const request of requests) {
-    const candidates = refundCandidates({ request, rows, wallet });
-    for (const candidate of candidates) {
-      if (!ledger.has(candidate.locator)) {
-        ledger.set(candidate.locator, { row: candidate.row, available: candidate.quantity.human, assetKey: candidate.quantity.assetKey, claimedBy: [] });
-      }
+    for (const candidate of refundCandidates({ request, rows, wallet })) {
       proposals.push({ requestId: request.id, ...candidate });
     }
   }
-  // Deterministic: highest priority first, then earliest request, then locator.
-  proposals.sort((a, b) => (b.priority - a.priority)
-    || (a.requestId.localeCompare(b.requestId))
-    || (a.locator.localeCompare(b.locator)));
+
+  // One scale per asset: the widest decimals any of its legs states, so a leg
+  // stated with fewer decimals is converted exactly instead of rounded.
+  const scales = new Map();
+  const note = (assetKey, quantity) => {
+    if (!quantity) return;
+    scales.set(assetKey, Math.max(scales.get(assetKey) ?? 0, quantity.decimals));
+  };
+  for (const request of requests) {
+    if (request.deposit) note(request.deposit.assetKey, exactQuantityOf(request.deposit.row ?? {}));
+  }
+  for (const proposal of proposals) note(proposal.quantity.assetKey, exactQuantityOf(proposal.row));
+
+  const baseOf = (assetKey, row, human) => {
+    const decimals = Math.min(scales.get(assetKey) ?? 0, 18);
+    const scaled = scaleUnits(exactQuantityOf(row), decimals);
+    if (scaled != null) return scaled;
+    return BigInt(Math.round((Number(human) || 0) * 10 ** decimals));
+  };
+
+  // Every eligible candidate leg exists once, with a finite available quantity
+  // held in integer base units, so no subtraction drifts.
+  const ledger = new Map();
+  for (const proposal of proposals) {
+    if (ledger.has(proposal.locator)) continue;
+    const assetKey = proposal.quantity.assetKey;
+    ledger.set(proposal.locator, {
+      row: proposal.row,
+      assetKey,
+      decimals: Math.min(scales.get(assetKey) ?? 0, 18),
+      availableUnits: baseOf(assetKey, proposal.row, proposal.quantity.human),
+      claimedBy: [],
+    });
+  }
+
+  // Deterministic: strongest evidence first, then request, then locator.
+  proposals.sort((a, b) => (RANK[b.confidence] - RANK[a.confidence])
+    || a.requestId.localeCompare(b.requestId)
+    || a.locator.localeCompare(b.locator));
 
   const allocated = new Map();
   const ambiguous = new Set();
   const taken = new Set();
+  let ambiguousUsd = 0;
+
   for (const proposal of proposals) {
     if (taken.has(`${proposal.requestId}|${proposal.locator}`)) continue;
     const entry = ledger.get(proposal.locator);
-    if (!entry || !(entry.available > 0)) continue;
+    if (!entry || !(entry.availableUnits > 0n)) continue;
     const request = requests.find(item => item.id === proposal.requestId);
-    if (!request) continue;
-    const already = allocated.get(request.id) ?? { quantity: 0, locators: [], usd: 0 };
-    const outstanding = request.deposit.amount - already.quantity;
-    if (!(outstanding > 0)) continue;
-    // A lower-priority address-only claim is only honoured when no other request
-    // could claim the same leg at the same strength.
-    if (proposal.priority === 0) {
-      const rivals = proposals.filter(other => other.locator === proposal.locator
-        && other.requestId !== proposal.requestId && other.priority === 0);
-      if (rivals.length) { ambiguous.add(proposal.locator); continue; }
+    if (!request?.deposit) continue;
+    const allocation = allocated.get(request.id) ?? emptyAllocation();
+    allocated.set(request.id, allocation);
+    const depositUnits = baseOf(request.deposit.assetKey, request.deposit.row ?? {}, request.deposit.amount);
+    const credited = allocation.verifiedUnits + allocation.corroboratedUnits + allocation.possibleUnits;
+    const outstanding = depositUnits - credited;
+    if (!(outstanding > 0n)) continue;
+    // A leg two requests are equally entitled to belongs to neither: the
+    // allocation stays unresolved rather than guessed.
+    const rival = proposals.some(other => other.locator === proposal.locator
+      && other.requestId !== proposal.requestId
+      && RANK[other.confidence] >= RANK[proposal.confidence]);
+    if (rival) {
+      if (!ambiguous.has(proposal.locator)) {
+        ambiguous.add(proposal.locator);
+        ambiguousUsd = round(ambiguousUsd + usdOf(entry.row), 6);
+      }
+      if (!allocation.ambiguousLocators.includes(proposal.locator)) {
+        allocation.ambiguousLocators.push(proposal.locator);
+        allocation.ambiguousUsd = round(allocation.ambiguousUsd + usdOf(entry.row), 6);
+      }
+      continue;
     }
-    const rival = proposals.find(other => other.locator === proposal.locator
-      && other.requestId !== proposal.requestId && other.priority === proposal.priority);
-    if (rival && proposal.priority < 3) { ambiguous.add(proposal.locator); continue; }
-    const take = Math.min(entry.available, outstanding);
-    if (!(take > 0)) continue;
-    const share = take / entry.available;
-    entry.available = round(entry.available - take, 12);
+    const take = entry.availableUnits < outstanding ? entry.availableUnits : outstanding;
+    const share = Number(take) / Number(entry.availableUnits);
+    const usd = round(usdOf(entry.row) * share, 6);
+    entry.availableUnits -= take;
     entry.claimedBy.push(request.id);
     taken.add(`${request.id}|${proposal.locator}`);
-    already.quantity = round(already.quantity + take, 12);
-    already.locators.push(proposal.locator);
-    already.usd = round(already.usd + usdOf(entry.row) * share, 6);
-    allocated.set(request.id, already);
+    const field = proposal.confidence;
+    allocation[`${field}Units`] += take;
+    allocation[`${field}Usd`] = round(allocation[`${field}Usd`] + usd, 6);
+    allocation[`${field}Locators`].push(proposal.locator);
   }
-  return { ledger, allocated, ambiguous };
+
+  // Exact quantities per request: the deposit, what each class returned, and the
+  // confirmed outstanding figure that only verified refunds reduce.
+  for (const request of requests) {
+    const allocation = allocated.get(request.id) ?? emptyAllocation();
+    allocated.set(request.id, allocation);
+    if (!request.deposit) continue;
+    const decimals = Math.min(scales.get(request.deposit.assetKey) ?? 0, 18);
+    const depositUnits = baseOf(request.deposit.assetKey, request.deposit.row ?? {}, request.deposit.amount);
+    const residual = depositUnits > allocation.verifiedUnits ? depositUnits - allocation.verifiedUnits : 0n;
+    const assumingCorroborated = residual > allocation.corroboratedUnits ? residual - allocation.corroboratedUnits : 0n;
+    const assumingPossible = assumingCorroborated > allocation.possibleUnits ? assumingCorroborated - allocation.possibleUnits : 0n;
+    allocation.decimals = decimals;
+    allocation.depositUnits = depositUnits;
+    allocation.verifiedQuantity = Number(formatUnitsExact(allocation.verifiedUnits, decimals));
+    allocation.corroboratedQuantity = Number(formatUnitsExact(allocation.corroboratedUnits, decimals));
+    allocation.possibleQuantity = Number(formatUnitsExact(allocation.possibleUnits, decimals));
+    allocation.netOutstandingUnits = residual;
+    allocation.netOutstandingExact = formatUnitsExact(residual, decimals);
+    allocation.netOutstandingQuantity = Number(allocation.netOutstandingExact);
+    allocation.residualExact = allocation.netOutstandingExact;
+    allocation.assumingCorroboratedUnits = assumingCorroborated;
+    allocation.assumingCorroboratedQuantity = Number(formatUnitsExact(assumingCorroborated, decimals));
+    allocation.assumingPossibleUnits = assumingPossible;
+    allocation.assumingPossibleQuantity = Number(formatUnitsExact(assumingPossible, decimals));
+  }
+  return { ledger, allocated, ambiguous, ambiguousUsd };
 }
 
 // ── settlement confidence ──────────────────────────────────
@@ -447,26 +596,55 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
     requests.push(request);
   }
 
-  const { allocated, ambiguous, ledger } = allocateRefunds(requests, rows, wallet);
+  const { allocated, ledger } = allocateRefunds(requests, rows, wallet);
   for (const request of requests) {
-    const allocation = allocated.get(request.id);
-    if (allocation) {
-      request.refundLegLocators = allocation.locators;
-      request.refundedQuantity = round(allocation.quantity, 12);
-      request.refundedUsd = round(allocation.usd, 6);
-      request.refundAllocation = 'allocated';
-    } else if (request.deposit && [...ambiguous].some(locator => refundCandidates({ request, rows, wallet }).some(candidate => candidate.locator === locator))) {
-      request.refundAllocation = 'ambiguous';
-    } else if (!request.deposit) {
-      request.refundAllocation = 'unresolved-deposit';
-    }
-    request.netOutstandingQuantity = round(Math.max(0, (request.deposit?.amount ?? 0) - request.refundedQuantity), 12);
+    const allocation = allocated.get(request.id) ?? emptyAllocation();
+    // Only the verified class is a refund that happened. The other classes are
+    // stated beside it with their own quantities and effect, never mixed in.
+    request.refundLegLocators = allocation.verifiedLocators;
+    request.refundedQuantity = allocation.verifiedQuantity;
+    request.refundedUsd = allocation.verifiedUsd;
+    request.corroboratedRefundQuantity = allocation.corroboratedQuantity;
+    request.corroboratedRefundUsd = allocation.corroboratedUsd;
+    request.corroboratedRefundLocators = allocation.corroboratedLocators;
+    request.possibleRefundQuantity = allocation.possibleQuantity;
+    request.possibleRefundUsd = allocation.possibleUsd;
+    request.possibleRefundLocators = allocation.possibleLocators;
+    request.ambiguousRefundLocators = allocation.ambiguousLocators;
+    request.ambiguousRefundUsd = allocation.ambiguousUsd;
+    request.refundConfidence = allocation.verifiedQuantity > 0 ? 'verified'
+      : allocation.corroboratedQuantity > 0 ? 'corroborated'
+        : allocation.possibleQuantity > 0 ? 'possible'
+          : allocation.ambiguousLocators.length ? 'ambiguous'
+            : 'none';
+    request.refundAllocation = allocation.verifiedQuantity > 0 ? 'allocated'
+      : allocation.corroboratedQuantity > 0 ? 'corroborated'
+        : allocation.possibleQuantity > 0 ? 'possible'
+          : allocation.ambiguousLocators.length ? 'ambiguous'
+            : request.deposit ? 'none' : 'unresolved-deposit';
+    request.netOutstandingQuantity = request.deposit ? allocation.netOutstandingQuantity : 0;
+    // The same figures in integer base units, for the per-asset totals.
+    request.exact = request.deposit ? {
+      decimals: allocation.decimals,
+      deposit: allocation.depositUnits,
+      verified: allocation.verifiedUnits,
+      corroborated: allocation.corroboratedUnits,
+      possible: allocation.possibleUnits,
+      residual: allocation.netOutstandingUnits,
+      assumingCorroborated: allocation.assumingCorroboratedUnits,
+      assumingPossible: allocation.assumingPossibleUnits,
+    } : null;
+    request.netOutstandingExact = allocation.netOutstandingExact;
+    request.residualExact = allocation.residualExact;
+    request.outstandingAssumingCorroboratedQuantity = allocation.assumingCorroboratedQuantity;
+    request.outstandingAssumingPossibleQuantity = allocation.assumingPossibleQuantity;
     // The outstanding USD follows the outstanding quantity of the same asset, so
     // a refund priced at another moment cannot inflate or erase it.
     const depositedQuantity = request.deposit?.amount ?? 0;
-    request.netOutstandingUsd = depositedQuantity > 0
-      ? round(request.initiatedUsd * (request.netOutstandingQuantity / depositedQuantity), 6)
-      : 0;
+    const share = quantity => (depositedQuantity > 0 ? round(request.initiatedUsd * (quantity / depositedQuantity), 6) : 0);
+    request.netOutstandingUsd = share(request.netOutstandingQuantity);
+    request.outstandingAssumingCorroboratedUsd = share(request.outstandingAssumingCorroboratedQuantity);
+    request.outstandingAssumingPossibleUsd = share(request.outstandingAssumingPossibleQuantity);
     request.settledUsd = 0;
     request.state = stateOf({
       request,
@@ -485,24 +663,45 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
   const initiations = requests.filter(request => request.direction === 'out');
   const legLocators = new Set(requests.flatMap(request => request.legLocators));
 
-  // Every figure is stated per asset: quantities of two assets are never summed.
+  // Every figure is stated per asset: quantities of two assets are never summed,
+  // and each asset is totalled in its own integer base units before it is printed.
   const byAsset = new Map();
   const bucket = key => {
-    const entry = byAsset.get(key) ?? { assetKey: key, initiated: 0, refunded: 0, netOutstanding: 0, verifiedSettled: 0 };
+    const entry = byAsset.get(key) ?? {
+      assetKey: key, decimals: 0, deposit: 0n, verified: 0n, corroborated: 0n, possible: 0n,
+      residual: 0n, assumingCorroborated: 0n, assumingPossible: 0n, verifiedSettledUnits: 0n,
+    };
     byAsset.set(key, entry);
     return entry;
   };
   for (const request of requests) {
     const key = request.deposit?.assetKey ?? request.assetKey ?? '';
-    if (!key) continue;
+    if (!key || !request.deposit || !request.exact) continue;
     const entry = bucket(key);
-    if (request.deposit) {
-      entry.initiated = round(entry.initiated + request.deposit.amount, 12);
-      entry.refunded = round(entry.refunded + request.refundedQuantity, 12);
-      entry.netOutstanding = round(entry.netOutstanding + request.netOutstandingQuantity, 12);
-      if (request.state === 'settled') entry.verifiedSettled = round(entry.verifiedSettled + request.deposit.amount, 12);
-    }
+    entry.decimals = Math.max(entry.decimals, request.exact.decimals);
+    entry.deposit += request.exact.deposit;
+    entry.verified += request.exact.verified;
+    entry.corroborated += request.exact.corroborated;
+    entry.possible += request.exact.possible;
+    entry.residual += request.exact.residual;
+    entry.assumingCorroborated += request.exact.assumingCorroborated;
+    entry.assumingPossible += request.exact.assumingPossible;
+    if (request.state === 'settled') entry.verifiedSettledUnits += request.exact.deposit;
   }
+  const byAssetRows = [...byAsset.values()].map(entry => {
+    const units = value => Number(formatUnitsExact(value, entry.decimals));
+    return {
+      assetKey: entry.assetKey,
+      initiated: units(entry.deposit),
+      refunded: units(entry.verified),
+      corroboratedRefunded: units(entry.corroborated),
+      possibleRefunded: units(entry.possible),
+      netOutstanding: units(entry.residual),
+      netAssumingCorroborated: units(entry.assumingCorroborated),
+      netAssumingPossible: units(entry.assumingPossible),
+      verifiedSettled: units(entry.verifiedSettledUnits),
+    };
+  }).sort((a, b) => a.assetKey.localeCompare(b.assetKey));
 
   const metrics = {
     bridgeTransactions: signatures.size,
@@ -519,9 +718,20 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
     unresolvedRequests: states.unresolved ?? 0,
     failedRequests: states.failed ?? 0,
     ambiguousRefunds: requests.filter(request => request.refundAllocation === 'ambiguous').length,
+    verifiedRefunds: requests.filter(request => request.refundConfidence === 'verified').length,
+    corroboratedRefunds: requests.filter(request => request.refundConfidence === 'corroborated').length,
+    possibleRefunds: requests.filter(request => request.refundConfidence === 'possible').length,
     initiatedUsd: round(requests.reduce((sum, request) => sum + request.initiatedUsd, 0)),
+    // Confirmed value: only verified refunds. The other classes are stated
+    // separately, with the effect they would have if they were confirmed.
     refundedUsd: round(requests.reduce((sum, request) => sum + request.refundedUsd, 0)),
+    verifiedRefundUsd: round(requests.reduce((sum, request) => sum + request.refundedUsd, 0)),
+    corroboratedRefundUsd: round(requests.reduce((sum, request) => sum + request.corroboratedRefundUsd, 0)),
+    possibleRefundUsd: round(requests.reduce((sum, request) => sum + request.possibleRefundUsd, 0)),
+    ambiguousRefundUsd: round(requests.reduce((sum, request) => sum + request.ambiguousRefundUsd, 0)),
     netOutstandingUsd: round(requests.reduce((sum, request) => sum + request.netOutstandingUsd, 0)),
+    netOutstandingAssumingCorroboratedUsd: round(requests.reduce((sum, request) => sum + request.outstandingAssumingCorroboratedUsd, 0)),
+    netOutstandingAssumingPossibleUsd: round(requests.reduce((sum, request) => sum + request.outstandingAssumingPossibleUsd, 0)),
     settledUsd: round(requests.reduce((sum, request) => sum + request.settledUsd, 0)),
     probableUsd: round(requests.filter(request => request.state === 'probable-settlement')
       .reduce((sum, request) => sum + request.initiatedUsd, 0)),
@@ -531,7 +741,7 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
     outboundRefundedUsd: round(initiations.reduce((sum, request) => sum + request.refundedUsd, 0)),
     outboundNetUsd: round(initiations.reduce((sum, request) => sum + request.netOutstandingUsd, 0)),
     outboundSettledUsd: round(initiations.reduce((sum, request) => sum + request.settledUsd, 0)),
-    byAsset: [...byAsset.values()].sort((a, b) => a.assetKey.localeCompare(b.assetKey)),
+    byAsset: byAssetRows,
     ledgerLegs: ledger.size,
   };
 
