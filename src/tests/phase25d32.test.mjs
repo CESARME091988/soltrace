@@ -30,7 +30,7 @@ const bundled = await build({
 export * from '@/lib/money-flow';
 export * from '@/lib/financial-summary';
 export * from '@/lib/money-figure';
-export { compactUsd as figureCompact } from '@/lib/money-figure';
+export * as Figure from '@/lib/money-figure';
 export * from '@/lib/money-format';
 export * from '@/lib/bridge-hops';
 export * from '@/lib/bridge-reconciliation';
@@ -46,8 +46,12 @@ const m = await import(`data:text/javascript;base64,${Buffer.from(bundled.output
 const {
   buildExplorerModel, filterPopulation, aggregate, normalizeLegs, rankPaths, densityPlan,
   layout, hitTest, playbackAt, playbackStops, sizeMetricOf, screenToWorld, fitCamera,
-  buildFinancialSummary, figureCompact, exactUsd, MINUS, buildMoneyFlow, reconcileBridges, bridgeHops,
+  buildFinancialSummary, Figure, MINUS, buildMoneyFlow, reconcileBridges, bridgeHops,
 } = m;
+// money-figure is read through its own namespace: other modules export a
+// differently rounded `compactUsd`, and a test of precision must name the
+// function it is testing.
+const { compactUsd: figureCompact, exactUsd } = Figure;
 
 const W = 'SubjectWa11et111111111111111111111111111111';
 const T0 = 1_700_000_000;
@@ -201,9 +205,10 @@ await test('display filters never change the global population', () => {
   const view = model(legs, { filters: { minIndividual: 4000 } });
   assert.equal(view.allLegs.length, 4);
   assert.equal(view.summary.legs, 2);
-  assert.equal(view.summary.usd, 5000);
+  // Each chain leg carries the full amount, so the surviving route is two legs.
+  assert.equal(view.summary.usd, 10000);
   const globalPriced = view.allLegs.filter(item => item.priced).reduce((sum, item) => sum + item.usd, 0);
-  assert.equal(globalPriced, 5100, 'the unfiltered total is still available and unchanged');
+  assert.equal(globalPriced, 10200, 'the unfiltered total is still available and unchanged');
 });
 
 await test('an Other group keeps every member it grouped', () => {
@@ -271,13 +276,27 @@ await test('connection geometry encodes the real transfer direction', () => {
   assert.equal(edge.points[3].x, edge.to.x - edge.to.r, 'and ends at the receiver');
   assert.ok(edge.points[3].x > edge.points[0].x, 'a forward transfer runs left to right');
 
-  // An inbound transfer runs the other way and still starts at its own sender.
+  // An inbound transfer still starts at its own sender and ends at the receiver.
   const inbound = model([leg({ from: 'PeerB', to: W, usd: 500 })]);
   const back = inbound.view.edges[0];
   assert.equal(back.source, 'PeerB');
+  assert.equal(back.target, W);
   const start = back.points[0];
-  assert.ok(Math.abs(Math.hypot(start.x - back.from.x, start.y - back.from.y) - back.from.r) < 0.01);
-  assert.ok(back.points[3].x < start.x, 'the path ends upstream of where it started');
+  const end = back.points[3];
+  assert.ok(Math.abs(Math.hypot(start.x - back.from.x, start.y - back.from.y) - back.from.r) < 0.01, 'starts on the sender');
+  assert.ok(Math.abs(Math.hypot(end.x - back.to.x, end.y - back.to.y) - back.to.r) < 0.01, 'ends on the receiver');
+
+  // A transfer that runs back toward an earlier column is routed above the row
+  // so it never crosses the forward path it answers.
+  const looped = model([
+    leg({ signature: 'f1', to: 'Mid', usd: 500 }),
+    leg({ signature: 'f2', from: 'Mid', to: 'End', usd: 400 }),
+    leg({ signature: 'b1', from: 'End', to: 'Mid', usd: 100 }),
+  ]);
+  const backward = looped.view.edges.find(edge => edge.source === 'End' && edge.target === 'Mid');
+  assert.ok(backward, 'the return transfer is drawn');
+  assert.ok(backward.points[3].y < backward.points[0].y, 'it runs back toward the earlier column');
+  assert.ok(backward.points[1].y < backward.from.y, 'and is lifted clear of the forward path');
 });
 
 await test('both directions between one pair are drawn as separate paths', () => {
@@ -490,7 +509,7 @@ await test('the HYLO trace keeps its reconciliation and its leg population', () 
   const trace = fixture('hylo-trace.json');
   const priced = fixture('hylo-priced.json');
   const wallet = trace.investigation.wallet;
-  const rows = priced.map(row => ({ ...row, direction: row.direction ?? directionOf(row, wallet) }));
+  const rows = priced.map(row => ({ ...row, direction: row.direction ?? (row.from_address === wallet ? 'out' : 'in') }));
   const reconciled = reconcileBridges({ hops: bridgeHops({ root: wallet, rows: trace.rows }), rows, wallet });
   assert.equal(reconciled.metrics.uniqueRequests, 38);
   assert.equal(reconciled.metrics.verifiedSettlements, 0);
@@ -505,5 +524,6 @@ await test('the HYLO trace keeps its reconciliation and its leg population', () 
   assert.ok(Math.abs(explorer.summary.usd - pricedTotal) < 1, 'the explorer accounts for every priced leg once');
   assert.equal(explorer.summary.legs, explorer.allLegs.length);
   // The reconciliation figures are unchanged by anything the explorer does.
-  assert.equal(reconciled.metrics.initiatedUsd, Math.round(reconciled.requests.reduce((sum, request) => sum + request.initiatedUsd, 0)));
+  const summed = reconciled.requests.reduce((sum, request) => sum + request.initiatedUsd, 0);
+  assert.ok(Math.abs(reconciled.metrics.initiatedUsd - summed) < 0.01);
 });

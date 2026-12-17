@@ -45,7 +45,7 @@ export default function FlowEvidence({ model, selection, onSelect, onPromote, on
                 <span className="mfx-ev-addr">{node.id === subject?.id ? 'Subject' : labelOf(node.id)}</span>
                 <span className="mfx-ev-meta">
                   {node.direction === 'bidirectional' ? '⇄' : node.direction === 'in' ? '↓' : node.direction === 'out' ? '↑' : '·'}
-                  {' '}{compactUsd(node.totalUsd)}
+                  {' '}{node.totalUsd ? compactUsd(node.totalUsd) : node.unpriced ? 'unpriced' : compactUsd(0)}
                   {' · '}{countText(node.count)} transfers
                   {node.unpriced ? ` · ${countText(node.unpriced)} unpriced` : ''}
                 </span>
@@ -66,7 +66,7 @@ export default function FlowEvidence({ model, selection, onSelect, onPromote, on
                   {labelOf(edge.source)} → {labelOf(edge.target)}
                 </span>
                 <span className="mfx-ev-meta">
-                  {compactUsd(edge.usd)} · {countText(edge.count)} transfers · {countText(edge.transactions.size)} transactions
+                  {edge.usd ? compactUsd(edge.usd) : 'unpriced'} · {countText(edge.count)} transfers · {countText(edge.transactions.size)} transactions
                   {edge.bridge ? ' · bridge' : ''}{edge.program ? ' · program' : ''}
                   {edge.unpriced ? ` · ${countText(edge.unpriced)} unpriced` : ''}
                 </span>

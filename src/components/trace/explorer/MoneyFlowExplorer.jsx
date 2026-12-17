@@ -325,11 +325,11 @@ export default function MoneyFlowExplorer({
                           {selectedNode && <p>
                             <b>{selectedNode.id === redraw.wallet ? 'Subject wallet' : selectedNode.label || shortAddress(selectedNode.id)}</b>
                             <code>{selectedNode.id}</code>
-                            <span>{compactUsd(selectedNode.totalUsd)} · {countText(selectedNode.count)} transfers{selectedNode.unpriced ? ` · ${countText(selectedNode.unpriced)} unpriced` : ''}</span>
+                            <span>{selectedNode.totalUsd ? compactUsd(selectedNode.totalUsd) : selectedNode.unpriced ? 'unpriced' : compactUsd(0)} · {countText(selectedNode.count)} transfers{selectedNode.unpriced ? ` · ${countText(selectedNode.unpriced)} unpriced` : ''}</span>
                           </p>}
                           {selectedEdge && <p>
                             <b>{shortAddress(selectedEdge.source)} → {shortAddress(selectedEdge.target)}</b>
-                            <span>{compactUsd(selectedEdge.usd)} · {countText(selectedEdge.count)} transfers · {countText(selectedEdge.transactions.size)} transactions</span>
+                            <span>{selectedEdge.usd ? compactUsd(selectedEdge.usd) : 'unpriced'} · {countText(selectedEdge.count)} transfers · {countText(selectedEdge.transactions.size)} transactions</span>
                             <span className="mfx-ids">{selectedEdge.events.slice(0, 3).map(event => event.signature.slice(0, 10)).join(' · ')}{selectedEdge.events.length > 3 ? ' …' : ''}</span>
                           </p>}
                         </div>

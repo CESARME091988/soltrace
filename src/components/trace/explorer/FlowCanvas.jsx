@@ -36,6 +36,12 @@ const shortUsd = value => {
   return `$${number.toFixed(2)}`;
 };
 
+// A wallet whose legs carry no price point has no dollar value. It is labelled
+// unpriced, never valued at zero.
+const valueText = (node, value) => (value > 0
+  ? shortUsd(value)
+  : node.unpriced > 0 ? 'unpriced' : shortUsd(0));
+
 // The financial map. One coordinate space: the layout is computed in the model,
 // the camera transforms it, and the pointer is resolved by the browser against
 // the same transformed elements, so a click after zoom and pan lands on the node
@@ -197,9 +203,9 @@ export default function FlowCanvas({
               stroke="#080b14" strokeWidth="3" paintOrder="stroke">
               {label.text}
             </text>}
-            {showLabel && value > 0 && <text x={label.x} y={label.y + 11} textAnchor={label.anchor}
-              fill="#94a3b8" fontSize="9" fontFamily={MONO} stroke="#080b14" strokeWidth="3" paintOrder="stroke">
-              {shortUsd(value)}
+            {showLabel && (value > 0 || node.unpriced > 0) && <text x={label.x} y={label.y + 11} textAnchor={label.anchor}
+              fill={value > 0 ? '#94a3b8' : '#64748b'} fontSize="9" fontFamily={MONO} stroke="#080b14" strokeWidth="3" paintOrder="stroke">
+              {valueText(node, value)}
             </text>}
           </g>;
         })}

@@ -31,6 +31,8 @@ export const exactUsd = value => {
   const number = Number(value);
   if (value == null || value === '' || !Number.isFinite(number)) return '—';
   const magnitude = Math.abs(number);
+  // A known zero reads as a zero, in the same shape as the compact figure.
+  if (number === 0) return '$0.00';
   const digits = magnitude >= 1 ? 2 : 6;
   // Below the printed precision the figure says so instead of rounding to zero:
   // a nonzero movement is never presented as an exact zero.

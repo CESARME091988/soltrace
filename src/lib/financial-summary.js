@@ -162,7 +162,7 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
           note: !reconciled
             ? 'No reconciliation available.'
             : bridge.corroboratedRefundUsd
-              ? `${exactUsd(bridge.corroboratedRefundUsd)} of this is corroborated by two circumstances; none of it reduces confirmed outstanding.`
+              ? `${exactUsd(bridge.corroboratedRefundUsd)} of this is corroborated by two circumstances; it does not reduce confirmed outstanding.`
               : 'Not confirmed, so it does not reduce confirmed outstanding.',
         }),
         figure({ id: 'bridgeNetOutstandingUsd', label: 'Confirmed bridge outstanding', money: money(bridgeValue('netOutstandingUsd')), tone: 'violet', evidence: 'bridges', note: reconciled ? null : 'No reconciliation available.' }),
@@ -199,6 +199,6 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
     primary,
     groups,
     // Stated once, so no reader adds two figures that answer different questions.
-    note: 'Figures come from different populations and are not additive. Churn-inclusive volume counts matched return movements; classified outbound value does not. No figure here is a loss, a profit or an amount proven stolen.',
+    note: 'Figures come from different populations and are not additive. Churn-inclusive volume counts matched return movements; classified outbound value does not. Every figure is an observation, not a loss, a profit or an amount proven stolen.',
   };
 }
