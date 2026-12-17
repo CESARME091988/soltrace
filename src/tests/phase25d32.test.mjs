@@ -495,6 +495,9 @@ await test('the export carries the same geometry and filters as the screen', () 
   assert.ok(explorer.includes('exportSvgPng(svgRef.current'));
   assert.ok(canvas.includes('SOLTRACE · MONEY FLOW'), 'branding travels inside the exported SVG');
   assert.ok(canvas.includes('Historical pricing at each leg'), 'the pricing disclosure travels too');
+  assert.ok(explorer.includes('filterChips(filters'), 'the image states the filters it was drawn for');
+  assert.ok(explorer.includes('visible historical value'), 'and the population it covers');
+  assert.ok(explorer.includes('focusNode(selectedNode)'), 'a selected wallet can be centred in the viewport');
   const view = model([leg({ usd: 500 })]);
   const drawn = view.view.edges.filter(edge => edge.from && edge.to);
   assert.equal(drawn.length, view.edges.length, 'every filtered edge has complete geometry to export');

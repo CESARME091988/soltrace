@@ -9,7 +9,7 @@ import { exportSvgPng } from '@/lib/money-flow-png';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
 import { shortAddress } from '@/lib/value-moved-analytics';
 import FlowCanvas from '@/components/trace/explorer/FlowCanvas';
-import FlowToolbar from '@/components/trace/explorer/FlowToolbar';
+import FlowToolbar, { filterChips } from '@/components/trace/explorer/FlowToolbar';
 import FlowPlayback from '@/components/trace/explorer/FlowPlayback';
 import FlowEvidence from '@/components/trace/explorer/FlowEvidence';
 import '@/components/trace/explorer/explorer.css';
@@ -21,6 +21,16 @@ const EMPTY_FILTERS = {
 };
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+// One legend for the footer and for the exported image.
+const LEGEND = [
+  { label: 'Inbound', color: '#14e8b5' },
+  { label: 'Outbound', color: '#f05268' },
+  { label: 'Bidirectional', color: '#38bdf8' },
+  { label: 'Bridge', color: '#9945ff' },
+  { label: 'Recognized entity', color: '#f5b942' },
+  { label: 'Unpriced', color: '#64748b' },
+];
 
 // The Money Flow Explorer: the reconciled population, filtered, aggregated,
 // ranked, drawn and replayed from one model. Nothing here fetches blockchain
@@ -137,6 +147,14 @@ export default function MoneyFlowExplorer({
 
   useEffect(() => { fit(); }, [size.width, size.height, redraw?.view.width, redraw?.view.height]);
 
+  // Centre one wallet: the same camera the wheel and pinch move, so drawing and
+  // hit testing keep one coordinate system.
+  const focusNode = node => {
+    if (!node || !redraw) return;
+    const k = Math.max(camera.k, 1.4);
+    setCamera({ k, x: redraw.view.width / 2 - node.x * k, y: redraw.view.height / 2 - node.y * k });
+  };
+
   useEffect(() => {
     const onFull = () => setFullscreen(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', onFull);
@@ -239,8 +257,26 @@ export default function MoneyFlowExplorer({
     const restore = camera;
     setCamera({ k: 1, x: 0, y: 0 });
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // The image states the scope it was drawn for, so it cannot be read without
+    // its filters, its population, its pricing source and its limitations.
+    const applied = filterChips(filters, !!filters.programs).map(([label]) => label);
+    const meta = {
+      title: flow?.name || 'Money flow',
+      subject: redraw.wallet,
+      brandNote: 'Blockchain investigation workspace',
+      population: [
+        `${countText(model.summary.legs)} of ${countText(model.allLegs.length)} reconciled legs`,
+        `${countText(model.summary.wallets)} wallets`,
+        `${compactUsd(model.summary.usd)} visible historical value`,
+        ...(model.summary.grouped > 0 ? [`${countText(model.summary.grouped)} grouped`] : []),
+        ...(model.summary.unpricedLegs > 0 ? [`${countText(model.summary.unpricedLegs)} unpriced legs`] : []),
+        ...(applied.length ? [`filters: ${applied.join(', ')}`] : []),
+      ].join(' · '),
+      legend: [...LEGEND, { label: 'Dashed is an association without a price point', color: '#64748b', kind: 'line' }],
+      note: `${PRICE_ATTRIBUTION.label}. Values are historical USD at the time each transfer moved; unpriced legs carry no dollar value. The map draws only the transfers this investigation retrieved.`,
+    };
     try {
-      await exportSvgPng(svgRef.current, `soltrace-money-flow-${String(redraw.wallet).slice(0, 6)}.png`);
+      await exportSvgPng(svgRef.current, `soltrace-money-flow-${String(redraw.wallet).slice(0, 6)}.png`, meta);
       toast.success('Money flow exported.');
     } catch {
       toast.error('The money flow could not be exported.');
@@ -334,6 +370,7 @@ export default function MoneyFlowExplorer({
                           </p>}
                         </div>
                         <div className="mfx-inspect-actions">
+                          {selectedNode && <button type="button" onClick={() => focusNode(selectedNode)}>Focus</button>}
                           {selectedNode && selectedNode.id !== redraw.wallet && <>
                             <button type="button" disabled={disabled} onClick={() => onTrace?.(selectedNode.id)}>Trace</button>
                             <button type="button" disabled={disabled} onClick={() => onPinWallet?.({ address: selectedNode.id })}>Pin</button>
@@ -355,12 +392,7 @@ export default function MoneyFlowExplorer({
                     />}
 
                     <footer className="mfx-legend">
-                      <span><i style={{ background: '#14e8b5' }} />Inbound</span>
-                      <span><i style={{ background: '#f05268' }} />Outbound</span>
-                      <span><i style={{ background: '#38bdf8' }} />Bidirectional</span>
-                      <span><i style={{ background: '#9945ff' }} />Bridge</span>
-                      <span><i style={{ background: '#f5b942' }} />Recognized entity</span>
-                      <span><i style={{ background: '#64748b' }} />Unpriced</span>
+                      {LEGEND.map(item => <span key={item.label}><i style={{ background: item.color }} />{item.label}</span>)}
                       <span className="mfx-legend-note">Solid is observed transfer; dashed is an association without a price point.</span>
                       <a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a>
                     </footer>

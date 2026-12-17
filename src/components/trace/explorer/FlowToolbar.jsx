@@ -12,16 +12,9 @@ const DAY = 86400;
 const toDateInput = seconds => (seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : '');
 const fromDateInput = value => (value ? Math.floor(new Date(`${value}T00:00:00Z`).getTime() / 1000) : null);
 
-export default function FlowToolbar({
-  view, onView, networkAvailable, density, onDensity, metric, onMetric,
-  filters, onFilters, onReset, showPrograms, onPrograms, particles, onParticles,
-  labels, onLabels, onFit, onZoomIn, onZoomOut, onResetView, onFullscreen, fullscreen,
-  onPng, canExport, assets, disabled, analysis,
-}) {
-  const [panel, setPanel] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const set = patch => onFilters({ ...filters, ...patch });
-
+// The active filters as removable chips. Exported so the exported image can
+// state the same scope the map was drawn for.
+export const filterChips = (filters, showPrograms) => {
   const chips = [];
   if (filters.mode === 'relationship') chips.push(['Relationship minimum', 'mode', { mode: 'individual', minRelationship: 0 }]);
   if (filters.minIndividual > 0) chips.push([`Individual ≥ $${countText(filters.minIndividual)}`, 'min', { minIndividual: 0 }]);
@@ -36,6 +29,20 @@ export default function FlowToolbar({
   if (filters.churn) chips.push(['Suspected round trips', 'churn', { churn: false }]);
   if (filters.flash) chips.push(['Verified flash loans', 'flash', { flash: false }]);
   if (showPrograms) chips.push(['Programs and token accounts', 'programs', { __programs: false }]);
+  return chips;
+};
+
+export default function FlowToolbar({
+  view, onView, networkAvailable, density, onDensity, metric, onMetric,
+  filters, onFilters, onReset, showPrograms, onPrograms, particles, onParticles,
+  labels, onLabels, onFit, onZoomIn, onZoomOut, onResetView, onFullscreen, fullscreen,
+  onPng, canExport, assets, disabled, analysis,
+}) {
+  const [panel, setPanel] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const set = patch => onFilters({ ...filters, ...patch });
+
+  const chips = filterChips(filters, showPrograms);
 
   return <div className="mfx-toolbar">
     <div className="mfx-toolbar-main">
