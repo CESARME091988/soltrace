@@ -31,17 +31,20 @@ const LEGEND = [
 // data, requests a price or writes an investigation.
 export default function MoneyFlowExplorer({
   investigationId, enabled, focusRequest, onTrace, onPinWallet, disabled, version, hideChurn = true,
-  onChurnChange, onSelectAddress, basisLabel = '',
+  onChurnChange, onSelectAddress, basisLabel = '', providedFlow = null,
 }) {
   const fetchFlow = useServerFn(getMoneyFlow);
   const query = useQuery({
     queryKey: ['money-flow', investigationId, version ?? '', hideChurn ? 'no-churn' : 'churn'],
     queryFn: () => fetchFlow({ data: { investigationId, includeChurn: !hideChurn } }),
-    enabled: !!investigationId && !!enabled,
+    enabled: !!investigationId && !!enabled && !providedFlow,
     staleTime: 30000,
     retry: false,
   });
-  const flow = query.data ?? null;
+  // The Money Flow module fetches one population and hands it here, so the
+  // dashboard and the map read the same snapshot instead of two.
+  const flow = providedFlow ?? query.data ?? null;
+  const loading = !providedFlow && query.isPending;
 
   const [view, setView] = useState('flow');
   const [filters, setFilters] = useState(() => initialFilters({ includeChurn: !hideChurn }));
@@ -325,7 +328,7 @@ export default function MoneyFlowExplorer({
         analysis={model?.pathAnalysis}
       />
 
-      {query.isPending ? <p className="mfx-hint">Building the flow…</p>
+      {loading ? <p className="mfx-hint">Building the flow…</p>
         : query.isError ? <p className="mfx-hint">The money flow could not be loaded.</p>
           : !flow?.legs?.length ? <div className="mfx-hint" role="status">
             <p>No transfer legs are stored for this investigation yet.</p>

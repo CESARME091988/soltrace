@@ -323,8 +323,10 @@ await test('the Money Flow card keeps every control it had', () => {
   for (const kept of ['Price transfers', 'Re-price', 'Export CSV', 'Keep current pricing', '<MoneyFlowModule', 'onSection']) {
     assert.ok(card.includes(kept), `${kept} is still rendered`);
   }
-  assert.match(card, /<FinancialWorkspace/, 'the four sections come from the workspace shell');
-  assert.match(card, /unpriced=\{<UnpricedState/, 'the unpriced state is presented before pricing');
+  // The dashboard module now owns the unpriced state and the four sections, so
+  // the card must hand it the pricing action and its running state instead.
+  assert.match(card, /onPrice=\{run\}/, 'the dashboard can start pricing from its own header');
+  assert.match(card, /running=\{running\}/, 'the pricing state reaches the dashboard');
 });
 
 await test('the workspace arranges four sections and a dominant flow', () => {

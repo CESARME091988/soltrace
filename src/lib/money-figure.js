@@ -4,7 +4,7 @@
 // keeps the exact figure one hover, focus or expansion away. Both come from the
 // same stored value: nothing here recalculates a financial result, it only
 // shortens how it is read.
-import { MINUS } from '@/lib/money-format';
+import { MINUS } from './money-format.js';
 
 const BANDS = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
 

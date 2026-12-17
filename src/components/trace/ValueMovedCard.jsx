@@ -15,8 +15,6 @@ import TokenMix from '@/components/trace/TokenMix';
 import TopWallets from '@/components/trace/TopWallets';
 import ValueShareCard from '@/components/trace/ValueShareCard';
 import MoneyFlowModule from '@/components/trace/financial/MoneyFlowModule';
-import FinancialWorkspace from '@/components/trace/financial/FinancialWorkspace';
-import UnpricedState from '@/components/trace/financial/UnpricedState';
 import '@/components/trace/financial/financial-workspace.css';
 import '@/components/trace/value-moved.css';
 import '@/components/trace/value-moved-visuals.css';
@@ -170,16 +168,16 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
       <div className="vm-actions"><button type="button" className="action" onClick={() => onRefresh?.()}>Retry</button></div>
     </div>}
 
-    {totals ? <MoneyFlowModule
+    <MoneyFlowModule
       investigationId={investigationId}
       totals={totals}
-      bridge={totals.bridgeMetrics ?? null}
-      coverage={financialCoverage({ totals, summary })}
+      bridge={totals?.bridgeMetrics ?? null}
+      coverage={totals ? financialCoverage({ totals, summary }) : null}
       analytics={analytics}
       analyticsChurn={analyticsChurn}
       version={summary?.pricedAt ?? ''}
-      status={pricingStatus(totals.pricedCount, totals.unpricedCount)}
-      unresolved={{ count: totals.unresolvedCount, usd: totals.unresolvedPotentialUsd, conflicts: totals.valuationConflictCount }}
+      status={totals ? pricingStatus(totals.pricedCount, totals.unpricedCount) : ''}
+      unresolved={totals ? { count: totals.unresolvedCount, usd: totals.unresolvedPotentialUsd, conflicts: totals.valuationConflictCount } : null}
       disabled={disabled}
       focusRequest={moneyFocus}
       onSection={onSection}
@@ -187,7 +185,10 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
       onPinWallet={onPinWallet}
       onFocusWallet={focusWallet}
       onFilterDestination={onFilterDestination}
-    /> : (!running && <FinancialWorkspace unpriced={<UnpricedState observed={observed} onPrice={run} running={running} disabled={disabled} onSection={onSection}/>}/>)}
+      onPrice={run}
+      running={running}
+      onExportCsv={download}
+    />
 
     {totals && <p className="vm-note">
       A wallet for which no further movement was retrieved is an observation, not a finding, and is

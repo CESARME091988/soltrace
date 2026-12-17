@@ -10,6 +10,7 @@
 // The layout measures each financial entity block in full (name, address, amount,
 // transfer count, internal activity) BEFORE it reserves a column, so a reserved
 // gutter is never narrower than the entity that lands in it.
+import { netOf, netDirection, signedCompact } from './net-direction.js';
 
 export const MAP_COLUMNS = ['sources', 'subject', 'destinations', 'downstream'];
 
@@ -227,13 +228,13 @@ const entityLines = node => {
     : node.column === 'destinations' ? 'outbound'
       : node.column === 'subject' ? '' : 'context';
   if (node.subject) {
-    const net = (node.inUsd ?? 0) - (node.outUsd ?? 0);
+    const net = netOf(node.inUsd, node.outUsd);
     return [
       { text: 'SUBJECT WALLET', tone: 'name' },
       { text: shortAddress(node.address), tone: 'address' },
       { text: `${shortUsd(node.inUsd)} received`, tone: 'in' },
       { text: `${shortUsd(node.outUsd)} sent`, tone: 'out' },
-      { text: `${net >= 0 ? 'Net outflow' : 'Net inflow'} ${shortUsd(Math.abs(net))}`, tone: 'meta' },
+      { text: `${netDirection(net).label} ${signedCompact(net)}`, tone: 'meta' },
       ...(node.basisLabel ? [{ text: node.basisLabel, tone: 'meta' }] : []),
     ];
   }
