@@ -24,19 +24,19 @@ export default function ValueKpis({ analytics }) {
       id: 'netOut', tone: 'out', label: 'Net value out',
       value: formatUsd(totals.netOutUsd),
       note: `${totals.outCount} outgoing · churn excluded`,
-      tip: 'Value that left the subject wallet, flash-loan churn excluded. Value received is counted separately.',
+      tip: 'Value that left the subject wallet, matched round trips excluded. Value received is counted separately.',
     },
     {
       id: 'received', tone: 'in', label: 'Value received',
       value: formatUsd(totals.receivedUsd),
       note: `${totals.inCount} incoming · churn excluded`,
-      tip: 'Value that arrived at the subject wallet from a counterparty, flash-loan churn excluded.',
+      tip: 'Value that arrived at the subject wallet from a counterparty, matched round trips excluded.',
     },
     {
       id: 'bridges', tone: 'bridge', label: 'Moved to bridges / CEX',
       value: formatUsd(bridgesUsd + exchangesUsd),
       note: `${formatUsd(bridgesUsd)} bridges · ${formatUsd(exchangesUsd)} exchanges`,
-      tip: 'Outgoing value whose destination is a known bridge program or a labeled exchange wallet.',
+      tip: 'Outgoing value whose destination is a detected bridge request or a labeled exchange wallet. Verified destination settlement is counted separately from bridge initiation.',
     },
     {
       id: 'largest', tone: 'gold', label: 'Largest single transfer',

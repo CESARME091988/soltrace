@@ -396,7 +396,7 @@ export function overviewSentences({ value, counterparties, population, metrics, 
     lines.push(`${count(metrics.subjectTransactions)} transaction${metrics.subjectTransactions === 1 ? '' : 's'} across ${count(pages)} retrieved page${pages === 1 ? '' : 's'} involve this wallet and ${count(peers)} direct counterpart${peers === 1 ? 'y' : 'ies'}.`);
   }
   if (value?.received !== null && value?.sent !== null) {
-    lines.push(`Priced transfers received ${money(value.received)} and sent ${money(value.sent)}, a net ${value.net >= 0 ? 'outflow' : 'inflow'} of ${money(Math.abs(value.net))} at the time each transfer moved, with flash-loan round trips excluded.`);
+    lines.push(`Priced transfers received ${money(value.received)} and sent ${money(value.sent)}, a net ${value.net >= 0 ? 'outflow' : 'inflow'} of ${money(Math.abs(value.net))} at the time each transfer moved, with matched round trips excluded.`);
   }
   if (largest?.usd) {
     lines.push(`The largest priced transfer was ${money(largest.usd)} ${largest.inbound ? 'in' : 'out'} ${largest.inbound ? 'from' : 'to'} ${largest.label ?? short(largest.counterparty)}.`);

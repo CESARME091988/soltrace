@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { historyPage } from '@/lib/trace-history';
 import { recordTraceProgress } from '@/lib/investigations';
-import { applyTracePage, newTraceJob, traceSnapshot as snapshot } from '@/lib/investigation-progress';
+import { applyTracePage, budgetOf, canRetrieve, newTraceJob, traceSnapshot as snapshot } from '@/lib/investigation-progress';
 
 // How many times one page may be retried after a rate limit before the trace
 // pauses and asks to resume.
@@ -44,6 +44,9 @@ export default function useTrace(onAccessDenied, onPreviewChange, initialJob, in
     let retries = 0;
     try {
       while (j.q.length && id === seq.current) {
+        // The budget is enforced before a request, not after one: resuming at an
+        // exhausted budget pauses instead of retrieving one page per resume.
+        if (!canRetrieve(j)) { emit(j, `Page budget reached (${budgetOf(j)} pages). Raise the budget to keep tracing.`); persist(j, 'paused'); return; }
         const wallet = j.q[0];
         const page = await historyPage({ data: { address: wallet.a, before: wallet.before, depth: j.depth, investigationId: j.investigationId, pageIndex: j.investigationId ? j.pages : undefined } });
         if (id !== seq.current) return;

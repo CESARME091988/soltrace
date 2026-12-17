@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import { load } from './harness.mjs';
+const m = await load(['@/lib/value-moved-analytics', '@/lib/entity-labels', '@/lib/bridges', '@/lib/transfer-identity']);
+const labels = JSON.parse(fs.readFileSync('.tmp/labels.json', 'utf8'));
+const priced = JSON.parse(fs.readFileSync('.tmp/priced.json', 'utf8'));
+const data = JSON.parse(fs.readFileSync('.tmp/hylo.json', 'utf8'));
+const wallet = data.investigation.wallet;
+const index = m.labelIndex(labels.public, labels.private);
+const sol = r => (['SOL', 'So11111111111111111111111111111111111111112'].includes(r.mint) && r.symbol !== 'SOL' ? { ...r, symbol: 'SOL' } : r);
+const prepared = m.prepareRows(priced.map(sol), wallet, () => false);
+const account = '3KBG9RcrnMJ1V21LoykP7Nd7JKMfk5pf8u7XG5jCY1rf';
+const ins = prepared.rows.filter(r => r.direction === 'in' && r.from_address === account);
+console.log('inbound from deposit account', ins.length);
+for (const r of ins.slice(0, 15)) console.log(new Date(r.block_time * 1000).toISOString(), r.symbol, r.amount, r.value_usd, r.signature.slice(0, 10));
+console.log('total usd', ins.reduce((s, r) => s + (r.value_usd || 0), 0));

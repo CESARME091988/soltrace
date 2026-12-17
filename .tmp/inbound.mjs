@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+import { load } from './harness.mjs';
+const m = await load(['@/lib/value-moved-analytics', '@/lib/entity-labels', '@/lib/bridges', '@/lib/transfer-identity']);
+const labels = JSON.parse(fs.readFileSync('.tmp/labels.json', 'utf8'));
+const priced = JSON.parse(fs.readFileSync('.tmp/priced.json', 'utf8'));
+const data = JSON.parse(fs.readFileSync('.tmp/hylo.json', 'utf8'));
+const wallet = data.investigation.wallet;
+const index = m.labelIndex(labels.public, labels.private);
+const sol = r => (['SOL', 'So11111111111111111111111111111111111111112'].includes(r.mint) && r.symbol !== 'SOL' ? { ...r, symbol: 'SOL' } : r);
+const prepared = m.prepareRows(priced.map(sol), wallet, () => false);
+const from3k = prepared.rows.filter(r => r.direction === 'in' && r.from_address === '3KBG9RcrnMJ1V21LoykP7Nd7JKMfk5pf8u7XG5jCY1f'.replace('f','rf'));
+console.log('inbound from 3KBG9', from3k.length);
+for (const r of from3k) console.log(new Date(r.block_time * 1000).toISOString(), r.symbol, r.amount, r.value_usd, r.signature.slice(0, 8), 'hop', r.hop_index);
+const big = prepared.rows.filter(r => r.direction === 'in').sort((a, b) => b.value_usd - a.value_usd).slice(0, 8);
+console.log('\nlargest inbound');
+for (const r of big) console.log(new Date(r.block_time * 1000).toISOString(), r.symbol, r.amount, r.value_usd, (r.from_address || '').slice(0, 12));

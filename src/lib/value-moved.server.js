@@ -12,6 +12,8 @@ import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
 import { buildValueAnalytics, prepareRows, priceIndex, reconcileSummary, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
+import { reconcileBridges } from '@/lib/bridge-reconciliation';
+import { bridgeHops } from '@/lib/bridge-hops';
 import {
   directionOf, transferFingerprint, transferIdentity, transferLocator,
 } from '@/lib/transfer-identity';
@@ -559,10 +561,41 @@ async function labelLookup(entities) {
 
 const bridgeNameByProgram = new Map(bridges.flatMap(bridge => (bridge.programs ?? []).map(program => [program, bridge.name])));
 
-// A leg that lands at a bridge or a labeled exchange is an exit, never churn.
-const exitPredicate = labels => exitFinder(
+// The bridge hops and the round-trip instruction evidence of a saved trace, read
+// from its own frozen pages. A bridge deposit is recognised from the transaction
+// it came in, so the financial engine is given the same evidence the detector
+// uses instead of inferring a bridge from a receiving address alone.
+const evidenceCache = new Map();
+
+async function traceEvidenceOf(entities, investigation) {
+  if (!investigation?.id) return { hops: [], evidence: null };
+  // The frozen pages do not change between requests, so one read serves the
+  // analytics, the summary and every table page of the same investigation.
+  const cacheKey = `${investigation.id}:${investigation.pages_done ?? 0}`;
+  const cached = evidenceCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 60000) return cached.value;
+  const records = [];
+  let cursor;
+  do {
+    const page = await entities.InvestigationPage.filter({ investigation_id: investigation.id }, { limit: 500, cursor });
+    records.push(...page.items);
+    cursor = page.has_more ? page.next_cursor : undefined;
+  } while (cursor);
+  const rows = decodeInvestigationPages(records).flatMap(page => page.rows ?? []);
+  const view = { root: investigation.wallet, rows };
+  const hidden = poisoning(view).hidden;
+  const evidence = new Map(rows.map(row => [row.sig, { programs: row.programs ?? [], type: row.type ?? '', source: row.source ?? '' }]));
+  const value = { hops: bridgeHops(view, { hidden }), evidence };
+  evidenceCache.set(cacheKey, { at: Date.now(), value });
+  return value;
+}
+
+// A leg that lands at a bridge, a labeled exchange, or that a detected hop used
+// is an exit, never churn.
+const exitPredicate = (labels, bridge = null) => exitFinder(
   address => labels.get(address) ?? null,
   address => bridgeNameByProgram.get(address) ?? null,
+  bridge?.byLocator ?? null,
 );
 
 // The summary written when a pricing run finishes. It is built by the same
@@ -572,14 +605,18 @@ async function summarize(entities, investigation, rows) {
   const wallet = investigation.wallet;
   const labels = await labelLookup(entities);
   const decorated = rows.map(withSolSymbol);
+  const trace = await traceEvidenceOf(entities, investigation);
+  const bridge = reconcileBridges({ hops: trace.hops, rows: decorated, wallet });
   const analytics = buildValueAnalytics({
     rows: decorated,
     wallet,
     labelFor: address => labels.get(address) ?? null,
     bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
+    hops: trace.hops,
+    evidence: trace.evidence,
   });
   const totals = analytics.totals;
-  const prepared = prepareRows(decorated, wallet, exitPredicate(labels));
+  const prepared = prepareRows(decorated, wallet, exitPredicate(labels, bridge));
   const counterparties = summarizeCounterparties(prepared.rows, wallet, { churn: prepared.churn });
   const directionCounts = {
     in: 0, out: 0, self: 0, peer: 0, unknown: 0,
@@ -779,12 +816,18 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   // Deduped, round-trip-aware figures for the headline and the new visuals.
   // The stored summary keeps its own (gross) meaning for older traces.
   const labels = await labelLookup(entities);
+  // The same bridge and round-trip evidence the trace carries, so a deposit to an
+  // unlabelled bridge account is still classified as a bridge deposit here.
+  const trace = await traceEvidenceOf(entities, investigation);
+  const bridge = reconcileBridges({ hops: trace.hops, rows: rows.map(withSolSymbol), wallet });
   const analyticsOf = includeChurn => buildValueAnalytics({
     rows: rows.map(withSolSymbol),
     wallet,
     labelFor: address => labels.get(address) ?? null,
     bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
     includeChurn,
+    hops: trace.hops,
+    evidence: trace.evidence,
   });
   const analytics = analyticsOf(false);
   // Per-counterparty historical totals over the same deduped, churn-free legs the
@@ -794,7 +837,7 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   const prepared = prepareRows(
     rows.map(withSolSymbol),
     wallet,
-    exitFinder(address => labels.get(address) ?? null, address => bridgeNameByProgram.get(address) ?? null),
+    exitFinder(address => labels.get(address) ?? null, address => bridgeNameByProgram.get(address) ?? null, bridge.byLocator),
   );
   const counterparties = summarizeCounterparties(prepared.rows, wallet, { churn: prepared.churn });
   // The stored blob is a snapshot of the run that wrote it. Its dollar fields are
@@ -853,7 +896,9 @@ export async function readPricedPage(base44, {
   const investigation = found.items?.[0];
   if (!investigation) return { items: [], next_cursor: null, has_more: false, tokens: [], total: 0 };
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
-  const prepared = prepareRows(rows, investigation.wallet, exitPredicate(await labelLookup(entities)));
+  const trace = await traceEvidenceOf(entities, investigation);
+  const bridge = reconcileBridges({ hops: trace.hops, rows, wallet: investigation.wallet });
+  const prepared = prepareRows(rows, investigation.wallet, exitPredicate(await labelLookup(entities), bridge));
   const unique = prepared.rows.map(withSolSymbol);
   const { churn } = prepared;
   const allowed = Array.isArray(addresses) && addresses.length ? new Set(addresses) : null;  const min = Number(minUsd) || 0;
@@ -901,7 +946,9 @@ export async function buildCsv(base44, investigationId, ownerId) {
   if (!investigation) return { csv: '', count: 0 };
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const labels = await labelLookup(entities);
-  const prepared = prepareRows(rows, investigation.wallet, exitPredicate(labels));
+  const trace = await traceEvidenceOf(entities, investigation);
+  const bridge = reconcileBridges({ hops: trace.hops, rows, wallet: investigation.wallet });
+  const prepared = prepareRows(rows, investigation.wallet, exitPredicate(labels, bridge));
   const unique = prepared.rows.map(withSolSymbol);
   const { churn, churnInfo } = prepared;
   unique.sort((a, b) => (a.block_time - b.block_time) || String(a.signature).localeCompare(String(b.signature)) || (a.hop_index - b.hop_index));
@@ -914,6 +961,7 @@ export async function buildCsv(base44, investigationId, ownerId) {
     investigation.wallet,
     address => labels.get(address) ?? null,
     address => bridgeNameByProgram.get(address) ?? null,
+    bridge,
   );
   // One serializer for the file, exercised by the tests through the same function
   // the export uses, so the file and the screen can never drift apart.

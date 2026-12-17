@@ -137,10 +137,10 @@ export function answerQuestion(id, ctx) {
     case 'gross-vs-exits':
       return {
         id,
-        title: 'Why do gross flow and exits differ?',
+        title: 'Why do gross transfer volume and outbound value differ?',
         body: paragraphs([
-          ctx.priced ? `Gross flow adds up every priced transfer, including money that came back to this wallet, so repeated movement is counted each time it happened: ${usdText(ctx.priced.totalUsd) ?? 'no priced total'}.` : 'Gross flow is not available until the transfers are priced.',
-          ctx.priced ? `Classified exits only count transfers that left toward a labeled bridge (${usdText(ctx.priced.toBridgesUsd) ?? '$0'}) or exchange (${usdText(ctx.priced.toExchangesUsd) ?? '$0'}), plus anything held back as churn.` : null,
+          ctx.priced ? `Gross transfer volume adds up every priced transfer, including money that came back to this wallet, so repeated movement is counted each time it happened: ${usdText(ctx.priced.totalUsd) ?? 'no priced total'}.` : 'Gross transfer volume is not available until the transfers are priced.',
+          ctx.priced ? `Classified outbound value only counts transfers that left toward a bridge initiation (${usdText(ctx.priced.toBridgesUsd) ?? '$0'}) or exchange (${usdText(ctx.priced.toExchangesUsd) ?? '$0'}), net of verified bridge refunds and excluding matched round trips.` : null,
           'The difference is money that stayed inside the traced set, returned, or was never traced further. It is not a loss, and neither figure is a finding.',
         ]),
         evidence: ctx.priced ? { section: 'value', label: 'Open Value moved' } : null,

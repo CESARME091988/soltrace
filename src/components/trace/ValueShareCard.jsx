@@ -53,14 +53,14 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
           </div>
           <div className="vm-share-figures">
             <div>
-              <span>Actually exited</span>
+              <span>Classified outbound value</span>
               <b data-tone="final">{formatUsd(totals.exitedUsd)}</b>
               <em>Bridges {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} exits) · CEX {formatUsd(totals.exitedExchangesUsd ?? 0)}</em>
             </div>
             <div>
               <span>{netView.label}</span>
               <b data-tone="drain">{netView.value}</b>
-              <em>incl. flash-loan churn · signed {netView.signed}</em>
+              <em>incl. suspected round trips · signed {netView.signed}</em>
             </div>
           </div>
         </div>
@@ -71,9 +71,9 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
           </div>
           <div className="vm-share-side">
             <div className="vm-share-tile">
-              <span>Flash-loan churn</span>
+              <span>Suspected round trips</span>
               <b>{churn?.legs > 0 ? formatUsd(churn.usd) : 'None detected'}</b>
-              <em>{churn?.legs > 0 ? `${churn.txCount} tx${churn.seconds ? ` in ${durationText(churn.seconds)}` : ''} · excluded from actually exited` : 'No matching return movement observed'}</em>
+              <em>{churn?.legs > 0 ? `${churn.txCount} tx${churn.seconds ? ` in ${durationText(churn.seconds)}` : ''} · excluded from classified outbound value` : 'No matching return movement observed'}</em>
             </div>
             <div className="vm-share-tile">
               <span>Largest single transfer</span>
@@ -81,9 +81,9 @@ export default function ValueShareCard({ analytics, wallet, disabled }) {
               <em>{analytics.largest ? `${analytics.largest.symbol} · ${stamp(analytics.largest.time)}` : ''}</em>
             </div>
             <div className="vm-share-tile">
-              <span>Gross flow (all hops)</span>
+              <span>Gross transfer volume</span>
               <b>{formatUsd(totals.grossUsd)}</b>
-              <em>Counts each observed leg once, churn included.</em>
+              <em>Counts each observed leg once, suspected round trips included.</em>
             </div>
           </div>
         </div>

@@ -4,6 +4,14 @@ export function newTraceJob(root, depth, investigationId, budget = 0) {
   return { root, depth, investigationId, budget, stopped: false, window: null, q: [{ a: root, hop: 0 }], seen: new Set([root]), hops: new Map([[root, 0]]), accounts: new Map(), tx: new Map(), pages: 0 };
 }
 
+// The effective budget: zero means unlimited.
+export const budgetOf = job => (job?.budget > 0 ? job.budget : Infinity);
+
+// Retrieval may only start while the budget still allows it. This is checked
+// before a page is requested, so resuming at the boundary cannot add one more
+// page to a finished budget.
+export const canRetrieve = job => !!job && !job.stopped && job.q.length > 0 && job.pages < budgetOf(job);
+
 export const traceSnapshot = (job, msg = '') => ({ root: job.root, rows: [...job.tx.values()], accounts: new Map(job.accounts), hops: new Map(job.hops), pages: job.pages, budget: job.budget ?? 0, stopped: !!job.stopped, remaining: job.q.length, depth: job.depth, window: job.window ?? null, msg, preview: job.preview });
 
 export function applyTracePage(job, page) {

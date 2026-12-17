@@ -52,7 +52,7 @@ export function usdExact(value, { empty = '—' } = {}) {
 export function netDirection(value) {
   const number = Number(value);
   if (value == null || value === '' || !Number.isFinite(number)) {
-    return { label: 'Net movement', value: '—', signed: '—', tone: 'unknown', sign: 0 };
+    return { label: 'Net observed movement', value: '—', signed: '—', tone: 'unknown', sign: 0 };
   }
   if (number === 0) return { label: 'Balanced', value: usd(0), signed: usdSigned(0), tone: 'balanced', sign: 0 };
   return number > 0

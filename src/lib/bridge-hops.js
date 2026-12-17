@@ -29,6 +29,33 @@ const human = asset => {
 
 const biggest = list => list.reduce((top, asset) => (!top || human(asset) > human(top) ? asset : top), null);
 
+// Native SOL and wrapped SOL are one asset to a reader of the trace.
+const WSOL = 'So11111111111111111111111111111111111111112';
+const assetKey = item => (item?.token === 'SOL' || item?.token === WSOL ? 'SOL' : String(item?.token ?? ''));
+
+// Which way the funds went is a question about the subject's own endpoint, not
+// about the size of two numbers. 1,500 SOL and 85,528 PYUSD cannot be ordered by
+// quantity, so a transaction that moves different assets on each side is decided
+// from the instructions it invoked, and marked unresolved when they say nothing.
+function directionEvidence(row, bridge, out, incoming) {
+  if (out && !incoming) {
+    return { direction: 'out', evidence: 'the subject lost the asset in a transaction that invoked the bridge program' };
+  }
+  if (incoming && !out) {
+    return { direction: 'in', evidence: 'the subject gained the asset in a transaction that invoked the bridge program' };
+  }
+  if (!out && !incoming) return null;
+  if (assetKey(out) === assetKey(incoming)) {
+    return { direction: human(out) >= human(incoming) ? 'out' : 'in', evidence: 'both sides moved the same asset, so the larger side decides' };
+  }
+  const programs = row.programs ?? [];
+  const deposit = bridge.depositPrograms ?? bridge.programs ?? [];
+  if (deposit.some(program => programs.includes(program))) {
+    return { direction: 'out', evidence: `the transaction invoked the ${bridge.name} deposit program and supplied funds to it` };
+  }
+  return { direction: 'unresolved', evidence: 'the two sides moved different assets and the invoked instructions do not establish direction' };
+}
+
 const asset = (token, units, decimals) => {
   const value = BigInt(units);
   return { token, decimals: Number.isInteger(decimals) ? decimals : 0, units: (value < 0n ? -value : value).toString() };
@@ -95,15 +122,32 @@ function rowHop(row, root, bridge, viaRail) {
   const assets = deltas?.out || deltas?.in ? deltas : flowAssets(row, root, bridge) ?? deltas;
   if (!assets) return null;
   const { out, in: incoming } = assets;
-  if (!out && !incoming) return null;
-  const direction = out && incoming
-    ? (human(out) >= human(incoming) ? 'out' : 'in')
-    : out ? 'out' : 'in';
+  const decided = directionEvidence(row, bridge, out, incoming);
+  if (!decided) return null;
+  const { direction } = decided;
   // deBridge keeps its original outbound-only reading.
   if (bridge.id === 'debridge' && direction !== 'out') return null;
-  const moved = direction === 'out' ? out : incoming;
-  const counterparty = row.transfers.find(flow => flow.token === moved.token
-    && (direction === 'out' ? flow.a === root && flow.b !== root : flow.b === root && flow.a !== root));
+  const moved = (direction === 'in' ? incoming : out) ?? incoming ?? out;
+  // The transfer legs that carry this request: same asset, same direction, and
+  // the amount closest to the hop's own balance movement, which includes the fee
+  // and rent legs beside the transfer. Legs of identical size are all kept, so a
+  // request settled over several legs stays one request.
+  const wanted = assetKey(moved);
+  const legs = (row.transfers ?? [])
+    .map((flow, index) => ({ flow, index }))
+    .filter(({ flow }) => assetKey(flow) === wanted
+      && (direction === 'in' ? flow.b === root && flow.a !== root : flow.a === root && flow.b !== root));
+  const target = human(moved);
+  let closest = null;
+  for (const leg of legs) {
+    const gap = Math.abs(human(leg.flow) - target);
+    if (!closest || gap < closest.gap) closest = { ...leg, gap };
+  }
+  const size = closest ? human(closest.flow) : 0;
+  const matched = closest
+    ? legs.filter(leg => Math.abs(human(leg.flow) - size) <= Math.max(1e-9, Math.abs(size) * 1e-9))
+    : [];
+  const counterparty = closest?.flow ?? null;
   const order = bridge.id === 'debridge' ? row.orders?.[0] ?? null : null;
   return {
     key: `${row.sig}:${bridge.id}:${direction}`,
@@ -120,6 +164,13 @@ function rowHop(row, root, bridge, viaRail) {
     bridgeId: bridge.id,
     bridgeName: bridge.name,
     direction,
+    // How the direction was established, and which transfer legs carry it, so a
+    // financial engine can associate priced legs to this request instead of
+    // guessing from the receiving address.
+    directionEvidence: decided.evidence,
+    assetKey: wanted,
+    transferIndex: closest?.index ?? null,
+    legIndices: matched.map(leg => leg.index),
     solanaSignature: row.sig,
     blockTime: row.time,
     sentAmount: direction === 'out' ? moved.units : '',
@@ -158,8 +209,11 @@ export function bridgeHops(view, { hidden } = {}) {
   return [...hops.values()].sort((a, b) => b.time - a.time);
 }
 
-export const outboundHops = hops => hops.filter(hop => hop.direction !== 'in');
+// A hop whose direction the evidence could not establish is neither outbound nor
+// inbound: it is counted as unresolved instead of being assigned a side.
+export const outboundHops = hops => hops.filter(hop => hop.direction === 'out');
 export const inboundHops = hops => hops.filter(hop => hop.direction === 'in');
+export const unresolvedHops = hops => hops.filter(hop => hop.direction === 'unresolved');
 
 export const hopChain = hop => hop.direction === 'in'
   ? hop.sourceChain || hop.order?.chainName || ''

@@ -34,9 +34,9 @@ export function kpiPrimary(metrics, priced) {
     { id: 'transactions', label: 'Transactions', full: 'Subject transactions: the ones involving this wallet', value: count(metrics.subjectTransactions ?? metrics.transactions), tone: 'cyan' },
     { id: 'wallets', label: 'Direct wallets', full: 'Direct counterparties', value: count(metrics.counterparties), tone: 'mint' },
     { id: 'assets', label: 'Assets', full: 'Direct assets', value: count(metrics.assets), tone: 'violet' },
-    { id: 'gross', label: 'Gross flow', full: 'Priced flow the subject took part in, churn included', value: usd(gross), tone: 'mint' },
-    { id: 'net', label: netView.label, full: `Outflow minus inflow, churn included. Signed value ${netView.signed}.`, value: netView.value, tone: 'cyan' },
-    { id: 'exits', label: 'Classified exits', full: 'Classified exits: exchanges, bridges and retained counterparties', value: usd(exits), tone: 'violet' },
+    { id: 'gross', label: 'Gross transfer volume', full: 'Gross transfer volume: every priced leg the subject took part in, suspected round trips included', value: usd(gross), tone: 'mint' },
+    { id: 'net', label: netView.label, full: `Net observed movement: outflow minus inflow, suspected round trips included. Signed value ${netView.signed}.`, value: netView.value, tone: 'cyan' },
+    { id: 'exits', label: 'Classified outbound value', full: 'Classified outbound value: bridge initiations net of verified refunds, exchanges and retained counterparties. Verified destination settlement is shown separately.', value: usd(exits), tone: 'violet' },
     // The share is over the legs a run evaluated, and it keeps its decimals: an
     // investigation with an unpriced leg never reads as 100% priced.
     { id: 'coverage', label: 'Price coverage', full: [

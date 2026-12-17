@@ -83,6 +83,9 @@ export const bridges = [
     destinations: 'Ethereum, Base, Arbitrum, Polygon, BNB',
     sources: ['DEBRIDGE', 'DLN'],
     programs: ['src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4'],
+    // A program that takes the user's funds in, as opposed to one that only
+    // passes a message. Direction evidence reads this list.
+    depositPrograms: ['src5qyZHqTqecJV4aY6Cb6zDZLMDzrDKKezs22MPHr4'],
     explorer: signature => `https://app.debridge.finance/?tx=${signature}`,
     explorerName: 'deBridge',
     lookup: null,
@@ -96,6 +99,7 @@ export const bridges = [
     programs: [WORMHOLE_TOKEN_BRIDGE, WORMHOLE_CORE],
     // Only the Token Bridge moves an asset; the Core Bridge alone is a message.
     transferPrograms: [WORMHOLE_TOKEN_BRIDGE],
+    depositPrograms: [WORMHOLE_TOKEN_BRIDGE],
     infrastructure: [WORMHOLE_TOKEN_BRIDGE, WORMHOLE_CORE],
     lookup: 'https://api.wormholescan.io/api/v1/operations?txHash={sig}',
     explorer: signature => `https://wormholescan.io/#/tx/${signature}?network=Mainnet`,
@@ -122,6 +126,15 @@ export const bridges = [
       '5VtQHnhs2pfVEr68qQsbTRwKh4JV5GTu9mBHgHFxpHeQ',
       'DwMLtdtJqJQkHzNcrdTBuWHJByJfgpKBnvFvzyKdy3cU',
     ],
+    // The deposit and forwarder programs receive the user's funds; the auction,
+    // fee manager and payload writer only price and route the request.
+    depositPrograms: [
+      'mayan34VedncxdK2XobtvWFDXQASUTBXhUVzt2kKgny',
+      'BLZRi6frs4X4DNLw56V4EXai1b6QVESN1BhHBTYM9VcY',
+      'dkpZqrxHFrhziEMQ931GLtfy11nFkCsfMftH9u6QwBU',
+      'Gx9rivpS3YR8pBFwMuP6omYqVxunpLvLkNn7ubNyuZZ5',
+      'FC4eXxkyrMPTjiYUpp4EAnkmwMbQyZ6NDCh1kfLn6vsf',
+    ],
     infrastructure: [MAYAN_DEPOSIT_ADDRESSES],
     lookup: 'https://explorer-api.mayan.finance/v3/swap/trx/{sig}',
     explorer: signature => `https://explorer.mayan.finance/tx/${signature}`,
@@ -134,6 +147,7 @@ export const bridges = [
     destinations: 'Ethereum, Base, Arbitrum, Optimism, Polygon, BNB Smart Chain',
     sources: ['RELAY'],
     programs: [RELAY_DEPOSITORY],
+    depositPrograms: [RELAY_DEPOSITORY, RELAY_VAULT],
     infrastructure: [RELAY_DEPOSITORY, RELAY_VAULT],
     // Relay's requests API now needs a key, so enrichment is on-chain only.
     lookup: null,
@@ -147,6 +161,12 @@ export const bridges = [
     destinations: 'Ethereum, Base, Arbitrum, Avalanche, OP Mainnet, Polygon, Unichain, Linea, Sei, BNB Smart Chain',
     sources: ['CIRCLE_CCTP', 'CCTP'],
     programs: [
+      'CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe',
+      'CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC',
+      'CCTPiPYPc6AsJuwueEnWgSgucamXDZwBd53dQ11YiKX3',
+      'CCTPmbSD7gX1bxKPAmg77w8oFzNFpaQiQUWD43TKaecd',
+    ],
+    depositPrograms: [
       'CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe',
       'CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC',
       'CCTPiPYPc6AsJuwueEnWgSgucamXDZwBd53dQ11YiKX3',
@@ -170,6 +190,7 @@ export const bridges = [
     destinations: 'Ethereum, BNB, Polygon, Tron',
     sources: ['ALLBRIDGE'],
     programs: [],
+    depositPrograms: [],
     explorer: () => 'https://core.allbridge.io/',
     explorerName: 'Allbridge',
     lookup: null,

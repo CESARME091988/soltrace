@@ -165,18 +165,20 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
     {paused && !running && <p className="vm-note vm-note--warn">Pricing paused, click to resume.</p>}
 
     {finished && !running && <p className="vm-note vm-note--ok">
-      {pricingStatus(finished.priced, finished.unpriced)} · {formatUsd(finished.totalUsd)} gross flow across all hops.
+      {pricingStatus(finished.priced, finished.unpriced)} · {formatUsd(finished.totalUsd)} gross transfer volume across all hops.
     </p>}
 
     {!summary && !running && !finished && <p className="vm-note">Price every transfer at the moment it moved using CoinGecko hourly data. Cached prices are reused, so a re-run makes far fewer requests.</p>}
 
     {totals && <>
       <div className="vm-headline">
-        <div className="vm-headline-fig" data-main="true" title={`Priced value the wallet sent with no corresponding return observed in the retrieved history, after flash-loan churn is removed. Bridges ${formatUsd(totals.exitedBridgesUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Counterparties that kept a remainder ${formatUsd(totals.exitedCounterpartiesUsd ?? 0)}. Every counterparty is netted: what the wallet sent it minus what it sent back, so a counterparty that received and sent back a comparable amount nets to nothing. Not traced further ${formatUsd(totals.exitedNotTracedUsd ?? 0)} across ${totals.exitedNotTracedCount ?? 0} counterparties for which no further movement was retrieved, disclosed rather than counted as exits.`}>
-          <span className="vm-headline-label">Actually exited</span>
+        <div className="vm-headline-fig" data-main="true" title={`Priced value the wallet sent that the trace can attribute to an exit, after matched round trips are removed. Bridge initiations ${formatUsd(totals.bridgeInitiatedUsd ?? totals.exitedBridgesUsd ?? 0)} · verified refunds ${formatUsd(totals.bridgeRefundedUsd ?? 0)} · verified destination settlement ${formatUsd(totals.bridgeSettledUsd ?? 0)} · CEX ${formatUsd(totals.exitedExchangesUsd ?? 0)} · Counterparties that kept a remainder ${formatUsd(totals.exitedCounterpartiesUsd ?? 0)}. Every counterparty is netted: what the wallet sent it minus what it sent back, so a counterparty that received and sent back a comparable amount nets to nothing. Not traced further ${formatUsd(totals.exitedNotTracedUsd ?? 0)} across ${totals.exitedNotTracedCount ?? 0} counterparties for which no further movement was retrieved, disclosed rather than counted as exits.`}>
+          <span className="vm-headline-label">Classified outbound value</span>
           <strong className="vm-headline-value" data-tone="final">{formatUsd(totals.exitedUsd)}</strong>
           <span className="vm-headline-split">
-            Bridges {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} exits)
+            Bridge initiations {formatUsd(totals.exitedBridgesUsd ?? 0)} ({totals.exitedBridgeCount ?? 0} legs)
+            {totals.bridgeSettledUsd > 0 && <>{' · '}verified settlement {formatUsd(totals.bridgeSettledUsd)}</>}
+            {totals.bridgeRefundedUsd > 0 && <>{' · '}refunded {formatUsd(totals.bridgeRefundedUsd)}</>}
             {' · '}CEX {formatUsd(totals.exitedExchangesUsd ?? 0)}
             {' · '}Counterparties {formatUsd(totals.exitedCounterpartiesUsd ?? 0)}
           </span>
@@ -186,14 +188,14 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
           <strong className="vm-headline-value">{netView.value}</strong>
           <span className="vm-headline-split">Sent minus received, churn included · signed {netView.signed}</span>
         </div>
-        <span className="vm-gross" title="The sum of every transfer, counting each observed leg once along the traced path, flash-loan churn included.">
-          Gross flow incl. flash-loan churn {formatUsd(totals.grossUsd)}
+        <span className="vm-gross" title="The sum of every transfer, counting each observed leg once along the traced path, matched round trips included.">
+          Gross transfer volume {formatUsd(totals.grossUsd)}
         </span>
       </div>
-      <p className="vm-headline-note">Totals include flash-loan churn: matched return movements through the wallet. “Actually exited” is the priced value with no corresponding return observed.</p>
+      <p className="vm-headline-note">Totals include matched return movements through the wallet. “Classified outbound value” is the priced value attributed to an exit, with bridge initiations shown net of verified refunds; verified destination settlement is a separate figure.</p>
       {churn?.legs > 0 && <div className="vm-churn">
         <span className="vm-churn-badge">
-          {churn.txCount} flash-loan tx · {formatUsd(churn.usd)} cycled{churn.seconds ? ` in ${durationText(churn.seconds)}` : ''}
+          {churn.txCount} suspected round-trip tx · {formatUsd(churn.usd)} cycled{churn.seconds ? ` in ${durationText(churn.seconds)}` : ''}
         </span>
         <span className="vm-churn-note">{churn.legs} legs excluded from the exit figures</span>
         <label className="vm-churn-toggle">

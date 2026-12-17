@@ -206,7 +206,7 @@ export default function TraceIntelligencePanel({ metrics, selected, context, mod
 
       {explain && context?.metrics?.length > 0 && <div className="ws-panel-block">
         <p className="ws-panel-label">How these figures differ</p>
-        <p className="ws-panel-line">Gross flow counts every priced leg, round trips included. Value sent and received are the same legs split by direction, also including round trips. Net movement is sent minus received. Net drained removes round trips, so it is the churn-free figure. They differ because of the transfers each one includes, not because one of them is wrong.</p>
+        <p className="ws-panel-line">Gross transfer volume counts every priced leg, matched round trips included. Value sent and received are the same legs split by direction, also including round trips. Net observed movement is sent minus received. Net drained removes matched round trips, so it is the churn-free figure. They differ because of the transfers each one includes, not because one of them is wrong.</p>
         {context.metrics.map(metric => <p key={metric.id} className="ws-panel-line">
           <strong>{metric.label}:</strong> {metric.definition} <span className="mono">({metric.sign})</span>
         </p>)}

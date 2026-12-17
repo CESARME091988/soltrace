@@ -5,6 +5,7 @@ import {
   directionOf, hopOf, transferIdentity, transferLocator, locatorResolved,
 } from '@/lib/transfer-identity';
 import { reconcileRows } from '@/lib/transfer-reconcile';
+import { reconcileBridges, rowAssetKey } from '@/lib/bridge-reconciliation';
 
 const CHURN_SECONDS = 60;
 // A flash loan comes back a little different in size once fees and slippage are
@@ -107,7 +108,14 @@ const sameSize = (value, target) => target > 0 && Math.abs(value - target) / tar
 
 // A bridge or a labeled exchange is where value exits, so a leg that lands
 // there is never churn, whatever else happened in its transaction.
-export const exitFinder = (labelFor, bridgeNameFor) => address => {
+//
+// A leg a detected bridge hop carries is an exit by transaction evidence even
+// when the account that received it has no label: the hop index is keyed by the
+// leg's own locator, so only the legs the request actually used qualify.
+export const exitFinder = (labelFor, bridgeNameFor, hopLegs = null) => subject => {
+  const row = subject && typeof subject === 'object' ? subject : null;
+  if (row && hopLegs?.has(transferLocator(row))) return true;
+  const address = row ? (row.direction === 'out' ? row.to_address : row.from_address) : subject;
   if (!address) return false;
   if (bridgeNameFor?.(address)) return true;
   const label = labelFor?.(address);
@@ -134,8 +142,11 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
   // Churn is the same funds cycling through the wallet. Two shapes count, and a
   // leg that lands at a bridge or an exchange is never churn.
   const churn = new Set();
+  // How each matched leg was matched: inside one transaction, or by the
+  // one-minute burst rule. The two are different strengths of evidence.
+  const churnSource = new Map();
   const legs = entries.filter(([, row]) => (row.direction === 'in' || row.direction === 'out')
-    && !exitOf(row.direction === 'out' ? row.to_address : row.from_address));
+    && !exitOf(row));
 
   // One transaction: the subject's legs of a token net against each other,
   // counterparty by counterparty. A flash loan borrowed from one program and
@@ -161,7 +172,8 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
       for (const [inKey, inflow] of ins) {
         if (!sameSize(total, Number(inflow.amount) || 0)) continue;
         churn.add(inKey);
-        for (const [outKey] of group) churn.add(outKey);
+        churnSource.set(inKey, 'transaction');
+        for (const [outKey] of group) { churn.add(outKey); churnSource.set(outKey, 'transaction'); }
       }
     }
   }
@@ -188,7 +200,9 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
         if (gap < -CHURN_SECONDS) continue;
         if (!sameSize(Number(outflow.amount) || 0, Number(inflow.amount) || 0)) continue;
         churn.add(inKey);
+        churnSource.set(inKey, 'burst');
         churn.add(outKey);
+        churnSource.set(outKey, 'burst');
         break;
       }
     }
@@ -201,11 +215,61 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
   return {
     rows: list,
     churn,
+    churnSource,
     churnInfo: churnInfo(list, churn),
     reconcile: reconciled.counts,
     potential,
     valuationConflicts: reconciled.valuationConflicts ?? [],
   };
+}
+
+// ── round-trip evidence ────────────────────────────────────
+// A matched return is not a flash loan. A flash loan is an instruction the
+// protocol itself records: the same transaction borrows and repays inside one
+// program call. The heuristic below matches sizes and timing; only protocol
+// evidence raises a match to a verified flash loan.
+const FLASH_PROGRAMS = {
+  KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD: 'Kamino Lend',
+  '3vbBHRPS4mib1Y7DWCV5Y1mDxzSe47Vr7Cqu3snhU7Gc': 'Kamino reserve',
+};
+
+export const CHURN_CLASSES = {
+  verified: 'Verified flash-loan activity',
+  suspected: 'Suspected round-trip activity',
+  other: 'Other matched return',
+  unresolved: 'Unresolved round trip',
+};
+
+// `evidence` is a map of signature -> { programs, type, source } from the
+// retrieved transaction. Without it a match can only be suspected.
+export function churnClasses(rows, churn, source = new Map(), evidence = null) {
+  const classes = new Map();
+  for (const row of rows ?? []) {
+    const key = dedupeKey(row);
+    if (!churn?.has(key)) continue;
+    const tx = evidence?.get?.(row.signature) ?? null;
+    const programs = tx?.programs ?? [];
+    const protocol = programs.find(program => FLASH_PROGRAMS[program]);
+    const instruction = String(tx?.type ?? '').toUpperCase();
+    const flash = !!protocol && /FLASH/.test(instruction);
+    // A match with no transaction evidence to inspect is a suspicion and nothing
+    // more; a transaction that was inspected and shows no flash instruction is a
+    // matched return of another kind.
+    const id = flash ? 'verified' : tx ? 'other' : 'suspected';
+    classes.set(key, {
+      id,
+      label: CHURN_CLASSES[id],
+      protocol: protocol ? FLASH_PROGRAMS[protocol] : '',
+      evidence: flash
+        ? `the transaction records a ${FLASH_PROGRAMS[protocol]} flash instruction (${instruction})`
+        : tx
+          ? 'the match rests on size and timing only, with no flash-loan instruction in the transaction'
+          : 'no retrieved transaction evidence accompanies this leg',
+    });
+  }
+  const counts = { verified: 0, suspected: 0, other: 0, unresolved: 0 };
+  for (const entry of classes.values()) counts[entry.id] += 1;
+  return { classes, counts };
 }
 
 // The churn badge: how many transactions cycled, how much value cycled through
@@ -420,19 +484,26 @@ function destinationGroup(address, labelFor, bridgeNameFor) {
   return null;
 }
 
-// "Actually exited": value the subject sent that never came back to it.
-//
-// Bridges and labeled exchanges are counted leg by leg, as observed. Every other
-// counterparty is netted: what the subject sent it minus what it sent back, so a
-// wallet that passed the funds on and returned them nets to nothing. A
+// Classified outbound value: what the subject sent that the trace can attribute
+// to an exit. Bridges and labeled exchanges are counted leg by leg, as observed.
+// Every other counterparty is netted: what the subject sent it minus what it sent
+// back, so a wallet that passed the funds on and returned them nets to nothing. A
 // counterparty the trace never saw move the funds again is disclosed as "not
 // traced further" rather than counted as a final destination.
-export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
+//
+// `bridge` is the reconciliation of the detected hops. A deposit is recognised by
+// the request its transaction carries, not only by the address it landed at, so a
+// bridge whose deposit account has no label still classifies as a bridge. A
+// verified refund of one of those requests cancels that part of the initiation.
+export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor, bridge = null) {
   const kept = rows.filter(row => !churn.has(dedupeKey(row)));
   let bridgesUsd = 0;
   let exchangesUsd = 0;
   let bridgeCount = 0;
   let exchangeCount = 0;
+  let bridgeRefundUsd = 0;
+  let bridgeRefundCount = 0;
+  const bridgeRole = row => bridge?.byLocator?.get(transferLocator(row)) ?? null;
   const peers = new Map();
   const outbound = new Set();
   for (const row of kept) {
@@ -441,15 +512,22 @@ export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
     const usd = usdOf(row);
     if (row.direction === 'out') {
       const group = destinationGroup(row.to_address, labelFor, bridgeNameFor);
-      if (group?.kind === 'bridge') { bridgesUsd += usd; bridgeCount += 1; continue; }
+      const evidence = bridgeRole(row);
+      if (group?.kind === 'bridge' || evidence?.role === 'initiation') { bridgesUsd += usd; bridgeCount += 1; continue; }
       if (group?.kind === 'cex') { exchangesUsd += usd; exchangeCount += 1; continue; }
       const entry = peers.get(row.to_address) ?? { sent: 0, received: 0 };
       entry.sent += usd;
       peers.set(row.to_address, entry);
       continue;
     }
-    // A refund from a bridge or an exchange is not netted against a deposit:
-    // those are counted as observed exits, leg by leg.
+    // A refund the reconciliation verified against a specific request returns to
+    // the subject and cancels that part of the initiation. Any other arrival from
+    // a bridge is a separate movement and is not netted against a deposit.
+    if (bridge?.refundLocators?.has(transferLocator(row))) {
+      bridgeRefundUsd += usd;
+      bridgeRefundCount += 1;
+      continue;
+    }
     if (destinationGroup(row.from_address, labelFor, bridgeNameFor)) continue;
     const entry = peers.get(row.from_address) ?? { sent: 0, received: 0 };
     entry.received += usd;
@@ -473,14 +551,22 @@ export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
     else if (row.direction === 'in') drained -= usdOf(row);
   }
   drained = Math.max(0, drained);
+  // A verified refund cancels the part of the initiation it returned, so the
+  // bridge figure is the net outstanding, never the gross deposit.
+  const bridgeNetUsd = Math.max(0, bridgesUsd - bridgeRefundUsd);
   // The total can never exceed what the wallet drained; the cap falls on the
   // netted remainder, the only part that can be counted twice.
-  const observed = bridgesUsd + exchangesUsd;
+  const observed = bridgeNetUsd + exchangesUsd;
   if (observed + counterpartiesUsd > drained) counterpartiesUsd = Math.max(0, drained - observed);
 
   return {
-    usd: round(bridgesUsd + exchangesUsd + counterpartiesUsd),
-    bridgesUsd: round(bridgesUsd),
+    usd: round(bridgeNetUsd + exchangesUsd + counterpartiesUsd),
+    // Classified bridge initiation value, as deposited.
+    bridgeInitiatedUsd: round(bridgesUsd),
+    bridgeRefundUsd: round(bridgeRefundUsd),
+    bridgeRefundCount,
+    bridgeNetUsd: round(bridgeNetUsd),
+    bridgesUsd: round(bridgeNetUsd),
     exchangesUsd: round(exchangesUsd),
     counterpartiesUsd: round(counterpartiesUsd),
     notTracedUsd: round(notTracedUsd),
@@ -492,13 +578,18 @@ export function traceToFinal(rows, churn, wallet, labelFor, bridgeNameFor) {
 
 export function buildValueAnalytics({
   rows, wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false,
+  hops = null, evidence = null,
 }) {
+  // The detected hops are reconciled against the priced legs before anything is
+  // counted, so a bridge deposit is classified from its own transaction evidence
+  // and a verified refund cancels the deposit it returns.
+  const bridge = reconcileBridges({ hops: hops ?? [], rows, wallet });
   const {
-    rows: unique, churn, churnInfo: churnStats, reconcile, potential, valuationConflicts,
-  } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor));
+    rows: unique, churn, churnSource, churnInfo: churnStats, reconcile, potential, valuationConflicts,
+  } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor, bridge.byLocator));
   const totals = totalsOf(unique, churn, reconcile, { potential, valuationConflicts });
-  const final = traceToFinal(unique, churn, wallet, labelFor, bridgeNameFor);
-  // "Actually exited" is always churn-free, whatever the view is showing.
+  const final = traceToFinal(unique, churn, wallet, labelFor, bridgeNameFor, bridge);
+  // Classified outbound value is always churn-free, whatever the view is showing.
   totals.exitedUsd = final.usd;
   totals.exitedBridgesUsd = final.bridgesUsd;
   totals.exitedExchangesUsd = final.exchangesUsd;
@@ -507,6 +598,22 @@ export function buildValueAnalytics({
   totals.exitedNotTracedCount = final.notTracedCount;
   totals.exitedBridgeCount = final.bridgeCount;
   totals.exitedExchangeCount = final.exchangeCount;
+  // Bridge evidence, kept apart: an initiation, a settlement, a refund and an
+  // unresolved request are four different statements about the same funds.
+  totals.bridgeInitiatedUsd = final.bridgeInitiatedUsd;
+  totals.bridgeRefundedUsd = final.bridgeRefundUsd;
+  totals.bridgeNetOutstandingUsd = final.bridgeNetUsd;
+  totals.bridgeSettledUsd = bridge.metrics.settledUsd;
+  totals.bridgeMetrics = bridge.metrics;
+  totals.bridgeRequests = bridge.requests.length;
+  // Round-trip evidence: only a recorded flash instruction is a verified flash
+  // loan; everything else stays a suspected or unresolved match.
+  const roundTrips = churnClasses(unique, churn, churnSource, evidence);
+  totals.churnClasses = roundTrips.counts;
+  totals.verifiedFlashLoanUsd = round(unique
+    .filter(row => roundTrips.classes.get(dedupeKey(row))?.id === 'verified')
+    .reduce((sum, row) => sum + usdOf(row), 0));
+  totals.churnBridges = bridge;
   const tokens = new Map();
   const wallets = new Map();
   const groups = new Map();
