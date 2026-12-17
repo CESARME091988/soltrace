@@ -143,9 +143,13 @@ function rowHop(row, root, bridge, viaRail) {
     const gap = Math.abs(human(leg.flow) - target);
     if (!closest || gap < closest.gap) closest = { ...leg, gap };
   }
+  // A second leg of the same size going to another recipient is a different
+  // transfer. Two equally plausible legs leave the association unresolved instead
+  // of both being assigned to the request.
   const size = closest ? human(closest.flow) : 0;
-  const matched = closest
-    ? legs.filter(leg => Math.abs(human(leg.flow) - size) <= Math.max(1e-9, Math.abs(size) * 1e-9))
+  const tie = closest
+    ? legs.filter(leg => leg.index !== closest.index
+      && Math.abs(human(leg.flow) - size) <= Math.max(1e-12, Math.abs(size) * 1e-9))
     : [];
   const counterparty = closest?.flow ?? null;
   const order = bridge.id === 'debridge' ? row.orders?.[0] ?? null : null;
@@ -170,7 +174,10 @@ function rowHop(row, root, bridge, viaRail) {
     directionEvidence: decided.evidence,
     assetKey: wanted,
     transferIndex: closest?.index ?? null,
-    legIndices: matched.map(leg => leg.index),
+    // The one leg this request moved, and whether another leg was equally
+    // plausible. Nothing else is assigned to the request.
+    legIndices: closest ? [closest.index] : [],
+    ambiguous: tie.length > 0,
     solanaSignature: row.sig,
     blockTime: row.time,
     sentAmount: direction === 'out' ? moved.units : '',

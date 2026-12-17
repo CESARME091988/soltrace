@@ -42,8 +42,10 @@ const m = await import(`data:text/javascript;base64,${Buffer.from(bundled.output
 
 const { bridgeHops, reconcileBridges, buildValueAnalytics } = m;
 
-const trace = JSON.parse(fs.readFileSync('.tmp/hylo.json', 'utf8'));
-const priced = JSON.parse(fs.readFileSync('.tmp/priced.json', 'utf8'));
+// Sanitized fixtures: no owner id, no account id, no credentials.
+const fixture = name => JSON.parse(fs.readFileSync(path.join('src', 'tests', 'fixtures', name), 'utf8'));
+const trace = fixture('hylo-trace.json');
+const priced = fixture('hylo-priced.json');
 const wallet = trace.investigation.wallet;
 const view = { root: wallet, rows: trace.rows, pages: trace.pages, remaining: 0 };
 const rows = priced.map(row => ({ ...row, direction: row.direction ?? m.directionOf(row, wallet) }));
@@ -68,6 +70,18 @@ await test('the HYLO trace reconciles to one request per detected exit', () => {
   }, {});
   console.log(`\nHYLO reconciliation — ${outbound.length} requests · ${Object.entries(byBridge).map(([id, n]) => `${n} ${id}`).join(', ')}`);
   console.log(`initiated ${usd(reconciled.metrics.outboundUsd)} · refunded ${usd(reconciled.metrics.outboundRefundedUsd)} · net ${usd(reconciled.metrics.outboundNetUsd)} · settled ${reconciled.metrics.verifiedSettlements}`);
+  // Every figure per asset: quantities of two assets are never summed.
+  const funding = outbound.reduce((map, request) => {
+    const key = request.funding?.assetKey ?? '';
+    if (key) map[key] = (map[key] ?? 0) + (request.funding?.amount ?? 0);
+    return map;
+  }, {});
+  console.log('funding volume by asset', Object.entries(funding).map(([key, value]) => `${value.toFixed(9)} ${key === 'SOL' ? 'SOL' : key.slice(0, 6)}`).join(' · '));
+  console.log('deposit volume by asset', reconciled.metrics.byAsset.map(entry => `${entry.initiated} ${entry.assetKey === 'SOL' ? 'SOL' : entry.assetKey.slice(0, 6)}`).join(' · '));
+  console.log('refunds by asset', reconciled.metrics.byAsset.map(entry => `${entry.refunded} ${entry.assetKey === 'SOL' ? 'SOL' : entry.assetKey.slice(0, 6)}`).join(' · '));
+  console.log('net outstanding by asset', reconciled.metrics.byAsset.map(entry => `${entry.netOutstanding} ${entry.assetKey === 'SOL' ? 'SOL' : entry.assetKey.slice(0, 6)}`).join(' · '));
+  const states = reconciled.requests.reduce((map, request) => { map[request.state] = (map[request.state] ?? 0) + 1; return map; }, {});
+  console.log('states', JSON.stringify(states), '· verified settled usd', reconciled.metrics.settledUsd, '· probable usd', reconciled.metrics.probableUsd, '· unresolved usd', reconciled.metrics.unresolvedUsd);
   for (const request of outbound) {
     const leg = rows.find(row => request.legLocators.includes(m.transferLocator(row)));
     console.log([utc(request.time), request.signature, request.bridgeName, `${leg?.amount ?? ''} ${leg?.symbol ?? ''}`.trim(), `${usd(request.initiatedUsd)}${request.refundedUsd ? ` −${usd(request.refundedUsd)}` : ''}`, request.state, request.directionEvidence].join(' | '));
@@ -76,12 +90,19 @@ await test('the HYLO trace reconciles to one request per detected exit', () => {
 
 await test('a refunded request is never counted as a verified settlement', () => {
   for (const request of reconciled.requests) {
-    assert.ok(request.refundedUsd <= request.initiatedUsd + 0.01, `${request.signature} refunds no more than it initiated`);
-    if (request.refundedUsd > 0) {
+    // Full or partial is decided inside one asset's quantities, and a request
+    // whose deposit asset could not be established stays unresolved.
+    if (!request.deposit) {
+      assert.equal(request.state, 'unresolved');
+      assert.equal(request.refundedQuantity, 0);
+      continue;
+    }
+    assert.ok(request.refundedQuantity <= request.deposit.amount + 1e-9, `${request.signature} refunds no more than it deposited`);
+    if (request.refundedQuantity > 0) {
       assert.equal(request.settledUsd, 0, `${request.signature} is refunded, so it settles nothing`);
       assert.notEqual(request.state, 'settled');
     }
-    assert.ok(Math.abs(request.netOutstandingUsd - Math.max(0, request.initiatedUsd - request.refundedUsd)) <= 0.02,
+    assert.ok(Math.abs(request.netOutstandingQuantity - Math.max(0, request.deposit.amount - request.refundedQuantity)) <= 1e-9,
       `${request.signature} nets its verified refund`);
   }
   // Settled and refunded value are separate populations, so their sum can never

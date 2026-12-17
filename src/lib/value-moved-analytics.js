@@ -589,6 +589,18 @@ export function buildValueAnalytics({
   } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor, bridge.byLocator));
   const totals = totalsOf(unique, churn, reconcile, { potential, valuationConflicts });
   const final = traceToFinal(unique, churn, wallet, labelFor, bridgeNameFor, bridge);
+  // The reconciliation is the single source for bridge value: the deposit asset
+  // it established, net of the refunds it verified. The leg walk above still
+  // counts the legs, so its total is corrected by the difference rather than
+  // replaced, keeping the classified outbound total consistent with its parts.
+  const bridgeDelta = round(bridge.metrics.outboundNetUsd - final.bridgesUsd);
+  if (bridgeDelta !== 0) {
+    final.bridgesUsd = round(bridge.metrics.outboundNetUsd);
+    final.usd = round(Math.max(0, final.usd + bridgeDelta));
+  }
+  final.bridgeInitiatedUsd = bridge.metrics.outboundUsd;
+  final.bridgeRefundUsd = bridge.metrics.outboundRefundedUsd;
+  final.bridgeNetUsd = bridge.metrics.outboundNetUsd;
   // Classified outbound value is always churn-free, whatever the view is showing.
   totals.exitedUsd = final.usd;
   totals.exitedBridgesUsd = final.bridgesUsd;

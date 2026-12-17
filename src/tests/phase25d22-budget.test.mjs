@@ -81,7 +81,7 @@ await test('a stored run replays to exactly the pages it recorded', () => {
 });
 
 await test('the stored HYLO run is under its ceiling and resumable', () => {
-  const trace = JSON.parse(fs.readFileSync('.tmp/hylo.json', 'utf8'));
+  const trace = JSON.parse(fs.readFileSync('src/tests/fixtures/hylo-trace.json', 'utf8'));
   const investigation = {
     id: trace.investigation.id,
     wallet: trace.investigation.wallet,

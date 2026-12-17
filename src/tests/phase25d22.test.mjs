@@ -163,7 +163,11 @@ await test('a pending destination is not a verified settlement', () => {
   const totals = analyticsOf(pending, [leg()]).totals;
   assert.equal(totals.bridgeSettledUsd, 0);
   assert.equal(totals.bridgeMetrics.pendingRequests, 1);
-  const settled = [{ ...hops[0], bridgeOrderId: 'order-1', enrichment: 'resolved', destTxHash: '0xabc' }];
+  // A provider record that reports a destination but no success is a probable
+  // destination, never a verified settlement.
+  const probable = [{ ...hops[0], bridgeOrderId: 'order-1', enrichment: 'resolved', destTxHash: '0xabc' }];
+  assert.equal(analyticsOf(probable, [leg()]).totals.bridgeSettledUsd, 0);
+  const settled = [{ ...hops[0], bridgeOrderId: 'order-1', status: 'success', destTxHash: '0xabc', destChain: 'Ethereum', destAddress: '0xrecipient' }];
   assert.equal(analyticsOf(settled, [leg()]).totals.bridgeSettledUsd, 1000);
 });
 
@@ -186,7 +190,7 @@ await test('several legs of one request are one request and one settlement', () 
     leg({ amount: 6, units: solUnits(6), value_usd: 600 }),
     leg({ hop_index: 1, amount: 4, units: solUnits(4), value_usd: 400, to_address: OTHER }),
   ];
-  const recon = reconcileBridges({ hops, rows, wallet: SUBJECT });
+  const recon = reconcileBridges({ hops: [{ ...hops[0], legIndices: [0, 1] }], rows, wallet: SUBJECT });
   assert.equal(recon.metrics.uniqueRequests, 1);
   assert.equal(recon.metrics.transferLegs, 2);
   assert.equal(recon.requests[0].initiatedUsd, 1000);
