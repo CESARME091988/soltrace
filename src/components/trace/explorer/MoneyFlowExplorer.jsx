@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
-import { buildExplorerModel, fitCamera, initialFilters, playbackAt, screenToWorld, withBasis } from '@/lib/money-flow-explorer';
+import { buildExplorerModel, churnIntent, fitCamera, initialFilters, playbackAt, screenToWorld, withBasis } from '@/lib/money-flow-explorer';
 import { compactUsd, countText } from '@/lib/money-figure';
 import { exportSvgPng } from '@/lib/money-flow-png';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
@@ -258,7 +258,8 @@ export default function MoneyFlowExplorer({
   // One direction only: a change the reader makes in the toolbar is reported up,
   // while the module's basis arrives as a prop and is applied by the effect above.
   const applyFilters = next => {
-    if (!!next?.churn !== !!filters.churn) onChurnChange?.(!!next.churn);
+    const intent = churnIntent(filters, next);
+    if (intent != null) onChurnChange?.(intent);
     setFilters(next);
   };
 

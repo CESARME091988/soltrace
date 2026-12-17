@@ -5,7 +5,7 @@ import { Copy, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
 import { BASIS_OPTIONS, walletEvidenceFilter } from '@/lib/financial-dashboard';
-import { requestWalletFocus } from '@/lib/workspace-focus';
+import { openModuleForWallet } from '@/lib/workspace-focus';
 import { shortAddress } from '@/lib/value-moved-analytics';
 import MoneyFlowDashboard from '@/components/trace/dashboard/MoneyFlowDashboard';
 import AssetsView from '@/components/trace/dashboard/AssetsView';
@@ -55,7 +55,9 @@ export default function MoneyFlowModule({
   });
   const flow = query.data ?? null;
 
-  const window = useMemo(() => {
+  // Named for what it is: a local `window` here shadowed the browser's global,
+  // so every dispatch inside this component threw.
+  const investigationWindow = useMemo(() => {
     const times = (flow?.legs ?? []).map(leg => Number(leg.time) || 0).filter(Boolean);
     if (!times.length) return null;
     return `${day(Math.min(...times))} \u2192 ${day(Math.max(...times))}`;
@@ -66,9 +68,10 @@ export default function MoneyFlowModule({
     catch { toast.error('The address could not be copied.'); }
   };
 
+  // Open in Network opens the network module and focuses the selected wallet.
   const openInNetwork = address => {
     if (address) {
-      window.dispatchEvent(new CustomEvent('soltrace:trace-guide', { detail: { type: 'wallet', address } }));
+      openModuleForWallet(address, 'network', { reportFocus: true });
       return;
     }
     onSection?.('counterparties');
@@ -90,11 +93,8 @@ export default function MoneyFlowModule({
 
   // Timeline opens on this wallet: the request survives the module switch and is
   // consumed by the timeline when it mounts.
-  const openTimeline = address => {
-    if (!address) return;
-    requestWalletFocus(address, 'timeline');
-    window.dispatchEvent(new CustomEvent('soltrace:open-module', { detail: { section: 'timeline' } }));
-  };
+  // Open Timeline opens the timeline and filters it to the selected wallet.
+  const openTimeline = address => openModuleForWallet(address, 'timeline');
 
   const openRoute = () => {
     if (selected) setFocusAt(Date.now());
@@ -117,7 +117,7 @@ export default function MoneyFlowModule({
           aria-label="Movement basis">
           {BASIS_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
-        {window && <span className="fd-chip" title="The investigation window this evidence covers">{window}</span>}
+        {investigationWindow && <span className="fd-chip" title="The investigation window this evidence covers">{investigationWindow}</span>}
         {onPrice && <button type="button" className="fd-chip" onClick={onPrice} disabled={running || disabled}>
           {running ? 'Pricing\u2026' : totals ? 'Re-price' : 'Price transfers'}
         </button>}

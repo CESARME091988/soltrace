@@ -218,6 +218,9 @@ export default function NetworkStage({ graph, running = false, selected: control
 
   const counts = graph?.counts ?? { discovered: 0, transactions: 0 };
   const empty = counts.discovered === 0;
+  // The canonical split exists only when the graph reports it; without it the
+  // adapter's own displayed count is the only one there is. Never both.
+  const canonical = typeof counts.limited === 'number';
   const openMembers = openCluster ? view.clusters.find(cluster => cluster.id === openCluster)?.members.length ?? 0 : 0;
 
   return <div className="ns-stage">
@@ -242,17 +245,15 @@ export default function NetworkStage({ graph, running = false, selected: control
         {/* The split is stated so the reader can add it up: displayed + beyond the
             limit + excluded by filters is the discovered population, and a subject,
             a context node or a repeated visual instance is none of those. */}
-        {typeof counts.limited === 'number' && <>
+        {canonical ? <>
           {' · '}<b>{counts.displayed}</b> displayed
-          {' · '}<b>{counts.limited}</b> beyond the wallet limit
+          {' · '}<b>{counts.limited}</b> outside the wallet limit
           {' · '}<b>{counts.excluded}</b> excluded by filters
-          {counts.context > 0 && <>{' · '}<b>{counts.context}</b> context node{counts.context === 1 ? '' : 's'} (not counterparties)</>}
+          {counts.context > 0 && <>{' · '}<b>{counts.context}</b> separate context node{counts.context === 1 ? '' : 's'} (not counterparties)</>}
+        </> : <>
+          {' · '}<b>{view.counts.displayed}</b> displayed
+          {view.counts.aggregated > 0 && <span data-tone="warn"> · {view.counts.aggregated} grouped</span>}
         </>}
-        {' · '}<b>{view.counts.displayed}</b> displayed
-        {view.counts.aggregated > 0 && <span data-tone="warn"> · {view.counts.aggregated} grouped</span>}
-        {counts.limited > 0 && <span data-tone="note"> · {counts.limited} outside the wallet limit</span>}
-        {counts.excluded > 0 && <span data-tone="note"> · {counts.excluded} excluded by filters</span>}
-        {counts.context > 0 && <span data-tone="note"> · plus {counts.context} bridge/destination context {counts.context === 1 ? 'node' : 'nodes'}, not counterparties</span>}
         {' · '}<b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'}
         {promoted && <span data-tone="note"> · selected wallet shown from its group</span>}
         {openCluster && <span data-tone="note"> · group open: {openMembers} wallets</span>}

@@ -30,3 +30,15 @@ export function onWalletFocus(listener) {
 export function clearWalletFocus() {
   pending = null;
 }
+
+// Opens a module and focuses a wallet in it. The browser globals are read here,
+// in a scope that cannot shadow them, and the payload is the one the listeners
+// read: the workspace reads `detail.section`, the report reads `detail.address`.
+export function openModuleForWallet(address, module, { reportFocus = false } = {}) {
+  if (!address) return false;
+  requestWalletFocus(address, module);
+  if (typeof window === 'undefined') return false;
+  if (reportFocus) window.dispatchEvent(new CustomEvent('soltrace:trace-guide', { detail: { type: 'wallet', address } }));
+  window.dispatchEvent(new CustomEvent('soltrace:open-module', { detail: { module } }));
+  return true;
+}

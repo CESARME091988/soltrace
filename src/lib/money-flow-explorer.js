@@ -56,6 +56,11 @@ export const withBasis = (filters, includeChurn) => (
   !!filters?.churn === !!includeChurn ? filters : { ...filters, churn: !!includeChurn }
 );
 
+// A round-trip filter change the reader made, or null when the filter did not
+// change. Applying the module's basis goes through withBasis above and is never
+// an intent: reporting it back is what made the basis oscillate.
+export const churnIntent = (previous, next) => (!!next?.churn === !!previous?.churn ? null : !!next.churn);
+
 export function legDirection(leg, wallet) {
   if (!leg) return 'context';
   if (leg.to === wallet && leg.from !== wallet) return 'in';
