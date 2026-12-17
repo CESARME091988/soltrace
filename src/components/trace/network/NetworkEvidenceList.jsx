@@ -34,7 +34,7 @@ export default function NetworkEvidenceList({ shown = [], clusters = [], all = [
   // ones the canvas is drawing now. A display filter or a wallet limit can change
   // the second, never the first, and each wallet appears exactly once.
   const visibleRows = evidenceRows({ shown, clusters });
-  const completeRows = all.length ? all.map(node => ({ node, clusterId: null })) : visibleRows;
+  const completeRows = all?.length ? all.map(node => ({ node, clusterId: null })) : visibleRows;
   const [scope, setScope] = useState('all');
   const rows = scope === 'visible' ? visibleRows : completeRows;
   const grouped = visibleRows.filter(row => row.clusterId).length;

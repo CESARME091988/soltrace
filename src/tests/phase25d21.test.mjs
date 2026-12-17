@@ -33,7 +33,7 @@ await test('3. the complete evidence list holds every retrieved counterparty', (
   const view = read('src/lib/network-view.js');
   assert.match(view, /all: \[\.\.\.direct\]\.sort\(byRank\)/);
   const list = read('src/components/trace/network/NetworkEvidenceList.jsx');
-  assert.match(list, /const completeRows = all\.length \? all\.map/);
+  assert.match(list, /const completeRows = all\?\.length \? all\.map/);
   assert.match(list, /All retrieved relationships \(\{completeRows\.length\}\)/);
   assert.match(list, /rows\.slice\(0, limit\)/);
   // The list never derives its total from what the canvas happens to draw.
