@@ -25,7 +25,12 @@ const alias = {
   },
 };
 
-const entry = `export * from '@/lib/value-moved-analytics';`;
+const entry = `
+export * from '@/lib/value-moved-analytics';
+export { directionOf } from '@/lib/transfer-identity';
+export { labelIndex } from '@/lib/entity-labels';
+export { bridges } from '@/lib/bridges';
+`;
 const built = await build({
   stdin: { contents: entry, resolveDir: root, loader: 'js' },
   bundle: true, write: false, format: 'esm', platform: 'node', jsx: 'automatic',
@@ -37,6 +42,16 @@ const raw = JSON.parse(fs.readFileSync('src/tests/fixtures/hylo-priced.json', 'u
 const ROWS = Array.isArray(raw) ? raw : (raw.rows ?? []);
 const WALLET = '7FLVBYpdyw8oXjzRSjAGKwfzumE5GjY6y9WM5xqMFoXE';
 
+// Production passes an exit predicate built from the app's label index and its
+// bridge program registry. These tests pass the same one, so the population they
+// classify is the population the server classifies.
+const LABELS = m.labelIndex();
+const BRIDGE_PROGRAM = new Map(m.bridges.flatMap(bridge => (bridge.programs ?? []).map(program => [program, bridge.name])));
+const productionExit = extra => m.exitFinder(
+  address => extra?.get(address) ?? LABELS.get(address) ?? null,
+  address => BRIDGE_PROGRAM.get(address) ?? null,
+);
+
 // The four transfers production reported, by signature and leg index.
 const FOUR = [
   { signature: '3Ed1g9PhqSkuA9w1JnQQLJNDK6EH4ehxm2bpzLnUrADKDgZy16CCWwaxy5NXDjm5BRq46edxhAk6emtR6e2bBUvh', hop: 5, amount: 96624 },
@@ -46,7 +61,7 @@ const FOUR = [
 ];
 
 const classify = rows => {
-  const prepared = m.prepareRows(rows, WALLET);
+  const prepared = m.prepareRows(rows, WALLET, productionExit());
   const churn = [...prepared.churn].sort();
   const source = churn.map(key => `${key}:${prepared.churnSource.get(key) ?? ''}`);
   // The pairs exactly as the classifier committed them, never re-derived.
@@ -156,7 +171,7 @@ test('pagination never reclassifies a leg', () => {
 });
 
 test('the two movement bases differ only by the classified legs', () => {
-  const prepared = m.prepareRows(ROWS, WALLET);
+  const prepared = m.prepareRows(ROWS, WALLET, productionExit());
   const withChurn = m.totalsOf(prepared.rows, prepared.churn, prepared.reconcile, prepared);
   const withoutChurn = m.totalsOf(prepared.rows, new Set(), prepared.reconcile, prepared);
   const churnUsd = prepared.rows.filter(row => prepared.churn.has(m.transferKey(row)))
@@ -165,17 +180,28 @@ test('the two movement bases differ only by the classified legs', () => {
   assert.ok(churnUsd > 0, 'the population holds classified legs');
   assert.ok(Math.abs((grossWith - churnUsd) - grossWith) > 0, 'removing them changes the total');
   // Both bases are stable across orderings.
-  const reversedPrepared = m.prepareRows([...ROWS].reverse(), WALLET);
+  const reversedPrepared = m.prepareRows([...ROWS].reverse(), WALLET, productionExit());
   const reversedWith = m.totalsOf(reversedPrepared.rows, reversedPrepared.churn, reversedPrepared.reconcile, reversedPrepared);
   assert.equal(Math.round(Number(withChurn.netOutUsd) * 100), Math.round(Number(reversedWith.netOutUsd) * 100));
   assert.equal(Math.round(Number(withoutChurn.netOutUsd) * 100), Math.round(Number(m.totalsOf(reversedPrepared.rows, new Set(), reversedPrepared.reconcile, reversedPrepared).netOutUsd) * 100));
 });
 
 test('a leg that lands at an exit is never classified as a round trip', () => {
-  // The exit predicate is what keeps exchange and bridge deposits out of churn.
-  const exits = new Set(ROWS.filter(row => row.symbol === 'HYLOSOL' && row.direction === 'out').slice(0, 1).map(row => m.transferKey(row)));
-  const prepared = m.prepareRows(ROWS, WALLET, row => exits.has(m.transferKey(row)));
-  for (const key of exits) assert.equal(prepared.churn.has(key), false, 'the exit leg is not churn');
+  // Direction is derived during preparation, so the fixture is read with the same
+  // rule the matcher uses instead of a field the stored rows do not carry.
+  const outgoing = ROWS.filter(row => m.directionOf(row, WALLET) === 'out');
+  assert.ok(outgoing.length > 0, 'the fixture holds subject outflows');
+  // The exit fixture is a leg the matcher really classifies, so the exclusion is
+  // exercised instead of passing on an empty set.
+  const open = m.prepareRows(ROWS, WALLET, productionExit());
+  const classifiedOut = outgoing
+    .map(row => ({ key: m.transferKey(row), usd: Number(row.value_usd) || 0 }))
+    .filter(entry => open.churn.has(entry.key))
+    .sort((a, b) => b.usd - a.usd);
+  assert.ok(classifiedOut.length > 0, 'the fixture classifies subject outflows');
+  const exits = new Set([classifiedOut[0].key]);
+  const prepared = m.prepareRows(ROWS, WALLET, item => exits.has(m.transferKey(item)));
+  for (const key of exits) assert.equal(prepared.churn.has(key), false, 'the exit leg is never classified');
   assert.ok(prepared.churn.size > 0, 'the rest of the population still classifies');
 });
 

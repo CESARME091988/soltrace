@@ -143,6 +143,25 @@ export const exitFinder = (labelFor, bridgeNameFor, hopLegs = null, refundLocato
 // for the same size within five percent, is one round trip even when the lender
 // and the recipient are different addresses. Native and wrapped SOL count as one
 // token, and a leg that lands at a bridge or an exchange is never churn.
+// Non-empty subsets of the counterparty groups, up to a bounded size, in a fixed
+// order. A set is how a single inflow can legitimately leave to more than one
+// counterparty, and the bound keeps the search deterministic and cheap: beyond a
+// few groups a matching total is a coincidence rather than evidence.
+const subsetsOf = (list, maxSize) => {
+  const out = [];
+  const walk = (start, current) => {
+    if (current.length) out.push([...current]);
+    if (current.length >= maxSize) return;
+    for (let i = start; i < list.length; i += 1) {
+      current.push(list[i]);
+      walk(i + 1, current);
+      current.pop();
+    }
+  };
+  walk(0, []);
+  return out;
+};
+
 export function prepareRows(rows, wallet, exitOf = () => false) {
   // Duplicates collapse and conflicts are quarantined before anything is counted,
   // so a legacy decimal record and the same record with exact base units are one
@@ -186,16 +205,61 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
       const list2 = byPeer.get(entry[1].to_address);
       if (list2) list2.push(entry); else byPeer.set(entry[1].to_address, [entry]);
     }
-    for (const group of byPeer.values()) {
-      const total = group.reduce((sum, [, row]) => sum + (Number(row.amount) || 0), 0);
-      for (const [inKey, inflow] of ins) {
-        if (!sameSize(total, Number(inflow.amount) || 0)) continue;
-        churn.add(inKey);
-        churnSource.set(inKey, 'transaction');
-        for (const [outKey] of group) {
+    // A group is several transfers to one counterparty, so a repayment split over
+    // several transfers still matches the loan it repays. Competing groups are
+    // allocated as a set whose total conserves the inflow: one borrowed quantity
+    // cannot satisfy two full groups, and a set that sums to more than the inflow
+    // is not a return of it. The rank is evidence first: a set paid to the wallet
+    // that sent the inflow is the return of that inflow, and it outranks a set
+    // paid to anyone else however exactly its total lines up. Then the quantity
+    // the set conserves, then the number of groups, then the identities, so equal
+    // candidates always resolve the same way.
+    const groups = [...byPeer.entries()].map(([peer, group]) => ({
+      peer,
+      group,
+      total: group.reduce((sum, [, row]) => sum + (Number(row.amount) || 0), 0),
+    }));
+    const candidates = [];
+    for (const [inKey, inflow] of ins) {
+      const target = Number(inflow.amount) || 0;
+      if (target <= 0) continue;
+      for (const subset of subsetsOf(groups, groups.length <= 6 ? groups.length : 2)) {
+        const total = subset.reduce((sum, item) => sum + item.total, 0);
+        if (!sameSize(total, target)) continue;
+        candidates.push({
+          inKey,
+          subset,
+          peers: subset.map(item => item.peer),
+          sameParty: subset.some(item => item.peer && item.peer === inflow.from_address) ? 0 : 1,
+          exact: Math.abs(total - target) < 1e-9 ? 0 : 1,
+          difference: Math.abs(total - target),
+          count: subset.length,
+        });
+      }
+    }
+    const setKey = candidate => candidate.peers.join('|');
+    candidates.sort((a, b) => a.sameParty - b.sameParty || a.exact - b.exact
+      || a.difference - b.difference || a.count - b.count
+      || (a.inKey < b.inKey ? -1 : a.inKey > b.inKey ? 1 : 0)
+      || (setKey(a) < setKey(b) ? -1 : setKey(a) > setKey(b) ? 1 : 0));
+    // One inflow funds one set, and one counterparty group is funded by one
+    // inflow: a quantity already allocated is never allocated again, whatever
+    // else the transaction holds. A second independent group of the same size is
+    // a separate movement, not a second return of the first.
+    const usedIn = new Set();
+    const usedPeers = new Set();
+    for (const candidate of candidates) {
+      if (usedIn.has(candidate.inKey)) continue;
+      if (candidate.peers.some(peer => usedPeers.has(peer))) continue;
+      usedIn.add(candidate.inKey);
+      for (const peer of candidate.peers) usedPeers.add(peer);
+      churn.add(candidate.inKey);
+      churnSource.set(candidate.inKey, 'transaction');
+      for (const item of candidate.subset) {
+        for (const [outKey] of item.group) {
           churn.add(outKey);
           churnSource.set(outKey, 'transaction');
-          pairs.push({ inKey, outKey, source: 'transaction' });
+          pairs.push({ inKey: candidate.inKey, outKey, source: 'transaction' });
         }
       }
     }
@@ -211,57 +275,69 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
     if (list) list.push(entry); else byToken.set(key, [entry]);
   }
   const at = row => row.block_time ?? 0;
-  // Legs that share a timestamp are ordered by their own identity, never by the
-  // order the database returned them in. Two legs whose identity is the same are
-  // the same transfer, so the order is total and the result is reproducible.
-  const byTimeThenIdentity = (a, b) => (at(a[1]) - at(b[1])) || compareIdentities(a[1], b[1]);
-  // How many matches had two equally close candidates. The identity order still
-  // decides, but the match is disclosed rather than presented as established.
+  // How many committed matches had a second candidate equally close on every
+  // evidence axis. The identity order still decides, but the match is disclosed
+  // rather than presented as established.
   let ambiguities = 0;
   for (const token of [...byToken.keys()].sort()) {
     const list = byToken.get(token);
-    const ins = list.filter(([, row]) => row.direction === 'in').sort(byTimeThenIdentity);
-    const outs = list.filter(([, row]) => row.direction === 'out').sort(byTimeThenIdentity);
+    const ins = list.filter(([, row]) => row.direction === 'in');
+    const outs = list.filter(([, row]) => row.direction === 'out');
+    // Every qualifying pair is ranked before any is committed. Evidence first: a
+    // return that comes back from the wallet the funds went to outranks a closer
+    // number that comes back from someone else, so a funding transfer is matched
+    // to its own swap output instead of to an unrelated receipt of a similar size.
+    // Then the quantity the pair conserves, then the time it took, then the two
+    // identities, so equal candidates always resolve the same way whatever order
+    // the records arrived in.
+    const candidates = [];
     for (const [inKey, inflow] of ins) {
-      if (churn.has(inKey)) continue;
       const target = Number(inflow.amount) || 0;
-      // Every candidate that qualifies is ranked before one is chosen: the
-      // smallest quantity difference first, then the smallest time gap, then the
-      // canonical identity of the outflow (the loop visits them in that order and
-      // only replaces on a strict improvement). The previous first-match rule let
-      // two equal-timestamp, similar-size legs pair either way, and the choice
-      // followed the retrieval order.
-      let best = null;
-      let runnerUp = null;
+      if (target <= 0) continue;
       for (const [outKey, outflow] of outs) {
-        if (churn.has(outKey)) continue;
         const gap = at(outflow) - at(inflow);
-        if (gap > CHURN_SECONDS) break;
-        if (gap < -CHURN_SECONDS) continue;
+        if (gap > CHURN_SECONDS || gap < -CHURN_SECONDS) continue;
         const quantity = Number(outflow.amount) || 0;
         if (!sameSize(quantity, target)) continue;
-        const candidate = { outKey, difference: Math.abs(quantity - target), distance: Math.abs(gap) };
-        if (!best || candidate.difference < best.difference
-          || (candidate.difference === best.difference && candidate.distance < best.distance)) {
-          runnerUp = best;
-          best = candidate;
-        } else if (!runnerUp || candidate.difference < runnerUp.difference
-          || (candidate.difference === runnerUp.difference && candidate.distance < runnerUp.distance)) {
-          runnerUp = candidate;
-        }
+        candidates.push({
+          inKey,
+          outKey,
+          sameParty: outflow.to_address && outflow.to_address === inflow.from_address ? 0 : 1,
+          exact: Math.abs(quantity - target) < 1e-9 ? 0 : 1,
+          difference: Math.abs(quantity - target),
+          distance: Math.abs(gap),
+        });
       }
-      if (!best) continue;
-      // Two candidates that are equally close in quantity and in time are a
-      // genuine ambiguity: the identity order still decides, but the match is
-      // disclosed as ambiguous rather than presented as established.
-      if (runnerUp && runnerUp.difference === best.difference && runnerUp.distance === best.distance) {
-        ambiguities += 1;
-      }
-      churn.add(inKey);
-      churnSource.set(inKey, 'burst');
-      churn.add(best.outKey);
-      churnSource.set(best.outKey, 'burst');
-      pairs.push({ inKey, outKey: best.outKey, source: 'burst' });
+    }
+    const rank = (a, b) => a.sameParty - b.sameParty || a.exact - b.exact
+      || a.difference - b.difference || a.distance - b.distance
+      || (a.inKey < b.inKey ? -1 : a.inKey > b.inKey ? 1 : 0)
+      || (a.outKey < b.outKey ? -1 : a.outKey > b.outKey ? 1 : 0);
+    candidates.sort(rank);
+    // One inflow satisfies one outflow and one outflow is the return of one
+    // inflow. A quantity already allocated is never allocated again, so a single
+    // receipt cannot be counted as the return of two different movements.
+    const usedIn = new Set();
+    const usedOut = new Set();
+    for (const candidate of candidates) {
+      if (usedIn.has(candidate.inKey) || usedOut.has(candidate.outKey)) continue;
+      usedIn.add(candidate.inKey);
+      usedOut.add(candidate.outKey);
+      churn.add(candidate.inKey);
+      churnSource.set(candidate.inKey, 'burst');
+      churn.add(candidate.outKey);
+      churnSource.set(candidate.outKey, 'burst');
+      pairs.push({ inKey: candidate.inKey, outKey: candidate.outKey, source: 'burst' });
+    }
+    for (const candidate of candidates) {
+      if (!usedIn.has(candidate.inKey)) continue;
+      const rival = candidates.find(other => other.inKey === candidate.inKey
+        && other.outKey !== candidate.outKey
+        && other.sameParty === candidate.sameParty
+        && other.exact === candidate.exact
+        && other.difference === candidate.difference
+        && other.distance === candidate.distance);
+      if (rival) ambiguities += 1;
     }
   }
   const list = entries.map(([, row]) => row);
