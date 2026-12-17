@@ -69,10 +69,14 @@ export const listPublishedInvestigations = createServerFn().middleware([requireU
   .validator(z.object({ cursor }))
   .handler(async ({ context, data }) => {
     const page = await store(context).list({ sort: '-created_date', limit: 20, cursor: data.cursor });
-    const sources = [...new Set(page.items.filter(item => !item.published_avatar).map(item => item.source_id))];
-    const owned = sources.length ? await entities(context).Investigation.filter({ id: { $in: sources }, owner_id: context.user.id }, { limit: sources.length }) : { items: [] };
-    const mine = new Set(owned.items.map(item => item.id));
-    return { items: page.items.map(item => ({ ...fields(item), canApplyProfile: !item.published_avatar && mine.has(item.source_id) })), has_more: page.has_more, next_cursor: page.next_cursor };
+    // The saved investigation's own name travels with every publication, so a
+    // published investigation is titled what its owner titled it rather than by
+    // its wallet address alone.
+    const sources = [...new Set(page.items.map(item => item.source_id))];
+    const saved = sources.length ? await entities(context).Investigation.filter({ id: { $in: sources } }, { limit: sources.length }) : { items: [] };
+    const names = new Map(saved.items.map(item => [item.id, item.name ?? '']));
+    const mine = new Set(saved.items.filter(item => item.owner_id === context.user.id).map(item => item.id));
+    return { items: page.items.map(item => ({ ...fields(item), name: names.get(item.source_id) ?? '', canApplyProfile: !item.published_avatar && mine.has(item.source_id) })), has_more: page.has_more, next_cursor: page.next_cursor };
   });
 
 export const applyPublishedProfile = createServerFn({ method: 'POST' }).middleware([requireUser])
