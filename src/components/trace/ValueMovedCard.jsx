@@ -26,7 +26,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Summary card for priced transfers. The run is chunked server-side; one click
 // keeps calling the next batch until every transfer is priced.
-export default function ValueMovedCard({ investigationId, value, loading, onRefresh, disabled, onFilterDestination, networkGraph, focusRequest, onTrace, onPinWallet, observed, onSection }) {
+export default function ValueMovedCard({ investigationId, value, loading, readError, onRefresh, disabled, onFilterDestination, networkGraph, focusRequest, onTrace, onPinWallet, observed, onSection }) {
   const price = useServerFn(priceInvestigation);
   const exportCsv = useServerFn(exportValueMovedCsv);
   const [running, setRunning] = useState(false);
@@ -169,6 +169,11 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
     {finished && !running && <p className="vm-note vm-note--ok">
       {pricingStatus(finished.priced, finished.unpriced)} · {formatUsd(finished.totalUsd)} gross transfer volume across all hops.
     </p>}
+
+    {readError && !running && !summary && <div className="vm-stale">
+      <p>The stored figures could not be read.</p>
+      <div className="vm-actions"><button type="button" className="action" onClick={() => onRefresh?.()}>Retry</button></div>
+    </div>}
 
     {totals ? <FinancialWorkspace
       summary={<FinancialSummary totals={totals} bridge={totals.bridgeMetrics ?? null} coverage={financialCoverage({ totals, summary })} onSection={onSection}/>}
