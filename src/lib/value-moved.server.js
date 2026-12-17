@@ -796,6 +796,21 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
   };
 }
 
+// The figures carry exact base-unit BigInts. A server function response has to be
+// serialisable, and a BigInt is not, so the payload leaves with plain numbers.
+export const withoutBigInt = value => {
+  if (typeof value === 'bigint') return Number(value);
+  if (Array.isArray(value)) return value.map(withoutBigInt);
+  if (value instanceof Map) return new Map([...value].map(([key, item]) => [key, withoutBigInt(item)]));
+  if (value instanceof Set) return new Set([...value].map(withoutBigInt));
+  if (value && typeof value === 'object') {
+    const out = { ...value };
+    for (const key of Object.keys(out)) out[key] = withoutBigInt(out[key]);
+    return out;
+  }
+  return value;
+};
+
 export async function readValueMoved(base44, investigationId, ownerId) {
   const entities = base44.asServiceRole.entities;
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });

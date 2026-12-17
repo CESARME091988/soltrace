@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth-middleware';
 import { openInvestigation, readInvestigationParts, readSavedPage } from '@/lib/investigation-store.server';
-import { buildCsv, readPricedPage, readValueMoved } from '@/lib/value-moved.server';
+import { buildCsv, readPricedPage, readValueMoved, withoutBigInt } from '@/lib/value-moved.server';
 import { cyberAvatars } from '@/lib/cyber-avatars';
 import { validInvestigatorAlias } from '@/lib/investigator-alias';
 
@@ -112,7 +112,7 @@ export const readPublishedValue = createServerFn().middleware([requireUser])
   .handler(async ({ context, data }) => {
     const found = await publishedSource(context, data.id);
     if (!found) return null;
-    return readValueMoved(context.getBase44(), found.source.id, found.source.owner_id);
+    return withoutBigInt(await readValueMoved(context.getBase44(), found.source.id, found.source.owner_id));
   });
 
 export const listPublishedPriced = createServerFn().middleware([requireUser])
