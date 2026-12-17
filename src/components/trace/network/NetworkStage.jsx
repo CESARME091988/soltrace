@@ -239,6 +239,15 @@ export default function NetworkStage({ graph, running = false, selected: control
     <div className="ns-foot">
       <p className="ns-counts">
         <b>{counts.discovered}</b> {counts.discovered === 1 ? 'counterparty' : 'counterparties'} discovered
+        {/* The split is stated so the reader can add it up: displayed + beyond the
+            limit + excluded by filters is the discovered population, and a subject,
+            a context node or a repeated visual instance is none of those. */}
+        {typeof counts.limited === 'number' && <>
+          {' · '}<b>{counts.displayed}</b> displayed
+          {' · '}<b>{counts.limited}</b> beyond the wallet limit
+          {' · '}<b>{counts.excluded}</b> excluded by filters
+          {counts.context > 0 && <>{' · '}<b>{counts.context}</b> context node{counts.context === 1 ? '' : 's'} (not counterparties)</>}
+        </>}
         {' · '}<b>{view.counts.displayed}</b> displayed
         {view.counts.aggregated > 0 && <span data-tone="warn"> · {view.counts.aggregated} grouped</span>}
         {counts.limited > 0 && <span data-tone="note"> · {counts.limited} outside the wallet limit</span>}

@@ -41,8 +41,11 @@ export default function CrossChainSummary({ hops, wallets, pending }) {
   if (!exits.length && !pending) return null;
   return <div className="xc-summary">
     <div className="xc-summary-row">
-      <span><strong>{exits.length}</strong> bridge exit{exits.length === 1 ? '' : 's'}</span>
-      <span><strong>{resolved.length}</strong> with a destination</span>
+      {/* A detected bridge request is not an exit. The request count, the count
+          with a destination identified, and the resolved count are three
+          different things and are named as such. */}
+      <span><strong>{exits.length}</strong> bridge request{exits.length === 1 ? '' : 's'} detected</span>
+      <span><strong>{resolved.length}</strong> with a destination identified</span>
       <span><strong>{walletCount.size}</strong> destination wallet{walletCount.size === 1 ? '' : 's'}</span>
       {chains.length > 0 && <span>{chains.join(' · ')}</span>}
       {pending > 0 && <span className="xc-pending">Resolving {pending} destination{pending === 1 ? '' : 's'}…</span>}
@@ -51,7 +54,7 @@ export default function CrossChainSummary({ hops, wallets, pending }) {
       {walletGroups.map(group => <li key={group.key}>
         <span className="xc-chip">{group.chain}</span>
         <span className="mono">{group.address}</span>
-        <span>{group.count} exit{group.count === 1 ? '' : 's'} · {group.matched}/{group.count} matched{group.matched < group.count ? ` · ${group.count - group.matched} unmatched` : ''}</span>
+        <span>{group.count} request{group.count === 1 ? '' : 's'} · {group.matched}/{group.count} matched{group.matched < group.count ? ` · ${group.count - group.matched} unmatched` : ''}</span>
         <span className="mono">
           {group.sameToken ? `sent ${group.sent.toLocaleString('en-US', { maximumFractionDigits: 6 })} ${group.token}` : 'multiple tokens sent'}
           {group.received > 0 ? ` · received ${group.received.toLocaleString('en-US', { maximumFractionDigits: 6 })}` : ''}

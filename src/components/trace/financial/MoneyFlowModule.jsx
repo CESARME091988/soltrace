@@ -140,7 +140,15 @@ export default function MoneyFlowModule({
     </nav>
 
     {query.isError && <p className="fd-empty">The financial population could not be loaded.</p>}
-    {query.isPending && <p className="fd-empty">{'Reading the reconciled population\u2026'}</p>}
+    {/* No surface renders a figure until the population and its pricing are
+        resolved. A stored summary shown while the reconciled population loads is
+        a provisional total, and a provisional total that later changes under the
+        reader is indistinguishable from a wrong one. */}
+    {!flow && !query.isError && <div className="fd-empty" role="status">
+      Reading the reconciled population and its pricing. No financial figure is shown until both are resolved.
+    </div>}
+
+    {flow && <>
 
     {/* The overview stays mounted too: a reader who opens the route map and comes
         back finds the same selected wallet, basis and expanded ranking. */}
@@ -214,6 +222,8 @@ export default function MoneyFlowModule({
         value and are never shown as zero.
       </p>
     </div>}
+
+    </>}
 
   </div>;
 }

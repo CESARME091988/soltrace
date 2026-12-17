@@ -526,7 +526,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         ? <NetworkWorkbench view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} priced={priced} lookalikes={poisoned.lookalikes} selected={peer} onSelect={pickAddress} onEvmWallet={evmWallet.openWallet} onSection={focusSection}/>
         : <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>,
     }] : []),
-    ...(priced?.summary && (investigationId || pricedApi) ? [{
+    // In the workspace the Money Flow module owns the priced evidence table, in
+    // its Evidence tab. The printable report keeps its own copy; the workspace
+    // must never render two tables, one filtered and one not.
+    ...(priced?.summary && (investigationId || pricedApi) && !modules ? [{
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
