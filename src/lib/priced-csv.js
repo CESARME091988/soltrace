@@ -3,6 +3,7 @@
 // from, and the signed net movement is exported with its formula so a reader can
 // recalculate it from the rows above.
 import { transferFingerprint, transferIdentity, transferLocator } from '@/lib/transfer-identity';
+import { optionalNumber } from '@/lib/number-guard';
 
 const csvCell = value => {
   const text = value == null ? '' : String(value);
@@ -51,7 +52,9 @@ export function buildPricedCsv({
       ...bridgeCells(row),
     ].map(csvCell).join(',');
   });
-  const net = Number(totals.netMovedUsd) || 0;
+  // An absent net is absent: a file that states "balanced" for a population with
+  // no dollar figure would be inventing a zero the evidence never supported.
+  const net = optionalNumber(totals.netMovedUsd);
   const summary = [
     'summary',
     `actually_exited_usd,${final.usd}`,
@@ -66,9 +69,9 @@ export function buildPricedCsv({
     `flash_loan_churn_transactions,${churnInfo.txCount}`,
     `flash_loan_churn_legs,${churnInfo.legs}`,
     // The signed figure, its formula, and the direction it reads as.
-    `net_value_moved_incl_churn_usd,${totals.netMovedUsd}`,
+    `net_value_moved_incl_churn_usd,${net ?? ''}`,
     'net_movement_formula,outflow_minus_inflow',
-    `net_movement_direction,${net > 0 ? 'outflow' : net < 0 ? 'inflow' : 'balanced'}`,
+    `net_movement_direction,${net == null ? 'unknown' : net > 0 ? 'outflow' : net < 0 ? 'inflow' : 'balanced'}`,
     // Subject-only, churn included.
     `gross_flow_incl_churn_usd,${totals.grossUsd}`,
     `subject_gross_incl_churn_usd,${totals.subjectGrossUsd}`,

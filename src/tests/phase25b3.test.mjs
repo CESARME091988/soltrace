@@ -445,6 +445,37 @@ await test('19. the churn-free and churn-included figures keep their own definit
   assert.equal(totals.churnCount, 2);
 });
 
+// --- an unpriced population is never exported as a zero ---------------------
+await test('CSV: unpriced legs export no value, and an absent net is not called balanced', () => {
+  // A legacy row can carry a stored price and a stored 0 for a transfer the
+  // pricing run never actually valued. The export must state neither.
+  const rows = [
+    leg({ sig: 'U1', amount: 500, confidence: 'unpriced', from: A, to: SUBJECT }),
+    leg({ sig: 'U2', amount: 250, confidence: 'unpriced', from: SUBJECT, to: B, hop: 1 }),
+  ];
+  const prepared = prepareRows(rows, SUBJECT, () => false);
+  const totals = { ...totalsOf(prepared.rows, prepared.churn, prepared.reconcile), netMovedUsd: null };
+  const { csv } = buildPricedCsv({
+    rows: prepared.rows,
+    churn: prepared.churn,
+    churnInfo: { usd: 0, txCount: 0, legs: 0 },
+    totals,
+    final: {
+      usd: 0, bridgesUsd: 0, bridgeCount: 0, exchangesUsd: 0, exchangeCount: 0,
+      counterpartiesUsd: 0, notTracedUsd: 0, notTracedCount: 0,
+    },
+  });
+  const parsed = parsePricedCsv(csv);
+  assert.equal(parsed.rows.length, 2);
+  for (const row of parsed.rows) {
+    assert.equal(row.value_usd, '', 'an unpriced leg exports no dollar value');
+    assert.equal(row.price_usd, '', 'and no price');
+  }
+  assert.equal(parsed.summary.net_value_moved_incl_churn_usd, '', 'an absent net exports as an empty cell');
+  assert.equal(parsed.summary.net_movement_direction, 'unknown', 'and it is not labelled balanced');
+  assert.equal(parsed.summary.subject_unpriced_legs, '2', 'the denominator still states what is unpriced');
+});
+
 // --- results ---------------------------------------------------------------
 let failed = 0;
 for (const [ok, name, message] of results) {

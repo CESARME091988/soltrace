@@ -391,9 +391,16 @@ for (const basis of ['churn-free', 'all']) {
 
 test('HYLO: the same basis produces the same eligible identities on both surfaces', () => {
   for (const basis of ['churn-free', 'all']) {
-    const { map } = reconcile(basis);
+    const { dashboard, map } = reconcile(basis);
     const ids = new Set(map.legs.map(item => item.id));
     assert.equal(ids.size, map.legs.length, `${basis}: no leg is counted twice in the map population`);
+    // The dashboard's eligible population is the subject's own movements and the
+    // map's direct scope is the same set, leg for leg: the two surfaces are built
+    // from one identity function, so a leg in one and not the other would mean a
+    // ranking, a drawing and an evidence list had drifted apart.
+    const dashIds = [...new Set(dashboard.legs.map(item => item.id))].sort();
+    const mapIds = [...ids].sort();
+    assert.deepEqual(dashIds, mapIds, `${basis}: dashboard and map hold the same eligible leg identities`);
   }
 });
 
