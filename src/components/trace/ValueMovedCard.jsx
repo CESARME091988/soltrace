@@ -142,7 +142,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
     <div className="vm-head">
       <h3>Value moved</h3>
       <div className="vm-actions">
-        {!summary && <button type="button" className="action" onClick={run} disabled={running || disabled || loading}>{running ? 'Pricing…' : 'Price transfers'}</button>}
+        {!summary && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Pricing…' : 'Price transfers'}</button>}
         {summary && !stale && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>}
         {running && <button type="button" className="vm-cancel" onClick={() => { cancelRef.current = true; }}>Cancel</button>}
         {summary && <button type="button" className="st-btn-quiet" onClick={download} disabled={running}>Export CSV</button>}
@@ -211,7 +211,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
         <p className="fw-note">Each observed leg once: the gross figure counts every observed leg once along the traced path, and value for which no further movement was retrieved is disclosed rather than counted as exits.</p>
         {onSection && <button type="button" className="fw-detail-action" onClick={() => onSection('priced')}>Open priced transfers</button>}
       </>}
-    /> : (!running && <FinancialWorkspace unpriced={<UnpricedState observed={observed} onPrice={run} running={running} disabled={disabled || loading} onSection={onSection}/>}/>)}
+    /> : (!running && <FinancialWorkspace unpriced={<UnpricedState observed={observed} onPrice={run} running={running} disabled={disabled} onSection={onSection}/>}/>)}
 
     {message && !running && <p className="vm-note" role="status">{message}</p>}
     {error && <p className="vm-note" role="alert">{error}</p>}
