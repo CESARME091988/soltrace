@@ -91,9 +91,10 @@ export default function MoneyFlowExplorer({
     return () => observer.disconnect();
   }, []);
 
-  // The module reads the map's round-trip control, so its own label can never
-  // contradict the population the chart is actually drawing.
-  useEffect(() => { onChurnChange?.(!!filters.churn); }, [filters.churn, onChurnChange]);
+  // The map's round-trip filter is reported up from the reader's own change (see
+  // applyFilters), never from the filter state itself: an effect watching the
+  // state re-reported the module's basis back to it on the render before the
+  // basis had been applied here, and the two settings drove each other in a loop.
 
   // The module owns the movement basis. When it changes, the map adopts it and
   // keeps the reader's own filters, so the basis label can never disagree with
@@ -254,6 +255,13 @@ export default function MoneyFlowExplorer({
     onSelectAddress?.(next?.kind === 'node' ? next.id : null);
   };
 
+  // One direction only: a change the reader makes in the toolbar is reported up,
+  // while the module's basis arrives as a prop and is applied by the effect above.
+  const applyFilters = next => {
+    if (!!next?.churn !== !!filters.churn) onChurnChange?.(!!next.churn);
+    setFilters(next);
+  };
+
   const resetFilters = () => {
     setFilters(initialFilters({ includeChurn: !hideChurn }));
     setPromoted([]);
@@ -314,7 +322,7 @@ export default function MoneyFlowExplorer({
       <FlowToolbar
         view={view} onView={setView} networkAvailable={false}
         density={density} onDensity={setDensity} metric={metric} onMetric={setMetric}
-        filters={filters} onFilters={setFilters} onReset={resetFilters}
+        filters={filters} onFilters={applyFilters} onReset={resetFilters}
         showPrograms={!!filters.programs} onPrograms={next => setFilters(current => ({ ...current, programs: next }))}
         particles={particles} onParticles={setParticles}
         labels={labels} onLabels={setLabels}
