@@ -82,7 +82,18 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // A published copy carries its pricing with it, so a viewer reads the same
   // figures without a request and without the owner's records.
   const ownsValue = value === undefined;
-  const valueQuery = useQuery({ queryKey: ['value-moved', investigationId], queryFn: () => getValueMoved({ data: { investigationId } }), enabled: !!investigationId && ownsValue, staleTime: 15000, retry: false });
+  const valueQuery = useQuery({ queryKey: ['value-moved', investigationId], queryFn: () => getValueMoved({ data: { investigationId } }), enabled: !!investigationId && ownsValue, staleTime: 0, refetchOnMount: 'always', retry: false });
+  // The figures are written by the run that just finished, so a single refetch can
+  // arrive before the record carries them. Reading until the summary appears lets
+  // the panel settle on its own instead of staying on the unpriced state.
+  const refreshPriced = async () => {
+    if (!investigationId) return;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const result = await valueQuery.refetch();
+      if (result.data?.summary || result.data?.error === 'not_found') return;
+      await new Promise(resolve => setTimeout(resolve, 900));
+    }
+  };
   const priced = ownsValue ? (valueQuery.data ?? null) : value;
   // A price belongs to one transfer leg, so the lookup is that leg's own locator
   // (its signature plus its index inside the transaction). An address pair is not
@@ -474,7 +485,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'value',
       title: 'Value moved',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
-      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={ownsValue && valueQuery.isPending} onRefresh={() => valueQuery.refetch()} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined} observed={observedFacts} onSection={focusSection}
+      body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={ownsValue && valueQuery.isPending} onRefresh={refreshPriced} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined} observed={observedFacts} onSection={focusSection}
         networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/> : null}/></div>,
     }] : []),
     {
