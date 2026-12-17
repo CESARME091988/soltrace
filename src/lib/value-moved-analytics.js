@@ -629,7 +629,6 @@ export function buildValueAnalytics({
   totals.verifiedFlashLoanUsd = round(unique
     .filter(row => roundTrips.classes.get(dedupeKey(row))?.id === 'verified')
     .reduce((sum, row) => sum + usdOf(row), 0));
-  totals.churnBridges = bridge;
   const tokens = new Map();
   const wallets = new Map();
   const groups = new Map();

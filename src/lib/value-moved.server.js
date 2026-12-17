@@ -799,6 +799,9 @@ export async function runPricing(base44, { investigationId, ownerId, runId }) {
 // The figures carry exact base-unit BigInts. A server function response has to be
 // serialisable, and a BigInt is not, so the payload leaves with plain numbers.
 export const withoutBigInt = value => {
+  // A function cannot cross to the browser, and nothing on the page can call it,
+  // so it leaves the payload instead of failing the whole response.
+  if (typeof value === 'function') return undefined;
   if (typeof value === 'bigint') return Number(value);
   if (Array.isArray(value)) return value.map(withoutBigInt);
   if (value instanceof Map) return new Map([...value].map(([key, item]) => [key, withoutBigInt(item)]));
