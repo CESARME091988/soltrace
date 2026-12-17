@@ -95,7 +95,9 @@ export default function MoneyFlow({ investigationId, enabled, focusRequest, netw
   const totalUsd = useMemo(() => (flowView?.edges ?? []).reduce((sum, edge) => sum + edge.usd, 0), [flowView]);
   // A path is shown only when it reaches the same floor the graph uses, so the
   // list and the drawing can never disagree about the minimum.
-  const paths = useMemo(() => (flow?.paths ?? []).filter(path => path.usd >= minUsd), [flow, minUsd]);
+  // Filter first, then present the five biggest eligible paths. The engine ranks
+  // the whole graph, so a path that was sixth overall can lead after a filter.
+  const paths = useMemo(() => (flow?.paths ?? []).filter(path => path.usd >= minUsd).slice(0, 5), [flow, minUsd]);
   const largestUsd = useMemo(() => (flow?.edges ?? []).reduce((best, edge) => Math.max(best, edge.usd), 0), [flow]);
   const movedUsd = useMemo(() => (flowView?.edges ?? [])
     .filter(edge => cursor == null || !edge.first || edge.first <= cursor)

@@ -16,7 +16,8 @@ export function compactUsd(value) {
   const magnitude = Math.abs(number);
   const sign = number < 0 ? MINUS : '';
   if (magnitude === 0) return '$0.00';
-  if (magnitude < 0.01) return '<$0.01';
+  // A nonzero amount never reads as zero, and a negative one keeps its sign.
+  if (magnitude < 0.01) return `${sign}<$0.01`;
   for (const [size, suffix] of BANDS) {
     if (magnitude >= size) return `${sign}$${(magnitude / size).toFixed(2)}${suffix}`;
   }
@@ -31,6 +32,9 @@ export const exactUsd = value => {
   if (value == null || value === '' || !Number.isFinite(number)) return '—';
   const magnitude = Math.abs(number);
   const digits = magnitude >= 1 ? 2 : 6;
+  // Below the printed precision the figure says so instead of rounding to zero:
+  // a nonzero movement is never presented as an exact zero.
+  if (number !== 0 && magnitude < 10 ** -digits) return `${number < 0 ? MINUS : ''}<$0.000001`;
   const text = magnitude.toLocaleString('en-US', { minimumFractionDigits: digits === 2 ? 2 : 0, maximumFractionDigits: digits });
   return `${number < 0 ? MINUS : ''}$${text}`;
 };

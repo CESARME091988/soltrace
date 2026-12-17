@@ -14,7 +14,7 @@ import ValueSankey from '@/components/trace/ValueSankey';
 import TokenMix from '@/components/trace/TokenMix';
 import TopWallets from '@/components/trace/TopWallets';
 import ValueShareCard from '@/components/trace/ValueShareCard';
-import MoneyFlow from '@/components/trace/MoneyFlow';
+import MoneyFlowExplorer from '@/components/trace/explorer/MoneyFlowExplorer';
 import FinancialWorkspace from '@/components/trace/financial/FinancialWorkspace';
 import FinancialSummary from '@/components/trace/financial/FinancialSummary';
 import UnpricedState from '@/components/trace/financial/UnpricedState';
@@ -183,7 +183,7 @@ export default function ValueMovedCard({ investigationId, value, loading, onRefr
             Hide churn
           </label>
         </div>}
-        <MoneyFlow investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
+        <MoneyFlowExplorer investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
           version={summary?.pricedAt ?? ''} hideChurn={hideChurn}
           networkGraph={networkGraph} onTrace={onTrace} onPinWallet={onPinWallet} disabled={disabled}/>
       </>}

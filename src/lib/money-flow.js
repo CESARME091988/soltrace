@@ -139,18 +139,43 @@ export function buildMoneyFlow(rows, {
     return node;
   };
 
+  // Every reconciled leg, priced or not, kept as an individual event. The
+  // explorer filters, aggregates and replays these; the edges below are only the
+  // aggregate the older surfaces read.
+  const legs = [];
   for (const row of unique) {
-    if (!isPriced(row)) { unpricedCount += 1; continue; }
-    pricedCount += 1;
-    const usd = usdOf(row);
+    const priced = isPriced(row);
+    const usd = priced ? usdOf(row) : null;
     const symbol = row.symbol || 'SOL';
     const time = row.block_time ?? 0;
     const from = touch(row.from_address);
     const to = touch(row.to_address);
     if (!from || !to) continue;
+    const isChurn = churn.has(transferKey(row));
+    legs.push({
+      id: `${row.signature}|${row.hop_index ?? 0}|${row.mint ?? ''}|${row.from_address}|${row.to_address}`,
+      signature: row.signature ?? '',
+      hopIndex: row.hop_index ?? 0,
+      from: from.id,
+      to: to.id,
+      usd,
+      priced,
+      symbol,
+      mint: row.mint ?? '',
+      amount: Number(row.amount) || 0,
+      time,
+      confidence: row.confidence ?? '',
+      source: row.source ?? '',
+      churn: isChurn,
+      program: from.kind !== 'wallet' || to.kind !== 'wallet',
+      bridge: !!(from.bridge || to.bridge),
+      entity: !!(from.cex || to.cex),
+    });
+    if (!priced) { unpricedCount += 1; continue; }
+    pricedCount += 1;
     // Churn is a leg and its exact return, not value that moved: it becomes a
     // badge on the wallet instead of two edges, unless it is shown.
-    if (!includeChurn && churn.has(transferKey(row))) {
+    if (!includeChurn && isChurn) {
       const peer = row.direction === 'out' ? to : from;
       peer.loopUsd += usd;
       peer.loopCount += 1;
@@ -321,7 +346,10 @@ export function buildMoneyFlow(rows, {
       };
     }),
     swaps,
-    paths: paths.sort((a, b) => b.usd - a.usd).slice(0, 5),
+    // Ranked over the whole graph, not a truncated list: a presentation limit
+    // belongs to the surface that presents, after its own filters are applied.
+    paths: paths.sort((a, b) => b.usd - a.usd),
+    legs,
     times,
     churn: churnInfo,
     totals: {

@@ -15,7 +15,10 @@ import { compactUsd, countText, exactUsd } from '@/lib/money-figure';
 // Where a figure's evidence lives, in the sections this workspace already has.
 export const EVIDENCE_SECTIONS = ['priced', 'bridges', 'transactions'];
 
-const money = (value, extra = {}) => ({ value, display: compactUsd(value), exact: exactUsd(value), kind: 'usd', ...extra });
+// `known` separates an unavailable figure (null, printed as an em dash) from a
+// completed reading of zero, so a reader can tell "nothing found" from "not
+// established".
+const money = (value, extra = {}) => ({ value, display: compactUsd(value), exact: exactUsd(value), kind: 'usd', known: value != null, ...extra });
 // A share that is not known prints an em dash. It is never 0% and never 100%:
 // the denominator is stated with it, and an unevaluated run has neither.
 const percent = (value, text) => {
@@ -80,6 +83,7 @@ function figure({ id, label, money: reading, tone, evidence, churn = null, cover
     display: reading.display,
     exact: reading.exact,
     kind: reading.kind,
+    known: reading.known ?? reading.value != null,
     tone,
     churn: churn ?? metric?.churn ?? null,
     definition: metric?.definition ?? '',
@@ -107,7 +111,14 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
   if (!totals) return null;
   const covered = coverageText(coverage);
   const net = netDirection(totals.netMovedUsd);
-  const possible = (Number(bridge?.possibleRefundUsd) || 0) + (Number(bridge?.corroboratedRefundUsd) || 0);
+  // A bridge figure exists only when a reconciliation does. No reconciliation is
+  // an unknown figure, never a zero: a missing value prints an em dash, while a
+  // completed reconciliation with nothing found prints $0.00.
+  const reconciled = bridge != null;
+  const bridgeValue = key => (reconciled && bridge[key] != null ? Number(bridge[key]) : null);
+  const possible = reconciled
+    ? (Number(bridge.possibleRefundUsd) || 0) + (Number(bridge.corroboratedRefundUsd) || 0)
+    : null;
   const primary = [
     figure({ id: 'receivedUsd', money: money(totals.movedInUsd), tone: 'mint', evidence: 'priced', coverage: covered }),
     figure({ id: 'movedOutUsd', money: money(totals.movedOutUsd), tone: 'red', evidence: 'priced', coverage: covered }),
@@ -137,22 +148,26 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
     {
       id: 'bridges',
       label: 'Bridge evidence',
-      note: 'Initiation, refund, settlement and outstanding are four statements about the same funds, never one total.',
+      note: reconciled
+        ? 'Initiation, refund, settlement and outstanding are four statements about the same funds, never one total.'
+        : 'No bridge reconciliation is available for this run, so these figures are unknown rather than zero.',
       figures: [
-        figure({ id: 'bridgeRefundedUsd', label: 'Verified bridge refunds', money: money(bridge?.verifiedRefundUsd ?? totals.bridgeRefundedUsd), tone: 'mint', evidence: 'bridges' }),
+        figure({ id: 'bridgeRefundedUsd', label: 'Verified bridge refunds', money: money(bridgeValue('verifiedRefundUsd')), tone: 'mint', evidence: 'bridges', note: reconciled ? null : 'No reconciliation available.' }),
         figure({
           id: 'bridgePossibleRefundUsd',
           money: money(possible),
           tone: 'amber',
           evidence: 'bridges',
           reducesOutstanding: false,
-          note: bridge?.corroboratedRefundUsd
-            ? `${exactUsd(bridge.corroboratedRefundUsd)} of this is corroborated by two circumstances; none of it reduces confirmed outstanding.`
-            : 'Not confirmed, so it does not reduce confirmed outstanding.',
+          note: !reconciled
+            ? 'No reconciliation available.'
+            : bridge.corroboratedRefundUsd
+              ? `${exactUsd(bridge.corroboratedRefundUsd)} of this is corroborated by two circumstances; none of it reduces confirmed outstanding.`
+              : 'Not confirmed, so it does not reduce confirmed outstanding.',
         }),
-        figure({ id: 'bridgeNetOutstandingUsd', label: 'Confirmed bridge outstanding', money: money(bridge?.netOutstandingUsd ?? totals.bridgeNetOutstandingUsd), tone: 'violet', evidence: 'bridges' }),
-        figure({ id: 'bridgeSettledUsd', label: 'Verified destination settlement', money: money(bridge?.settledUsd ?? totals.bridgeSettledUsd), tone: 'cyan', evidence: 'bridges' }),
-        figure({ id: 'bridgeUnresolvedUsd', money: money(bridge?.unresolvedUsd ?? totals.bridgeUnresolvedUsd), tone: 'amber', evidence: 'bridges' }),
+        figure({ id: 'bridgeNetOutstandingUsd', label: 'Confirmed bridge outstanding', money: money(bridgeValue('netOutstandingUsd')), tone: 'violet', evidence: 'bridges', note: reconciled ? null : 'No reconciliation available.' }),
+        figure({ id: 'bridgeSettledUsd', label: 'Verified destination settlement', money: money(bridgeValue('settledUsd')), tone: 'cyan', evidence: 'bridges', note: reconciled ? null : 'No reconciliation available.' }),
+        figure({ id: 'bridgeUnresolvedUsd', money: money(bridgeValue('unresolvedUsd')), tone: 'amber', evidence: 'bridges', note: reconciled ? null : 'No reconciliation available.' }),
       ],
     },
     {

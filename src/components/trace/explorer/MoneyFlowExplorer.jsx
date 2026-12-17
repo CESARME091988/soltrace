@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useServerFn } from '@tanstack/react-start';
+import { toast } from 'sonner';
+import { getMoneyFlow } from '@/lib/money-flow-api';
+import { buildExplorerModel, fitCamera, playbackAt, screenToWorld } from '@/lib/money-flow-explorer';
+import { compactUsd, countText } from '@/lib/money-figure';
+import { exportSvgPng } from '@/lib/money-flow-png';
+import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
+import { shortAddress } from '@/lib/value-moved-analytics';
+import FlowCanvas from '@/components/trace/explorer/FlowCanvas';
+import FlowToolbar from '@/components/trace/explorer/FlowToolbar';
+import FlowPlayback from '@/components/trace/explorer/FlowPlayback';
+import FlowEvidence from '@/components/trace/explorer/FlowEvidence';
+import '@/components/trace/explorer/explorer.css';
+
+const EMPTY_FILTERS = {
+  mode: 'individual', minIndividual: 0, minRelationship: 0, asset: '', search: '',
+  directions: ['in', 'out'], price: ['exact', 'nearest', 'unpriced'],
+  entities: false, bridge: false, churn: false, flash: false, from: null, to: null,
+};
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+// The Money Flow Explorer: the reconciled population, filtered, aggregated,
+// ranked, drawn and replayed from one model. Nothing here fetches blockchain
+// data, requests a price or writes an investigation.
+export default function MoneyFlowExplorer({
+  investigationId, enabled, focusRequest, networkGraph, onTrace, onPinWallet, disabled, version, hideChurn = true,
+}) {
+  const fetchFlow = useServerFn(getMoneyFlow);
+  const query = useQuery({
+    queryKey: ['money-flow', investigationId, version ?? '', hideChurn ? 'no-churn' : 'churn'],
+    queryFn: () => fetchFlow({ data: { investigationId, includeChurn: !hideChurn } }),
+    enabled: !!investigationId && !!enabled,
+    staleTime: 30000,
+    retry: false,
+  });
+  const flow = query.data ?? null;
+
+  const [view, setView] = useState('flow');
+  const [filters, setFilters] = useState(() => ({ ...EMPTY_FILTERS, churn: !hideChurn }));
+  const [density, setDensity] = useState('smart');
+  const [metric, setMetric] = useState('usd');
+  const [selection, setSelection] = useState(null);
+  const [promoted, setPromoted] = useState([]);
+  const [particles, setParticles] = useState(true);
+  const [labels, setLabels] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [camera, setCamera] = useState({ k: 1, x: 0, y: 0 });
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [index, setIndex] = useState(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  // Motion is a preference, not a decoration: reduced motion disables the
+  // particles and leaves the map fully readable.
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () => setReducedMotion(media.matches);
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, []);
+
+  const rootRef = useRef(null);
+  const stageRef = useRef(null);
+  const svgRef = useRef(null);
+  const pointers = useRef(new Map());
+  const pan = useRef(null);
+
+  // The container is measured, never assumed: the layout is computed from the
+  // space the map actually has.
+  useEffect(() => {
+    const element = stageRef.current;
+    if (!element) return undefined;
+    const observer = new ResizeObserver(entries => {
+      const box = entries[0]?.contentRect;
+      if (box) setSize({ width: Math.round(box.width), height: Math.round(box.height) });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const usdAvailable = useMemo(() => (flow?.legs ?? []).some(leg => leg.priced), [flow]);
+  useEffect(() => {
+    if (usdAvailable) return;
+    setMetric('transfers');
+    setFilters(current => ({ ...current, minIndividual: 0, minRelationship: 0, price: ['exact', 'nearest', 'unpriced'] }));
+  }, [usdAvailable]);
+
+  const labels_ = useMemo(() => new Map((flow?.nodes ?? []).map(node => [node.id, node.label])), [flow]);
+  const assets = useMemo(() => {
+    const byMint = new Map();
+    for (const leg of flow?.legs ?? []) if (leg.mint) byMint.set(leg.mint, leg.symbol || shortAddress(leg.mint));
+    return [...byMint.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [flow]);
+
+  const model = useMemo(() => {
+    if (!flow?.legs?.length) return null;
+    return buildExplorerModel({
+      legs: flow.legs, wallet: flow.wallet, labels: labels_, filters,
+      density, metric, width: size.width || 900, height: size.height || 460, asset: filters.asset,
+      promote: promoted,
+    });
+  }, [flow, labels_, filters, density, metric, size.width, size.height, promoted]);
+
+  const redraw = model;
+
+  const stops = model?.stops ?? [];
+  const cursor = index == null ? null : stops[Math.min(index, Math.max(0, stops.length - 1))] ?? null;
+  const playback = useMemo(
+    () => (redraw && cursor != null ? playbackAt(redraw.edges, cursor, { wallet: redraw.wallet }) : null),
+    [redraw, cursor],
+  );
+
+  // Playback walks the moments that carry a transfer, at the chosen rate.
+  useEffect(() => {
+    if (!playing || !stops.length) return undefined;
+    const step = Math.max(45, Math.round(760 / speed));
+    const timer = setInterval(() => {
+      setIndex(current => {
+        const at = current == null ? 0 : current;
+        if (at >= stops.length - 1) { setPlaying(false); return stops.length - 1; }
+        return at + 1;
+      });
+    }, step);
+    return () => clearInterval(timer);
+  }, [playing, speed, stops.length]);
+
+  const fit = useCallback(() => {
+    const box = stageRef.current?.getBoundingClientRect();
+    if (!redraw || !box) { setCamera({ k: 1, x: 0, y: 0 }); return; }
+    setCamera(fitCamera({ width: redraw.view.width, height: redraw.view.height }, { width: box.width, height: box.height }));
+  }, [redraw]);
+
+  useEffect(() => { fit(); }, [size.width, size.height, redraw?.view.width, redraw?.view.height]);
+
+  useEffect(() => {
+    const onFull = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFull);
+    return () => document.removeEventListener('fullscreenchange', onFull);
+  }, []);
+
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      if (document.fullscreenElement) return;
+      setSelection(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // "Focus on graph" from a card or a table row arrives here.
+  useEffect(() => {
+    if (!focusRequest?.address) return;
+    setView('flow');
+    setSelection({ kind: 'node', id: focusRequest.address });
+    setFilters(current => ({ ...current, search: '' }));
+    rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [focusRequest?.at, focusRequest?.address]);
+
+  const layoutPoint = event => {
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || !redraw) return { x: 0, y: 0 };
+    return screenToWorld(camera, { x: event.clientX, y: event.clientY }, {
+      left: box.left, top: box.top, width: box.width, height: box.height,
+      viewWidth: redraw.view.width, viewHeight: redraw.view.height,
+    });
+  };
+
+  const zoomAt = (factor, point) => setCamera(current => {
+    const k = clamp(current.k * factor, 0.4, 4);
+    return {
+      k,
+      x: point.x - ((point.x - current.x) * k) / current.k,
+      y: point.y - ((point.y - current.y) * k) / current.k,
+    };
+  });
+
+  const onWheel = event => {
+    if (!redraw) return;
+    const point = layoutPoint(event);
+    zoomAt(event.deltaY < 0 ? 1.12 : 0.89, point);
+  };
+
+  const onPanStart = event => {
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 1) pan.current = { x: event.clientX, y: event.clientY, camera };
+  };
+
+  const onPanMove = event => {
+    if (!pointers.current.has(event.pointerId)) return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || !redraw) return;
+    const scale = redraw.view.width / box.width;
+    if (pointers.current.size >= 2) {
+      // Pinch: the distance between two pointers is the zoom, their midpoint the
+      // anchor, so the map follows the fingers.
+      const [a, b] = [...pointers.current.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      const previous = pan.current?.distance;
+      pan.current = { distance, camera };
+      if (previous) {
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        zoomAt(distance / previous, layoutPoint({ clientX: mid.x, clientY: mid.y }));
+      }
+      return;
+    }
+    if (!pan.current) return;
+    const dx = (event.clientX - pan.current.x) * scale;
+    const dy = (event.clientY - pan.current.y) * scale;
+    setCamera(current => ({ ...current, x: pan.current.camera.x + dx, y: pan.current.camera.y + dy }));
+  };
+
+  const onPanEnd = event => {
+    pointers.current.delete(event.pointerId);
+    if (!pointers.current.size) pan.current = null;
+  };
+
+  const select = next => {
+    setSelection(next ?? null);
+    if (next?.kind === 'group') setPromoted([]);
+  };
+
+  const resetFilters = () => {
+    setFilters({ ...EMPTY_FILTERS, churn: !hideChurn });
+    setPromoted([]);
+    setSelection(null);
+    setIndex(null);
+    setPlaying(false);
+  };
+
+  const exportPng = async () => {
+    if (!redraw) return;
+    const restore = camera;
+    setCamera({ k: 1, x: 0, y: 0 });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    try {
+      await exportSvgPng(svgRef.current, `soltrace-money-flow-${String(redraw.wallet).slice(0, 6)}.png`);
+      toast.success('Money flow exported.');
+    } catch {
+      toast.error('The money flow could not be exported.');
+    } finally {
+      setCamera(restore);
+    }
+  };
+
+  const selectedNode = selection?.kind === 'node' ? model?.nodes.find(node => node.id === selection.id) ?? null : null;
+  const selectedEdge = selection?.kind === 'edge' ? model?.edges.find(edge => edge.id === selection.id) ?? null : null;
+  const range = { from: model?.summary.from ?? 0, to: model?.summary.to ?? 0 };
+
+  return <section className="mfx" ref={rootRef} aria-label="Money flow explorer">
+    <div className="mfx-shell">
+      <FlowToolbar
+        view={view} onView={setView} networkAvailable={!!networkGraph}
+        density={density} onDensity={setDensity} metric={metric} onMetric={setMetric}
+        filters={filters} onFilters={setFilters} onReset={resetFilters}
+        showPrograms={!!filters.programs} onPrograms={next => setFilters(current => ({ ...current, programs: next }))}
+        particles={particles} onParticles={setParticles}
+        labels={labels} onLabels={setLabels}
+        onFit={fit}
+        onZoomIn={() => zoomAt(1.25, { x: (redraw?.view.width ?? 0) / 2, y: (redraw?.view.height ?? 0) / 2 })}
+        onZoomOut={() => zoomAt(0.8, { x: (redraw?.view.width ?? 0) / 2, y: (redraw?.view.height ?? 0) / 2 })}
+        onResetView={() => setCamera({ k: 1, x: 0, y: 0 })}
+        onFullscreen={() => {
+          if (document.fullscreenElement) document.exitFullscreen();
+          else rootRef.current?.requestFullscreen?.().catch(() => setFullscreen(false));
+        }}
+        fullscreen={fullscreen}
+        onPng={exportPng} canExport={!!redraw}
+        assets={assets} disabled={disabled || !usdAvailable}
+        analysis={model?.pathAnalysis}
+      />
+
+      {query.isPending ? <p className="mfx-hint">Building the flow…</p>
+        : query.isError ? <p className="mfx-hint">The money flow could not be loaded.</p>
+          : !flow?.legs?.length ? <div className="mfx-hint" role="status">
+            <p>No transfer legs are stored for this investigation yet.</p>
+          </div>
+            : view === 'network' && networkGraph ? <div className="mfx-network">{networkGraph}</div>
+              : !redraw ? <p className="mfx-hint">Nothing to map.</p>
+                : <>
+                  <div className="mfx-population" role="status" aria-live="polite">
+                    <b>{countText(model.summary.legs)}</b> of {countText(model.allLegs.length)} reconciled transfer legs
+                    {' · '}{countText(model.summary.wallets)} wallets shown
+                    {model.summary.grouped > 0 && <> · {countText(model.summary.grouped)} grouped</>}
+                    {model.summary.filteredOut > 0 && <> · {countText(model.summary.filteredOut)} filtered out</>}
+                    {' · '}{compactUsd(model.summary.usd)} visible historical value
+                    {model.summary.unpricedLegs > 0 && <> · {countText(model.summary.unpricedLegs)} unpriced legs</>}
+                    {range.from > 0 && <> · {new Date(range.from * 1000).toISOString().slice(0, 10)} → {new Date(range.to * 1000).toISOString().slice(0, 10)} UTC</>}
+                    {model.mode === 'relationship' && <> · minimum applies to the aggregated relationship</>}
+                  </div>
+
+                  {!usdAvailable && <p className="mfx-note">
+                    No historical pricing is stored yet, so the map shows observed transfer counts, direction and
+                    relationships. Dollar filters and value-based sizing are disabled. Price transfers to add values.
+                  </p>}
+
+                  {model.summary.legs === 0 ? <div className="mfx-empty" role="status">
+                    <p><b>No transfer meets the active criteria.</b></p>
+                    <ul>
+                      <li>{countText(model.summary.filteredOut)} legs excluded ({compactUsd(model.summary.filteredOutUsd)} priced)</li>
+                      {Object.entries(model.excluded.reasons).map(([reason, count]) => <li key={reason}>{reason}: {countText(count)}</li>)}
+                    </ul>
+                    <button type="button" className="mfx-tbtn mfx-tbtn-wide" onClick={resetFilters}>Reset filters</button>
+                  </div> : <>
+                    <div className="mfx-stage" ref={stageRef}>
+                      <FlowCanvas
+                        model={redraw} playback={playback} selection={selection} onSelect={select}
+                        camera={camera} onWheel={onWheel}
+                        onPanStart={onPanStart} onPanMove={onPanMove} onPanEnd={onPanEnd}
+                        particles={particles && !reducedMotion}
+                        showLabels={labels}
+                        title={flow?.name || 'Money flow'}
+                        subject={redraw.wallet}
+                        svgRef={svgRef}
+                        dimmed={false}
+                      />
+                      {(selectedNode || selectedEdge) && <div className="mfx-inspect" role="group" aria-label="Selection">
+                        <div>
+                          {selectedNode && <p>
+                            <b>{selectedNode.id === redraw.wallet ? 'Subject wallet' : selectedNode.label || shortAddress(selectedNode.id)}</b>
+                            <code>{selectedNode.id}</code>
+                            <span>{compactUsd(selectedNode.totalUsd)} · {countText(selectedNode.count)} transfers{selectedNode.unpriced ? ` · ${countText(selectedNode.unpriced)} unpriced` : ''}</span>
+                          </p>}
+                          {selectedEdge && <p>
+                            <b>{shortAddress(selectedEdge.source)} → {shortAddress(selectedEdge.target)}</b>
+                            <span>{compactUsd(selectedEdge.usd)} · {countText(selectedEdge.count)} transfers · {countText(selectedEdge.transactions.size)} transactions</span>
+                            <span className="mfx-ids">{selectedEdge.events.slice(0, 3).map(event => event.signature.slice(0, 10)).join(' · ')}{selectedEdge.events.length > 3 ? ' …' : ''}</span>
+                          </p>}
+                        </div>
+                        <div className="mfx-inspect-actions">
+                          {selectedNode && selectedNode.id !== redraw.wallet && <>
+                            <button type="button" disabled={disabled} onClick={() => onTrace?.(selectedNode.id)}>Trace</button>
+                            <button type="button" disabled={disabled} onClick={() => onPinWallet?.({ address: selectedNode.id })}>Pin</button>
+                          </>}
+                          <button type="button" onClick={() => setSelection(null)}>Clear</button>
+                        </div>
+                      </div>}
+                    </div>
+
+                    {stops.length > 0 && <FlowPlayback
+                      stops={stops} index={index ?? stops.length - 1} cursor={cursor}
+                      onCursor={next => { setIndex(next); }}
+                      playing={playing} onPlay={setPlaying} speed={speed} onSpeed={setSpeed}
+                      usd={playback ? playback.usd : model.summary.usd}
+                      total={model.summary.legs}
+                      events={playback ? playback.count : model.summary.legs}
+                      untimed={model.untimed}
+                      range={range}
+                    />}
+
+                    <footer className="mfx-legend">
+                      <span><i style={{ background: '#14e8b5' }} />Inbound</span>
+                      <span><i style={{ background: '#f05268' }} />Outbound</span>
+                      <span><i style={{ background: '#38bdf8' }} />Bidirectional</span>
+                      <span><i style={{ background: '#9945ff' }} />Bridge</span>
+                      <span><i style={{ background: '#f5b942' }} />Recognized entity</span>
+                      <span><i style={{ background: '#64748b' }} />Unpriced</span>
+                      <span className="mfx-legend-note">Solid is observed transfer; dashed is an association without a price point.</span>
+                      <a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a>
+                    </footer>
+
+                    <FlowEvidence
+                      model={{ ...redraw, plan: model.plan }} selection={selection} onSelect={select}
+                      onPromote={address => setPromoted(current => [...new Set([...current, address])])}
+                      onTrace={onTrace} onPinWallet={onPinWallet} disabled={disabled}
+                    />
+                  </>}
+                </>}
+    </div>
+  </section>;
+}
