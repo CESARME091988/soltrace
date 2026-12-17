@@ -267,13 +267,17 @@ await test('a connection is selected by clicking its own path', () => {
   assert.equal(hit.id, edge.id);
 });
 
-await test('connection geometry encodes the real transfer direction', () => {
+await test('connection geometry follows the underlying transfer in both directions', () => {
   const forward = model([leg({ usd: 500 })]);
   const edge = forward.view.edges[0];
+  // The endpoints name the wallets the transfer actually moved between, and the
+  // geometry is anchored on their visual representatives.
   assert.equal(edge.source, W);
   assert.equal(edge.target, 'PeerA');
-  assert.equal(edge.points[0].x, edge.from.x + edge.from.r, 'the path starts at the sender');
-  assert.equal(edge.points[3].x, edge.to.x - edge.to.r, 'and ends at the receiver');
+  assert.equal(edge.from.address, W, 'the source is the visual representative of the sender');
+  assert.equal(edge.to.address, 'PeerA', 'the target is the visual representative of the recipient');
+  assert.ok(Math.abs(Math.hypot(edge.points[0].x - edge.from.x, edge.points[0].y - edge.from.y) - edge.from.r) < 0.01, 'the path starts on the sender');
+  assert.ok(Math.abs(Math.hypot(edge.points[3].x - edge.to.x, edge.points[3].y - edge.to.y) - edge.to.r) < 0.01, 'and ends on the receiver');
   assert.ok(edge.points[3].x > edge.points[0].x, 'a forward transfer runs left to right');
 
   // An inbound transfer still starts at its own sender and ends at the receiver.
@@ -281,13 +285,11 @@ await test('connection geometry encodes the real transfer direction', () => {
   const back = inbound.view.edges[0];
   assert.equal(back.source, 'PeerB');
   assert.equal(back.target, W);
-  const start = back.points[0];
-  const end = back.points[3];
-  assert.ok(Math.abs(Math.hypot(start.x - back.from.x, start.y - back.from.y) - back.from.r) < 0.01, 'starts on the sender');
-  assert.ok(Math.abs(Math.hypot(end.x - back.to.x, end.y - back.to.y) - back.to.r) < 0.01, 'ends on the receiver');
+  assert.ok(Math.abs(Math.hypot(back.points[0].x - back.from.x, back.points[0].y - back.from.y) - back.from.r) < 0.01, 'starts on the sender');
+  assert.ok(Math.abs(Math.hypot(back.points[3].x - back.to.x, back.points[3].y - back.to.y) - back.to.r) < 0.01, 'ends on the receiver');
+});
 
-  // A transfer that runs back toward an earlier column is routed above the row
-  // so it never crosses the forward path it answers.
+await test('a return movement keeps its direction, stays in bounds and stays selectable', () => {
   const looped = model([
     leg({ signature: 'f1', to: 'Mid', usd: 500 }),
     leg({ signature: 'f2', from: 'Mid', to: 'End', usd: 400 }),
@@ -295,10 +297,22 @@ await test('connection geometry encodes the real transfer direction', () => {
   ]);
   const backward = looped.view.edges.find(edge => edge.source === 'End' && edge.target === 'Mid');
   assert.ok(backward, 'the return transfer is drawn');
-  // The financial map is directed by construction: a return movement is drawn as
-  // its own ribbon between the columns it connects, never as a path that doubles
-  // back through the subject.
-  assert.ok(backward.points[3].x > backward.points[0].x, 'every ribbon runs in the direction of the money');
+  assert.equal(backward.from.address, 'End', 'its sender is the wallet that sent it');
+  assert.equal(backward.to.address, 'Mid', 'its recipient is the wallet that received it');
+  // A same-column movement is drawn inside the drawable bounds, never off-frame.
+  for (const point of backward.points) {
+    assert.ok(point.x >= 0 && point.x <= looped.view.width, 'inside the frame width');
+    assert.ok(point.y >= 0 && point.y <= looped.view.height, 'inside the frame height');
+  }
+  // Each movement keeps its own id and its own path, so a return transfer is
+  // independently selectable and never folded into the forward one.
+  const ids = new Set(looped.view.edges.map(edge => edge.id));
+  const paths = new Set(looped.view.edges.map(edge => edge.path));
+  assert.equal(ids.size, looped.view.edges.length, 'every movement keeps its own id');
+  assert.equal(paths.size, looped.view.edges.length, 'and its own selectable path');
+  // No movement is discarded.
+  assert.equal(looped.view.edges.length, 3);
+  assert.equal(looped.view.represented.legs, looped.allLegs.length);
 });
 
 await test('both directions between one pair are drawn as separate paths', () => {

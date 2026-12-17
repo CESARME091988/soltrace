@@ -189,10 +189,16 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
       onFilterDestination={onFilterDestination}
     /> : (!running && <FinancialWorkspace unpriced={<UnpricedState observed={observed} onPrice={run} running={running} disabled={disabled} onSection={onSection}/>}/>)}
 
+    {totals && <p className="vm-note">
+      A wallet for which no further movement was retrieved is an observation, not a finding, and is
+      disclosed rather than counted as exits. Every figure counts each observed leg once.
+    </p>}
     {message && !running && <p className="vm-note" role="status">{message}</p>}
     {error && <p className="vm-note" role="alert">{error}</p>}
 
-    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a></p>
+    {/* Once the module is on screen it states the attribution itself, so the card
+        does not state it a second time above it. */}
+    {!totals && <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a></p>}
     {value?.sources?.includes('coinbase_history') && <p className="vm-attribution"><a href="https://www.coinbase.com/" target="_blank" rel="noopener noreferrer">Older SOL prices by Coinbase Exchange</a></p>}
     <p className="vm-note">{PRICE_NOTE}</p>
   </section>;

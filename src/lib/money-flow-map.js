@@ -77,7 +77,10 @@ export function projectMap({ wallet, nodes, edges, plan, labels, metric = 'usd',
   const payees = new Set((edges ?? []).filter(edge => edge.source === wallet).map(edge => edge.target));
   const buckets = new Map(MAP_COLUMNS.map(column => [column, new Map()]));
 
-  const subject = empty('v|subject', 'subject', {
+  // The subject is an individual wallet, so it keeps its address as its id and
+  // its column instance is distinguished by `key`, exactly like every other
+  // wallet. A drawn connection therefore names the real sender and recipient.
+  const subject = empty(wallet, 'subject', {
     subject: true, address: wallet, label: 'Subject', wallets: 1, key: 'v|subject',
   });
   buckets.get('subject').set('subject', subject);
@@ -277,11 +280,18 @@ export function layoutFlow({ wallet, nodes, edges, plan, labels, width, height, 
   const ordered = [...placed].sort((a, b) => (b.subject ? 1 : 0) - (a.subject ? 1 : 0) || b.magnitude - a.magnitude);
   for (const node of ordered) {
     const text = labelOf(node);
+    // An aggregate node states what it is worth, how many wallets it stands for
+    // and which way the money moved, so a group is never an anonymous dot.
+    const flowWay = node.column === 'sources' ? 'in' : node.column === 'destinations' ? 'out' : 'both ways';
     const value = node.subject
       ? `${shortUsd(node.inUsd)} in · ${shortUsd(node.outUsd)} out`
-      : node.usd > 0
-        ? `${shortUsd(node.usd)} · ${countText(node.count)} ${node.count === 1 ? 'transfer' : 'transfers'}`
-        : node.unpriced > 0 ? `unpriced · ${countText(node.count)} transfers` : '';
+      : node.other
+        ? `${shortUsd(node.usd)} · ${countText(node.wallets)} wallets · ${flowWay}`
+        : node.usd > 0 || node.count > node.unpriced
+          // A priced leg that valued at zero is a known zero, printed as $0.00,
+          // never described as unpriced because the number is falsy.
+          ? `${shortUsd(node.usd)} · ${countText(node.count)} ${node.count === 1 ? 'transfer' : 'transfers'}`
+          : node.unpriced > 0 ? `unpriced · ${countText(node.count)} transfers` : '';
     const suffix = node.internal?.count > 0
       ? ` · ${countText(node.internal.count)} internal`
       : '';
@@ -346,8 +356,10 @@ export function layoutFlow({ wallet, nodes, edges, plan, labels, width, height, 
     const s = item.source;
     const t = item.target;
     const forward = t.x >= s.x;
-    const outSpan = Math.max(1, outTotal.get(s.id) ?? item.w);
-    const inSpan = Math.max(1, inTotal.get(t.id) ?? item.w);
+    // Stack spans are keyed by column instance, not by wallet, so a
+    // bidirectional counterparty stacks its two sides independently.
+    const outSpan = Math.max(1, outTotal.get(s.key) ?? item.w);
+    const inSpan = Math.max(1, inTotal.get(t.key) ?? item.w);
     const outScale = Math.min(1, (s.r * 1.75) / outSpan);
     const inScale = Math.min(1, (t.r * 1.75) / inSpan);
     // The subject's two sides never sit on top of each other: what it sent and
@@ -387,12 +399,14 @@ export function layoutFlow({ wallet, nodes, edges, plan, labels, width, height, 
       path,
       ribbon,
       width: Math.max(3, item.w),
+      // A ribbon is unpriced only when it carries no price point at all. A leg
+      // that valued at exactly zero keeps its direction tone and a solid line.
       color: item.program ? '#475569'
         : item.bridge ? '#9945ff'
-          : !item.usd ? '#64748b'
+          : !item.usd && item.unpriced > 0 ? '#64748b'
             : item.direction === 'in' ? '#14e8b5'
               : item.direction === 'out' ? '#f05268' : '#38bdf8',
-      dashed: !item.usd,
+      dashed: !item.usd && item.unpriced > 0,
     });
   }
 

@@ -409,8 +409,9 @@ export default function MoneyFlowExplorer({
 
                     <footer className="mfx-legend">
                       {LEGEND.map(item => <span key={item.label}><i style={{ background: item.color }} />{item.label}</span>)}
+                      {/* The pricing attribution is stated once, by the module that
+                          holds this map; it is not repeated beside the legend. */}
                       <span className="mfx-legend-note">Solid is observed transfer; dashed is an association without a price point.</span>
-                      <a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a>
                     </footer>
 
                     <FlowEvidence

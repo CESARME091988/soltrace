@@ -46,9 +46,17 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const near = (actual, expected, tolerance = 0.005) => Math.abs(Number(actual) - expected) <= tolerance;
 
 const TOTALS = {
+  // All observed movements, suspected round trips included.
   movedInUsd: 140_760_000,
   movedOutUsd: 1_040_000_000,
   netMovedUsd: 899_240_000,
+  // The same movements with suspected round trips removed from both sides. The
+  // values are deliberately distinguishable, so a figure read from the wrong
+  // basis cannot pass as the right one.
+  receivedUsd: 140_700_000,
+  netOutUsd: 1_028_000_000,
+  netDrainedUsd: 887_300_000,
+  // Classified outbound answers its own question and is identical on both bases.
   exitedUsd: 6_090_354.18,
   grossUsd: 1_040_000_000,
   churnUsd: 12_500,
@@ -106,31 +114,55 @@ await test('every figure keeps its exact reading beside the compact one', () => 
 
 // ── 02: the summary reads the stored totals, it never re-derives them ──
 
-await test('the four primary figures are the stored totals verbatim', () => {
-  const summary = summaryOf();
-  assert.equal(figureById(summary, 'receivedUsd').value, TOTALS.movedInUsd);
-  assert.equal(figureById(summary, 'movedOutUsd').value, TOTALS.movedOutUsd);
-  assert.equal(figureById(summary, 'netMovedUsd').value, TOTALS.netMovedUsd);
-  assert.equal(figureById(summary, 'exitedUsd').value, TOTALS.exitedUsd);
+await test('each movement basis reads its own stored totals verbatim', () => {
+  // Exclude suspected round trips (the default): received, sent and net come from
+  // the churn-excluded fields.
+  const excluded = summaryOf();
+  assert.equal(excluded.basis.id, 'churn-free');
+  assert.equal(figureById(excluded, 'receivedUsd').value, TOTALS.receivedUsd);
+  assert.equal(figureById(excluded, 'netOutUsd').value, TOTALS.netOutUsd);
+  assert.equal(figureById(excluded, 'netDrainedUsd').value, TOTALS.netDrainedUsd);
+
+  // All observed movements: the churn-inclusive fields.
+  const observed = buildFinancialSummary({ totals: TOTALS, bridge: BRIDGE, coverage: COVERAGE, basis: 'all' });
+  assert.equal(observed.basis.id, 'all');
+  assert.equal(figureById(observed, 'movedInUsd').value, TOTALS.movedInUsd);
+  assert.equal(figureById(observed, 'movedOutUsd').value, TOTALS.movedOutUsd);
+  assert.equal(figureById(observed, 'netMovedUsd').value, TOTALS.netMovedUsd);
+
+  // Classified outbound keeps its own definition in both modes.
+  assert.equal(figureById(excluded, 'exitedUsd').value, TOTALS.exitedUsd);
+  assert.equal(figureById(observed, 'exitedUsd').value, TOTALS.exitedUsd);
+  assert.equal(figureById(observed, 'exitedUsd').churn, figureById(excluded, 'exitedUsd').churn);
+
+  // No basis prints a figure read from the other one.
+  assert.equal(figureById(observed, 'receivedUsd'), undefined);
+  assert.equal(figureById(excluded, 'movedOutUsd'), undefined);
 });
 
 await test('a stored net that does not equal sent minus received is still printed as stored', () => {
   // Churn inclusion means the stored net is the engine's own figure. A component
   // that subtracted the two primaries would print 899,240,000 here; the stored
   // value is deliberately different, and it is the one that must appear.
-  const stored = { ...TOTALS, netMovedUsd: 123_456 };
-  const summary = summaryOf(stored);
-  assert.equal(figureById(summary, 'netMovedUsd').value, 123_456);
-  assert.equal(figureById(summary, 'grossUsd').value, stored.grossUsd, 'no other figure moves with it');
+  const stored = { ...TOTALS, netMovedUsd: 123_456, netDrainedUsd: 654_321 };
+  const observed = buildFinancialSummary({ totals: stored, bridge: BRIDGE, coverage: COVERAGE, basis: 'all' });
+  assert.equal(figureById(observed, 'netMovedUsd').value, 123_456);
+  const excluded = buildFinancialSummary({ totals: stored, bridge: BRIDGE, coverage: COVERAGE });
+  assert.equal(figureById(excluded, 'netDrainedUsd').value, 654_321);
+  assert.equal(figureById(observed, 'grossUsd').value, stored.grossUsd, 'no other figure moves with it');
+  assert.equal(figureById(excluded, 'grossUsd').value, stored.grossUsd, 'on either basis');
 });
 
 await test('a negative net reads as an inflow and keeps its signed value', () => {
-  const summary = summaryOf({ ...TOTALS, netMovedUsd: -250 });
-  const net = figureById(summary, 'netMovedUsd');
+  const observed = buildFinancialSummary({
+    totals: { ...TOTALS, netMovedUsd: -250 }, bridge: BRIDGE, coverage: COVERAGE, basis: 'all',
+  });
+  const net = figureById(observed, 'netMovedUsd');
   assert.equal(net.label, 'Net inflow');
   assert.equal(net.display, '$250.00');
   assert.match(net.exact, /signed/);
-  assert.equal(summaryOf().primary.find(fig => fig.id === 'netMovedUsd').label, 'Net outflow');
+  assert.equal(figureById(observed, 'movedOutUsd').value, TOTALS.movedOutUsd, 'the movement totals are unchanged');
+  assert.equal(figureById(summaryOf(), 'netDrainedUsd').label, 'Net outflow');
 });
 
 // ── 03: every figure states its population and basis ──────
@@ -214,12 +246,33 @@ await test('an unpriced investigation produces no summary at all', () => {
   assert.equal(buildFinancialSummary({}), null);
 });
 
+const BRIDGE_ZERO = { verifiedRefundUsd: 0, possibleRefundUsd: 0, corroboratedRefundUsd: 0, netOutstandingUsd: 0, settledUsd: 0, unresolvedUsd: 0 };
+
 await test('a priced investigation with nothing moved prints zeros, not dashes', () => {
   const zeros = Object.fromEntries(Object.keys(TOTALS).map(key => [key, 0]));
-  const summary = summaryOf(zeros, { verifiedRefundUsd: 0, possibleRefundUsd: 0, netOutstandingUsd: 0, settledUsd: 0, unresolvedUsd: 0 }, COVERAGE);
-  assert.equal(figureById(summary, 'receivedUsd').display, '$0.00');
-  assert.equal(figureById(summary, 'exitedUsd').display, '$0.00');
-  assert.equal(figureById(summary, 'netMovedUsd').label, 'Balanced');
+  for (const basis of ['churn-free', 'all']) {
+    const summary = buildFinancialSummary({ totals: zeros, bridge: BRIDGE_ZERO, coverage: COVERAGE, basis });
+    for (const fig of summary.primary) {
+      assert.equal(fig.display, '$0.00', `${basis}: ${fig.id} reads as a known zero`);
+      assert.equal(fig.known, true);
+    }
+    assert.equal(summary.primary[2].label, 'Balanced');
+  }
+});
+
+await test('an unavailable movement is a dash, not a zero, on both bases', () => {
+  const sparse = { exitedUsd: 10 };
+  const observed = buildFinancialSummary({ totals: sparse, bridge: BRIDGE, coverage: COVERAGE, basis: 'all' });
+  for (const id of ['movedInUsd', 'movedOutUsd', 'netMovedUsd']) {
+    const fig = figureById(observed, id);
+    assert.equal(fig.display, '—', `${id} is unknown, not zero`);
+    assert.equal(fig.known, false);
+  }
+  assert.equal(figureById(observed, 'exitedUsd').display, '$10.00');
+  const excluded = buildFinancialSummary({ totals: sparse, bridge: BRIDGE, coverage: COVERAGE });
+  for (const id of ['receivedUsd', 'netOutUsd', 'netDrainedUsd']) {
+    assert.equal(figureById(excluded, id).display, '—', `${id} is unknown, not zero`);
+  }
 });
 
 // ── 06: the HYLO benchmark, through the production reconciliation ──
