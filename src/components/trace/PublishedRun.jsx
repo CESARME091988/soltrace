@@ -8,6 +8,7 @@ import { bridgeHops } from '@/lib/bridge-hops';
 import { poisoning, withoutRows } from '@/lib/trace-insights';
 import useLabelBook from '@/hooks/useLabelBook';
 import useAvailableHeight from '@/hooks/useAvailableHeight';
+import { exportPublishedPricedCsv, listPublishedPriced } from '@/lib/published-investigations';
 import '@/components/trace/stage.css';
 
 // A published investigation opens exactly like a reopened saved one: the same
@@ -60,7 +61,8 @@ export default function PublishedRun({ investigation, view, priced: published = 
     readOnly: true,
     // The published pricing travels with the pages, so no request is made for it.
     value: published ?? null,
-    publishedId: investigation.id,
+    // The priced table reads the publication, never the owner's investigation.
+    pricedApi: { list: listPublishedPriced, exportCsv: exportPublishedPricedCsv, scope: { id: investigation.id } },
   };
   const openModule = moduleId => { setFocusModule(moduleId); setStage('workspace'); };
   const openDocument = () => { setDocumentRequest(value => value + 1); setStage('workspace'); };

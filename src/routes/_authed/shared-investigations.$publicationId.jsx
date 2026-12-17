@@ -34,8 +34,10 @@ async function load(id, signal) {
   const view = traceSnapshot(replayInvestigation(data.investigation, decodeInvestigationPages(parts)));
   if (view.pages !== data.investigation.page_count) throw new Error('Published history is incomplete.');
   // The pricing was computed from these same frozen pages, so the published
-  // report shows the value modules a saved investigation shows.
-  const priced = await readPublishedValue({ data: { id }, signal });
+  // report shows the value modules a saved investigation shows. The trace is the
+  // record, so a pricing read that cannot complete leaves those modules out
+  // instead of hiding the published investigation.
+  const priced = await readPublishedValue({ data: { id }, signal }).catch(() => null);
   return { investigation: data.investigation, view, priced };
 }
 

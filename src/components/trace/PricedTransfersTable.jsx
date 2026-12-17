@@ -4,7 +4,6 @@ import { useServerFn } from '@tanstack/react-start';
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { exportValueMovedCsv, listPricedTransfers } from '@/lib/value-moved';
-import { exportPublishedPricedCsv, listPublishedPriced } from '@/lib/published-investigations';
 import { downloadCsv } from '@/lib/value-moved-client';
 import { PRICE_ATTRIBUTION, PRICE_SOURCE_LABELS } from '@/lib/value-moved-config';
 import { formatUsd, isStable } from '@/lib/trace-insights';
@@ -26,12 +25,13 @@ const FOOTERS = {
 };
 
 // Every priced transfer, paged and filtered on the server.
-// `publishedId` reads the same rows through a published copy, so a viewer sees
-// the table the owner sees without access to the owner's investigation record.
-export default function PricedTransfersTable({ investigationId, publishedId, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc' }) {
-  const list = useServerFn(publishedId ? listPublishedPriced : listPricedTransfers);
-  const exportCsv = useServerFn(publishedId ? exportPublishedPricedCsv : exportValueMovedCsv);
-  const scope = publishedId ? { id: publishedId } : { investigationId };
+// `pricedApi` reads the same rows through a published copy, so a viewer sees the
+// table the owner sees without access to the owner's investigation record. It is
+// passed in rather than imported, so this table stays free of publication code.
+export default function PricedTransfersTable({ investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc' }) {
+  const list = useServerFn(pricedApi?.list ?? listPricedTransfers);
+  const exportCsv = useServerFn(pricedApi?.exportCsv ?? exportValueMovedCsv);
+  const scope = pricedApi?.scope ?? { investigationId };
   const [confidence, setConfidence] = useState('all');
   const [sort, setSort] = useState('value');
   const [token, setToken] = useState('all');
@@ -44,7 +44,7 @@ export default function PricedTransfersTable({ investigationId, publishedId, gro
   const addresses = groupFilter?.addresses ?? null;
 
   const query = useQuery({
-    queryKey: ['priced-transfers', publishedId ?? investigationId, confidence, sort, token, minUsd, direction, hideChurn, groupFilter?.id ?? 'all', cursor ?? 'first'],
+    queryKey: ['priced-transfers', scope.id ?? investigationId, confidence, sort, token, minUsd, direction, hideChurn, groupFilter?.id ?? 'all', cursor ?? 'first'],
     queryFn: () => list({ data: { ...scope, confidence, sort, token, minUsd: Number(minUsd) || 0, direction, hideChurn, addresses: addresses ?? undefined, cursor } }),
     retry: false,
     // The rows on screen stay while the next filter's results load.

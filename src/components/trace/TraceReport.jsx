@@ -72,7 +72,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, value, publishedId }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, value, pricedApi }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
@@ -502,11 +502,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         ? <NetworkWorkbench view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} priced={priced} lookalikes={poisoned.lookalikes} selected={peer} onSelect={pickAddress} onEvmWallet={evmWallet.openWallet} onSection={focusSection}/>
         : <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>,
     }] : []),
-    ...(priced?.summary && (investigationId || publishedId) ? [{
+    ...(priced?.summary && (investigationId || pricedApi) ? [{
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} publishedId={publishedId} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} pricedApi={pricedApi} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
     }] : []),
     {
       id: 'timeline',
