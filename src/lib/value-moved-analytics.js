@@ -25,6 +25,16 @@ const dedupeKey = row => transferIdentity(row);
 
 export const transferKey = row => dedupeKey(row);
 
+// The canonical order of two legs: when they moved, then the transfer's own
+// identity. Used wherever equal timestamps would otherwise fall back to the
+// order the records happened to arrive in.
+const compareIdentities = (a, b) => {
+  const left = dedupeKey(a);
+  const right = dedupeKey(b);
+  return left === right ? 0 : (left < right ? -1 : 1);
+};
+const canonicalRows = (a, b) => ((Number(a.block_time) || 0) - (Number(b.block_time) || 0)) || compareIdentities(a, b);
+
 // The price index the report reads: one chip per transfer leg, keyed by the
 // locator (signature plus the leg's index). Records that disagree about the same
 // location are quarantined and left without a chip, and a record whose index was
@@ -139,7 +149,9 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
   // transfer here, in the totals, in the exports and in the table.
   const reconciled = reconcileRows(rows);
   const unique = new Map();
-  for (const row of reconciled.legs) {
+  // Sorted before the map is built, so a repeated identity resolves the same way
+  // whatever order the records arrived in.
+  for (const row of [...reconciled.legs].sort(canonicalRows)) {
     unique.set(dedupeKey(row), { ...row, direction: directionOf(row, wallet) });
   }
   const entries = [...unique.entries()];
@@ -149,6 +161,9 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
   // How each matched leg was matched: inside one transaction, or by the
   // one-minute burst rule. The two are different strengths of evidence.
   const churnSource = new Map();
+  // The pairs as committed, so a caller (and a test) can read which return leg
+  // matched which movement instead of re-deriving it from the totals.
+  const pairs = [];
   const legs = entries.filter(([, row]) => (row.direction === 'in' || row.direction === 'out')
     && !exitOf(row));
 
@@ -177,7 +192,11 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
         if (!sameSize(total, Number(inflow.amount) || 0)) continue;
         churn.add(inKey);
         churnSource.set(inKey, 'transaction');
-        for (const [outKey] of group) { churn.add(outKey); churnSource.set(outKey, 'transaction'); }
+        for (const [outKey] of group) {
+          churn.add(outKey);
+          churnSource.set(outKey, 'transaction');
+          pairs.push({ inKey, outKey, source: 'transaction' });
+        }
       }
     }
   }
@@ -192,23 +211,57 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
     if (list) list.push(entry); else byToken.set(key, [entry]);
   }
   const at = row => row.block_time ?? 0;
-  for (const list of byToken.values()) {
-    const ins = list.filter(([, row]) => row.direction === 'in').sort((a, b) => at(a[1]) - at(b[1]));
-    const outs = list.filter(([, row]) => row.direction === 'out').sort((a, b) => at(a[1]) - at(b[1]));
+  // Legs that share a timestamp are ordered by their own identity, never by the
+  // order the database returned them in. Two legs whose identity is the same are
+  // the same transfer, so the order is total and the result is reproducible.
+  const byTimeThenIdentity = (a, b) => (at(a[1]) - at(b[1])) || compareIdentities(a[1], b[1]);
+  // How many matches had two equally close candidates. The identity order still
+  // decides, but the match is disclosed rather than presented as established.
+  let ambiguities = 0;
+  for (const token of [...byToken.keys()].sort()) {
+    const list = byToken.get(token);
+    const ins = list.filter(([, row]) => row.direction === 'in').sort(byTimeThenIdentity);
+    const outs = list.filter(([, row]) => row.direction === 'out').sort(byTimeThenIdentity);
     for (const [inKey, inflow] of ins) {
       if (churn.has(inKey)) continue;
+      const target = Number(inflow.amount) || 0;
+      // Every candidate that qualifies is ranked before one is chosen: the
+      // smallest quantity difference first, then the smallest time gap, then the
+      // canonical identity of the outflow (the loop visits them in that order and
+      // only replaces on a strict improvement). The previous first-match rule let
+      // two equal-timestamp, similar-size legs pair either way, and the choice
+      // followed the retrieval order.
+      let best = null;
+      let runnerUp = null;
       for (const [outKey, outflow] of outs) {
         if (churn.has(outKey)) continue;
         const gap = at(outflow) - at(inflow);
         if (gap > CHURN_SECONDS) break;
         if (gap < -CHURN_SECONDS) continue;
-        if (!sameSize(Number(outflow.amount) || 0, Number(inflow.amount) || 0)) continue;
-        churn.add(inKey);
-        churnSource.set(inKey, 'burst');
-        churn.add(outKey);
-        churnSource.set(outKey, 'burst');
-        break;
+        const quantity = Number(outflow.amount) || 0;
+        if (!sameSize(quantity, target)) continue;
+        const candidate = { outKey, difference: Math.abs(quantity - target), distance: Math.abs(gap) };
+        if (!best || candidate.difference < best.difference
+          || (candidate.difference === best.difference && candidate.distance < best.distance)) {
+          runnerUp = best;
+          best = candidate;
+        } else if (!runnerUp || candidate.difference < runnerUp.difference
+          || (candidate.difference === runnerUp.difference && candidate.distance < runnerUp.distance)) {
+          runnerUp = candidate;
+        }
       }
+      if (!best) continue;
+      // Two candidates that are equally close in quantity and in time are a
+      // genuine ambiguity: the identity order still decides, but the match is
+      // disclosed as ambiguous rather than presented as established.
+      if (runnerUp && runnerUp.difference === best.difference && runnerUp.distance === best.distance) {
+        ambiguities += 1;
+      }
+      churn.add(inKey);
+      churnSource.set(inKey, 'burst');
+      churn.add(best.outKey);
+      churnSource.set(best.outKey, 'burst');
+      pairs.push({ inKey, outKey: best.outKey, source: 'burst' });
     }
   }
   const list = entries.map(([, row]) => row);
@@ -220,6 +273,8 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
     rows: list,
     churn,
     churnSource,
+    churnAmbiguities: ambiguities,
+    churnPairs: pairs,
     churnInfo: churnInfo(list, churn),
     reconcile: reconciled.counts,
     potential,
