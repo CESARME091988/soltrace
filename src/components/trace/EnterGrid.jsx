@@ -76,7 +76,7 @@ function mount(canvas, read, onScene, onDone) {
 
     // ── the environment: a perspective grid that the camera moves through ─────
     const f = h * 0.95;
-    const camZ = scene.index <= 1 ? 5.8 - 3.2 * scene.progress : 2.4;
+    const camZ = scene.index <= 1 ? 6.8 - 4.6 * scene.progress : 2.2;
     const project = (x, y, z) => {
       const dz = z + camZ;
       if (dz < 0.25) return null;
@@ -145,11 +145,25 @@ function mount(canvas, read, onScene, onDone) {
     const coreX = anchor.x + Math.cos(orbitAngle) * orbit;
     const coreY = anchor.y + Math.sin(orbitAngle) * orbit * 0.7;
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 190; i += 1) {
+    // The body itself carries a luminous core, so TRACE stays identifiable through
+    // the contraction and the entry instead of dissolving into the dark.
+    const coreGlow = ctx.createRadialGradient(coreX, coreY, 0, coreX, coreY, coreR * 1.2);
+    coreGlow.addColorStop(0, 'rgba(190, 255, 240, 0.5)');
+    coreGlow.addColorStop(0.34, 'rgba(120, 226, 255, 0.22)');
+    coreGlow.addColorStop(1, 'rgba(90, 120, 255, 0)');
+    ctx.fillStyle = coreGlow;
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, coreR * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(235, 255, 252, 0.92)';
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, Math.max(3, coreR * 0.16), 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 240; i += 1) {
       const angle = hash(`a${i}`) * Math.PI * 2 + t * (0.9 + (i % 4) * 0.22);
       const spread = coreR * (0.35 + hash(`r${i}`) * 1.05);
       const swirl = 1 + 0.12 * Math.sin(t * 0.9 + i);
-      ctx.globalAlpha = 0.18 + 0.42 * (contracting ? 1 - scene.progress * 0.4 : 0.5);
+      ctx.globalAlpha = 0.26 + 0.5 * (contracting ? 1 - scene.progress * 0.35 : 0.55);
       ctx.fillStyle = i % 3 === 0 ? '#9287ff' : i % 3 === 1 ? '#53ffdb' : '#73d7ff';
       const px = coreX + Math.cos(angle) * spread * swirl;
       const py = coreY + Math.sin(angle) * spread * swirl;

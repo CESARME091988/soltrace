@@ -19,6 +19,11 @@ export function kpiPrimary(metrics, priced) {
   const totals = priced?.totals ?? null;
   const summary = priced?.summary ?? null;
   const price = financialCoverage({ totals, summary });
+  // Two populations are named separately, and only when the stored run holds both
+  // denominators: the legs a pricing run evaluated, and the legs eligible for
+  // pricing at all.
+  const evaluatedText = price.items.find(item => item.id === 'evaluated')?.text ?? null;
+  const overallText = price.items.find(item => item.id === 'overall')?.text ?? null;
   const gross = totals ? totals.grossUsd : summary?.totalUsd;
   const net = totals ? totals.netMovedUsd : null;
   // A net figure reads as a direction: "Net inflow $11.24", never "−$11.24" and
@@ -34,7 +39,10 @@ export function kpiPrimary(metrics, priced) {
     { id: 'exits', label: 'Classified exits', full: 'Classified exits: exchanges, bridges and retained counterparties', value: usd(exits), tone: 'violet' },
     // The share is over the legs a run evaluated, and it keeps its decimals: an
     // investigation with an unpriced leg never reads as 100% priced.
-    { id: 'coverage', label: 'Price coverage', full: 'Evaluated subject transfer legs that carry a historical price, over every leg evaluated', value: price.success?.text ?? '—', tone: 'muted', note: price.items.find(item => item.id === 'evaluated')?.text ? `${price.items.find(item => item.id === 'evaluated').text}${price.unpriced ? ` · ${count(price.unpriced)} unpriced` : ''}` : price.stateLabel },
+    { id: 'coverage', label: 'Price coverage', full: [
+      evaluatedText ? `Pricing success: ${evaluatedText} evaluated` : null,
+      overallText ? `Overall coverage: ${overallText} eligible` : null,
+    ].filter(Boolean).join('. ') || 'Evaluated subject transfer legs that carry a historical price, over every leg evaluated', value: price.success?.text ?? '—', tone: 'muted', note: evaluatedText ? `${evaluatedText}${price.unpriced ? ` · ${count(price.unpriced)} unpriced` : ''}${overallText ? ` · overall ${overallText}` : ''}` : price.stateLabel },
   ];
 }
 

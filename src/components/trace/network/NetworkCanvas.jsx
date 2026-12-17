@@ -268,7 +268,11 @@ function mount(canvas, dataRef) {
     const boxes = [];
     const roomy = camera.zoom >= 0.55 && nodes.length <= 60;
     const ranked = [...nodes].sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || String(a.id).localeCompare(String(b.id), 'en'));
-    const labelled = new Set(roomy ? ranked.slice(0, 26).map(node => node.id) : ranked.slice(0, 10).map(node => node.id));
+    // A caller that prioritised its own labels owns that choice. With none, the
+    // largest relationships are labelled, and zooming reveals the rest.
+    const given = data.labelIds instanceof Set ? data.labelIds : null;
+    const labelsOff = !!given && given.size === 0;
+    const labelled = given ?? new Set(roomy ? ranked.slice(0, 26).map(node => node.id) : ranked.slice(0, 10).map(node => node.id));
 
     for (const node of ranked) {
       const point = at(node.id);
@@ -318,7 +322,7 @@ function mount(canvas, dataRef) {
 
       if (dim || !point) continue;
       const current = selected === node.id;
-      const showName = current || labelled.has(node.id) || camera.zoom >= 1.3;
+      const showName = current || labelled.has(node.id) || (!labelsOff && camera.zoom >= 1.3);
       if (!showName) continue;
       const name = node.label ?? shortAddress(node.address);
       const box = { x: point.x + r + 7, y: point.y - 10, w: Math.max(40, name.length * 6.4), h: current ? 30 : 14 };

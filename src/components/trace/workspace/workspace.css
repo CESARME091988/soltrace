@@ -377,6 +377,31 @@
 /* Module bodies reuse the report's own components; only the frame is new. */
 .ws-module { padding: 10px 12px 14px; }
 
+/* The Network module is a surface, not a document: it fills the centre and its
+   canvas takes every pixel the control row and footer leave free. */
+.ws-center[data-module="network"] { overflow: hidden; }
+
+.ws-module[data-fill] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+  padding: 8px 10px 10px;
+}
+
+.ws-module[data-fill] .ws-module-section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+}
+
+.ws-module[data-fill] .ws-module-section > header { flex: none; margin-bottom: 6px; }
+
+.ws-module[data-fill] .nw { flex: 1; min-height: 0; }
+
 .ws-module-section + .ws-module-section { margin-top: 12px; }
 
 .ws-module-section > header {

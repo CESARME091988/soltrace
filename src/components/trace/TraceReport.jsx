@@ -19,6 +19,7 @@ import DocEvidence from '@/components/workspace/DocEvidence';
 import TraceHoldings from '@/components/trace/TraceHoldings';
 import TraceHistory from '@/components/trace/TraceHistory';
 import TraceCounterparties from '@/components/trace/TraceCounterparties';
+import NetworkWorkbench from '@/components/trace/network/NetworkWorkbench';
 import TraceTransfers from '@/components/trace/TraceTransfers';
 import TraceSignals from '@/components/trace/TraceSignals';
 import TraceBridges from '@/components/trace/TraceBridges';
@@ -491,7 +492,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'counterparties',
       title: 'Counterparties',
       note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
-      body: <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>,
+      // The workspace module draws with the same canvas, layout and camera as the
+      // active investigation, with the full investigation controls beside it. The
+      // printable report keeps its own inline map.
+      body: modules
+        ? <NetworkWorkbench view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} priced={priced} lookalikes={poisoned.lookalikes} selected={peer} onSelect={pickAddress} onEvmWallet={evmWallet.openWallet} onSection={focusSection}/>
+        : <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>,
     }] : []),
     ...(investigationId && priced?.summary ? [{
       id: 'priced',
@@ -576,7 +582,6 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       from: range?.first ?? null,
       to: range?.last ?? null,
       activeDays: range?.activeDays ?? 0,
-      zone,
       largest: top ? { inbound: top.inbound, token: top.token, units: top.units, decimals: top.decimals, usd: top.usd ?? null, counterparty: top.counterparty, signature: top.signature, time: top.time } : null,
       priced: priced?.summary ? {
         totalUsd: priced.summary.totalUsd,
@@ -702,7 +707,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // inside the workspace centre. Nothing here recomputes anything.
   if (modules) {
     const shown = modules.map(id => sections.find(section => section.id === id)).filter(Boolean);
-    return <div className="ws-module" aria-label="Investigation module">
+    // The network module is the only one whose content is a surface rather than a
+    // document, so it is given the whole centre instead of a fixed height.
+    const fills = shown.length === 1 && shown[0].id === 'counterparties';
+    return <div className="ws-module" data-fill={fills || undefined} aria-label="Investigation module">
       {transfer && <TraceTransactionPanel wallet={view.root} transaction={transfer.row} legs={transfer.legs} leg={selectedLeg} ambiguous={transfer.ambiguous} chip={legChip} labelFor={labelFor} bridged={linkedBridged} zone={zone} onClose={closeTransfer} onSelectLeg={id => setTransfer(current => ({ ...current, legId: id, ambiguous: false }))} onFocusWallet={focusWallet} onSection={focusSection} onTrace={onTrace} onPin={investigationId && !readOnly ? pinWallet : undefined}/>}
       {shown.length ? shown.map(section => <section key={section.id} className="ws-module-section">
         <header>

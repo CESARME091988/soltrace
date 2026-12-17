@@ -30,7 +30,7 @@ const INSETS = { top: 46, right: 10, bottom: 66, left: 10 };
 
 const TWEEN_MS = 420;
 
-export default function NetworkStage({ graph, running = false, selected: controlled = undefined, onSelect }) {
+export default function NetworkStage({ graph, running = false, selected: controlled = undefined, onSelect, labelIds = null, limit: limitProp = null, sizeControl = true }) {
   const frame = useRef(null);
   const tween = useRef(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -66,7 +66,9 @@ export default function NetworkStage({ graph, running = false, selected: control
 
   // A narrow stage shows fewer nodes individually; the rest are grouped and the
   // count is printed, so nothing disappears without a word.
-  const limit = size.width && size.width < 720 ? 48 : 120;
+  // A caller that has already decided what to draw passes its own cap; otherwise
+  // the stage groups above a limit the frame can hold.
+  const limit = limitProp ?? (size.width && size.width < 720 ? 48 : 120);
   const sized = useMemo(() => sizedNodes(graph?.nodes ?? [], sizeBy), [graph, sizeBy]);
   const view = useMemo(() => aggregateNodes(sized, { limit }), [sized, limit]);
   const byId = useMemo(() => new Map(sized.map(node => [node.id, node])), [sized]);
@@ -185,6 +187,9 @@ export default function NetworkStage({ graph, running = false, selected: control
     layout,
     camera,
     selected,
+    // Labels the caller prioritised. The canvas still drops any that would
+    // collide, so a name is never printed over another name.
+    labelIds: labelIds instanceof Set ? labelIds : null,
     running,
     replayKey: replay,
     hit: (x, y) => !!pickNode(layout.positions, camera, size.width || 900, size.height || 600, x, y),
@@ -222,17 +227,19 @@ export default function NetworkStage({ graph, running = false, selected: control
         <b>{counts.discovered}</b> {counts.discovered === 1 ? 'counterparty' : 'counterparties'} discovered
         {' · '}<b>{view.counts.displayed}</b> displayed
         {view.counts.aggregated > 0 && <span data-tone="warn"> · {view.counts.aggregated} grouped</span>}
+        {counts.limited > 0 && <span data-tone="note"> · {counts.limited} outside the wallet limit</span>}
+        {counts.excluded > 0 && <span data-tone="note"> · {counts.excluded} excluded by filters</span>}
         {' · '}<b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'}
         {promoted && <span data-tone="note"> · selected wallet shown from its group</span>}
         {openCluster && <span data-tone="note"> · group open: {openMembers} wallets</span>}
       </p>
-      <fieldset className="ns-size">
+      {sizeControl && <fieldset className="ns-size">
         <legend>Node size</legend>
         {SIZE_METRICS.map(([id, label]) => <button key={id} type="button" aria-pressed={sizeBy === id}
           disabled={id === 'value' && !graph?.hasValue}
           title={id === 'value' && !graph?.hasValue ? 'No priced legs in this capture yet, so value cannot size a node.' : undefined}
           onClick={() => setSizeBy(id)}>{label}</button>)}
-      </fieldset>
+      </fieldset>}
       <NetworkEvidenceList
         shown={view.shown}
         clusters={view.clusters}

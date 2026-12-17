@@ -21,7 +21,7 @@ function directionSentence(pick) {
   return `${plural(pick.count, 'transfer', 'transfers')} ${pick.direction === 'out' ? 'out' : 'in'}`;
 }
 
-function readPanel({ metrics, selected, context, moduleId }) {
+export function readPanel({ metrics, selected, context, moduleId }) {
   const wallet = selected?.address ?? null;
   if (wallet && context?.overview) {
     const pick = context.overview;
@@ -86,6 +86,21 @@ function readPanel({ metrics, selected, context, moduleId }) {
       alternative: 'Unpriced transfers are absent from the dollar figures, so a total can understate what moved.',
       verify: 'Open the value module and check the pricing coverage line.',
       action: { label: 'Open value evidence', module: 'money' },
+    };
+  }
+  // Inside the Network module TRACE describes the relationship population that is
+  // on screen, and never suggests opening the module the reader is already in.
+  if (moduleId === 'network') {
+    const population = context?.counterparties?.total ?? metrics.counterparties ?? 0;
+    const repeated = metrics.repeated ?? 0;
+    return {
+      observation: population
+        ? `I found ${plural(population, 'direct counterparty', 'direct counterparties')}.${repeated ? ` Of those, ${repeated} appear in more than one transfer.` : ''}`
+        : 'No direct counterparty has been read yet.',
+      interpretation: 'The map is that population: one line per observed direction, sized by the metric you chose. Select a wallet and I will read its own evidence.',
+      alternative: 'Two wallets appearing in the same transfer does not establish that one controls the other, and a display filter never changes the population.',
+      verify: 'Select a wallet, or size the nodes by historical USD to see which relationships carry the value.',
+      action: { label: 'Compare the timeline', module: 'timeline' },
     };
   }
   if (metrics.bridgeTransfers) {

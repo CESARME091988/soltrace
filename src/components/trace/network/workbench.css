@@ -1,0 +1,86 @@
+/* The workspace Network module: one compact control row, then the canvas taking
+   every pixel the module has left. No fixed graph height, no second toolbar. */
+
+.nw {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+
+.nw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 5px 9px;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 10px;
+  background: rgba(6, 12, 20, 0.82);
+}
+
+.nw-group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.nw-group legend {
+  float: left;
+  padding: 0 5px 0 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7c8ba1;
+}
+
+.nw-group button {
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 7px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: #bcd3e6;
+  background: rgba(10, 18, 30, 0.9);
+}
+
+.nw-group button[aria-pressed="true"] {
+  border-color: rgba(20, 232, 181, 0.6);
+  color: #04070f;
+  background: #14e8b5;
+}
+
+.nw-group button:disabled { opacity: 0.4; }
+
+.nw-group--filters button[aria-pressed="true"] {
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #04070f;
+  background: #38bdf8;
+}
+
+.nw-stage {
+  min-height: 0;
+  height: 100%;
+}
+
+.nw-stage .ns-stage { height: 100%; }
+
+.nw-note {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #7c8ba1;
+}
+
+@media (max-width: 1180px) {
+  .nw-toolbar { gap: 4px 10px; }
+  .nw-group legend { display: none; }
+}
