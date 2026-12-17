@@ -166,23 +166,26 @@ export default function TraceIntelligencePanel({ metrics, selected, context, mod
   ].filter(Boolean);
 
   return <aside className="ws-panel" data-open={expanded || undefined} data-signal={signal} aria-label="TRACE intelligence">
-    <div className="ws-panel-head">
-      <p className="ws-panel-eyebrow">TRACE <i>/</i> intelligence</p>
-      <span className="ws-panel-peek">{peek}</span>
-      <button type="button" onClick={expanded ? onCollapse : onExpand} aria-expanded={expanded}
-        aria-label={expanded ? 'Minimize TRACE panel' : 'Open TRACE intelligence'}>
-        {expanded ? <PanelRightClose size={15} aria-hidden="true"/> : <ChevronUp size={15} aria-hidden="true"/>}
-      </button>
-    </div>
-
-    <div className="ws-panel-entity" aria-hidden="true"><canvas ref={canvas}/></div>
-
-    <div className="ws-panel-body">
+    {/* Region 1: identity, the module the reader is in, the entity, the control. */}
+    <div className="ws-panel-top">
+      <div className="ws-panel-head">
+        <p className="ws-panel-eyebrow">TRACE <i>/</i> intelligence</p>
+        <span className="ws-panel-peek">{peek}</span>
+        <button type="button" onClick={expanded ? onCollapse : onExpand} aria-expanded={expanded}
+          aria-label={expanded ? 'Minimize TRACE panel' : 'Open TRACE intelligence'}>
+          {expanded ? <PanelRightClose size={15} aria-hidden="true"/> : <ChevronUp size={15} aria-hidden="true"/>}
+        </button>
+      </div>
       <p className="ws-panel-context">
         {moduleById(moduleId).label}
         {context?.zone ? ` · ${context.zone === 'utc' ? 'UTC' : 'local time'}` : ''}
         {context?.day ? ` · ${context.day}` : ''}
       </p>
+      <div className="ws-panel-entity" aria-hidden="true"><canvas ref={canvas}/></div>
+    </div>
+
+    {/* Region 2: the only scrolling region. */}
+    <div className="ws-panel-body">
 
       {wallet && <div className="ws-panel-selection">
         <p className="ws-panel-label">Selected wallet</p>

@@ -25,8 +25,30 @@ export const SIZE_MODES = ['usd', 'transfers', 'transactions', 'asset'];
 // counted, disclosed, and shown only in the full (unplayed) view.
 export const UNTIMED = 'untimed';
 
-const finite = value => Number.isFinite(Number(value));
-const num = (value, fallback = 0) => (finite(value) ? Number(value) : fallback);
+// A number is a number. `Number(null)` is 0 and `Number(true)` is 1, so coercing
+// blindly turns "no date chosen" into Unix zero and "no price" into a priced leg
+// worth nothing. Null, undefined, blank strings, whitespace and booleans are
+// absent; a real zero stays a real zero wherever the field allows one.
+export const numeric = value => {
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'string') return value.trim() !== '' && Number.isFinite(Number(value));
+  return false;
+};
+
+// An optional figure: absent stays absent, so a caller can tell "unset" from
+// "zero" instead of silently receiving a value it never supplied.
+export const optionalNumber = value => (numeric(value) ? Number(value) : null);
+
+const num = (value, fallback = 0) => (numeric(value) ? Number(value) : fallback);
+
+// The initial filter state of a freshly opened investigation. The component
+// starts from exactly this object, and the regression tests start from it too,
+// so the first render and the tests can never drift apart.
+export const initialFilters = ({ includeChurn = false } = {}) => ({
+  mode: 'individual', minIndividual: 0, minRelationship: 0, asset: '', search: '',
+  directions: ['in', 'out'], price: ['exact', 'nearest', 'unpriced'],
+  entities: false, bridge: false, churn: !!includeChurn, flash: false, from: null, to: null,
+});
 
 export function legDirection(leg, wallet) {
   if (!leg) return 'context';
@@ -53,7 +75,9 @@ export function normalizeLegs(legs, wallet) {
     if (!raw) continue;
     const id = legId(raw);
     if (seen.has(id)) continue;
-    const usd = finite(raw.usd) ? Number(raw.usd) : null;
+    // A leg with no stored value is unpriced. It is never a priced leg worth
+    // zero: an unpriced transfer has no dollar figure at all.
+    const usd = optionalNumber(raw.usd);
     const priced = raw.priced !== false && usd != null && raw.confidence !== 'unpriced';
     seen.set(id, {
       id,
@@ -65,7 +89,7 @@ export function normalizeLegs(legs, wallet) {
       priced,
       symbol: raw.symbol || 'SOL',
       mint: String(raw.mint ?? ''),
-      amount: finite(raw.amount) ? Number(raw.amount) : null,
+      amount: optionalNumber(raw.amount),
       time: num(raw.time ?? raw.block_time, 0),
       confidence: raw.confidence ?? '',
       source: raw.source ?? '',
@@ -96,8 +120,10 @@ export function filterPopulation(legs, filters = {}, wallet, labels = null) {
   const minRelationship = Math.max(0, num(filters.minRelationship, 0));
   const directions = filters.directions ?? ['in', 'out'];
   const price = filters.price ?? ['exact', 'nearest', 'unpriced'];
-  const from = finite(filters.from) ? Number(filters.from) : null;
-  const to = finite(filters.to) ? Number(filters.to) : null;
+  // An unset boundary is unset, not 1970. An empty date field therefore leaves
+  // the range open instead of excluding every transfer in the investigation.
+  const from = optionalNumber(filters.from);
+  const to = optionalNumber(filters.to);
 
   const excluded = { count: 0, usd: 0, unpriced: 0, wallets: new Set(), reasons: {} };
   const reject = (leg, reason) => {
@@ -359,7 +385,7 @@ export function sizeMetricOf(node, edges, mode, asset = '') {
     let total = 0;
     for (const edge of edges ?? []) {
       if (edge.source !== node.id && edge.target !== node.id) continue;
-      for (const leg of edge.events) if (leg.mint === asset) total += Number(leg.amount) || 0;
+      for (const leg of edge.events) if (leg.mint === asset) total += num(leg.amount, 0);
     }
     return total;
   }

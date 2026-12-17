@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
-import { buildFinancialSummary } from '@/lib/financial-summary';
+import { MOVEMENT_BASES, buildFinancialSummary } from '@/lib/financial-summary';
 
 // The financial summary: four primary figures, grouped secondary figures behind
 // one disclosure, and a details region that states where every figure comes from.
@@ -39,8 +39,8 @@ function Detail({ fig, onSection, onClose }) {
   </div>;
 }
 
-export default function FinancialSummary({ totals, bridge, coverage, onSection }) {
-  const summary = buildFinancialSummary({ totals, bridge, coverage });
+export default function FinancialSummary({ totals, bridge, coverage, basis = 'churn-free', onBasis, onSection }) {
+  const summary = buildFinancialSummary({ totals, bridge, coverage, basis });
   const [open, setOpen] = useState(null);
   const [expanded, setExpanded] = useState(false);
   if (!summary) return null;
@@ -48,23 +48,34 @@ export default function FinancialSummary({ totals, bridge, coverage, onSection }
   const selected = all.find(fig => fig.id === open) ?? null;
   const toggle = id => setOpen(current => (current === id ? null : id));
   return <div className="fw-summary-inner">
+    {/* One basis for every comparable figure in the ribbon. It is stated once
+        here and carried by each figure's own definition in the detail. */}
+    <div className="fw-basis" role="group" aria-label="Movement basis">
+      <span className="fw-basis-label">Movement basis</span>
+      {MOVEMENT_BASES.map(item => <button key={item.id} type="button" data-active={summary.basis.id === item.id}
+        aria-pressed={summary.basis.id === item.id} onClick={() => onBasis?.(item.id)}>{item.label}</button>)}
+      <span className="fw-basis-note">{summary.basis.note}</span>
+    </div>
     <div className="fw-primary">
       {summary.primary.map(fig => <Figure key={fig.id} fig={fig} open={open === fig.id} onOpen={() => toggle(fig.id)}/>)}
     </div>
     {selected && <Detail fig={selected} onSection={onSection} onClose={() => setOpen(null)}/>}
     <button type="button" className="fw-more" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
       <ChevronDown size={13} aria-hidden="true" data-flip={expanded || undefined}/>
-      <span>{expanded ? 'Hide additional figures' : 'Additional financial figures'}</span>
+      <span>{expanded ? 'Hide additional figures' : 'Additional figures and definitions'}</span>
     </button>
-    {expanded && <div className="fw-groups">
-      {summary.groups.map(group => <section key={group.id} className="fw-group" aria-label={group.label}>
-        <h4>{group.label}</h4>
-        <p>{group.note}</p>
-        <div className="fw-group-figs">
-          {group.figures.map(fig => <Figure key={fig.id} fig={fig} open={open === fig.id} onOpen={() => toggle(fig.id)}/>)}
-        </div>
-      </section>)}
-    </div>}
-    <p className="fw-note">{summary.note}</p>
+    {expanded && <>
+      <div className="fw-groups">
+        {summary.groups.map(group => <section key={group.id} className="fw-group" aria-label={group.label}>
+          <h4>{group.label}</h4>
+          <p>{group.note}</p>
+          <div className="fw-group-figs">
+            {group.figures.map(fig => <Figure key={fig.id} fig={fig} open={open === fig.id} onOpen={() => toggle(fig.id)}/>)}
+          </div>
+        </section>)}
+      </div>
+      <p className="fw-note">{summary.basisLine}</p>
+      <p className="fw-note">{summary.note}</p>
+    </>}
   </div>;
 }

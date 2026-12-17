@@ -105,12 +105,39 @@ const coverageText = coverage => {
   return success.text ?? (success.percent != null ? `${success.percent}%` : null);
 };
 
-export function buildFinancialSummary({ totals = null, bridge = null, coverage = null } = {}) {
+// Two comparable movement bases. Every received, sent and net figure on screen
+// is read from one of them, never mixed: the same leg is either in the round-trip
+// population or out of it, and the reader picks which.
+export const MOVEMENT_BASES = [
+  {
+    id: 'churn-free',
+    label: 'Exclude suspected round trips',
+    short: 'Round trips excluded',
+    note: 'Real transfers only: matched return movements are removed from both sides.',
+    received: 'receivedUsd',
+    sent: 'netOutUsd',
+    net: 'netDrainedUsd',
+  },
+  {
+    id: 'all',
+    label: 'All observed movements',
+    short: 'All movements',
+    note: 'Every priced leg, including suspected round trips on both sides.',
+    received: 'movedInUsd',
+    sent: 'movedOutUsd',
+    net: 'netMovedUsd',
+  },
+];
+
+export const movementBasis = id => MOVEMENT_BASES.find(basis => basis.id === id) ?? MOVEMENT_BASES[0];
+
+export function buildFinancialSummary({ totals = null, bridge = null, coverage = null, basis: basisId = 'churn-free' } = {}) {
   // No priced totals means no summary: the unpriced presentation states what was
   // observed instead of printing zeros.
   if (!totals) return null;
+  const basis = movementBasis(basisId);
   const covered = coverageText(coverage);
-  const net = netDirection(totals.netMovedUsd);
+  const net = netDirection(totals[basis.net]);
   // A bridge figure exists only when a reconciliation does. No reconciliation is
   // an unknown figure, never a zero: a missing value prints an em dash, while a
   // completed reconciliation with nothing found prints $0.00.
@@ -119,20 +146,25 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
   const possible = reconciled
     ? (Number(bridge.possibleRefundUsd) || 0) + (Number(bridge.corroboratedRefundUsd) || 0)
     : null;
+  // Each figure is the stored total its own dictionary entry defines. The basis
+  // decides which population is read; it never relabels a churn-inclusive total
+  // as a churn-excluded one.
   const primary = [
-    figure({ id: 'receivedUsd', money: money(totals.movedInUsd), tone: 'mint', evidence: 'priced', coverage: covered }),
-    figure({ id: 'movedOutUsd', money: money(totals.movedOutUsd), tone: 'red', evidence: 'priced', coverage: covered }),
+    figure({ id: basis.received, label: 'Received', money: money(totals[basis.received]), tone: 'mint', evidence: 'priced', coverage: covered }),
+    figure({ id: basis.sent, label: 'Sent', money: money(totals[basis.sent]), tone: 'red', evidence: 'priced', coverage: covered }),
     // The net figure is the stored total, read as a direction. A negative net is
     // an inflow, printed unsigned, with the signed value kept for details.
     figure({
-      id: 'netMovedUsd',
+      id: basis.net,
       label: net.label,
-      money: { value: totals.netMovedUsd, display: net.value, exact: `${net.signed} signed`, kind: 'usd' },
+      money: { value: totals[basis.net], display: net.value, exact: `${net.signed} signed`, kind: 'usd' },
       tone: 'cyan',
       evidence: 'priced',
       coverage: covered,
     }),
-    figure({ id: 'exitedUsd', money: money(totals.exitedUsd), tone: 'violet', evidence: 'priced', coverage: covered }),
+    // Classified outbound value answers a different question and keeps its own
+    // definition: it is not a movement total and is never added to one.
+    figure({ id: 'exitedUsd', label: 'Classified outbound', money: money(totals.exitedUsd), tone: 'violet', evidence: 'priced', coverage: covered }),
   ];
   const groups = [
     {
@@ -198,7 +230,10 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
   return {
     primary,
     groups,
+    basis,
+    // The population every comparable figure above was read from, stated once.
+    basisLine: `${basis.short}: ${basis.note}`,
     // Stated once, so no reader adds two figures that answer different questions.
-    note: 'Figures come from different populations and are not additive. Churn-inclusive volume counts matched return movements; classified outbound value does not. Every figure is an observation, not a loss, a profit or an amount proven stolen.',
+    note: 'Figures come from different populations and are not additive. Classified outbound value answers its own question and is never added to a movement total. Every figure is an observation, not a loss, a profit or an amount proven stolen.',
   };
 }

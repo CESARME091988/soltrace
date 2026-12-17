@@ -4,18 +4,66 @@
    mint incoming, red outgoing, cyan bidirectional, violet bridge, amber review,
    muted insufficient evidence. */
 
-.fw { display: grid; gap: 12px; min-width: 0; }
+.fw { display: grid; gap: 10px; min-width: 0; align-content: start; }
 
 /* ── summary ─────────────────────────────────────────────── */
 .fw-summary {
   border: 1px solid rgba(38, 52, 73, 0.9);
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(19, 29, 45, 0.92), rgba(11, 17, 32, 0.92));
-  padding: 10px 12px;
+  padding: 7px 10px 8px;
   min-width: 0;
 }
 
-.fw-summary-inner { display: grid; gap: 8px; min-width: 0; }
+.fw-summary-inner { display: grid; gap: 5px; min-width: 0; }
+
+/* The basis is one row above the figures: it names the population once, and
+   every received, sent and net figure below it is read from that population. */
+.fw-basis {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(38, 52, 73, 0.7);
+}
+
+.fw-basis-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7c8ba1;
+}
+
+.fw-basis button {
+  padding: 2px 8px;
+  border: 1px solid rgba(38, 52, 73, 0.9);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 10.5px;
+  color: #aab6c8;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fw-basis button[data-active="true"] {
+  border-color: rgba(20, 232, 181, 0.5);
+  background: rgba(20, 232, 181, 0.12);
+  color: var(--st-emerald);
+}
+
+.fw-basis-note {
+  min-width: 0;
+  font-size: 10.5px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) { .fw-basis-note { display: none; } }
 
 .fw-primary {
   display: grid;
@@ -29,7 +77,7 @@
   gap: 1px;
   align-content: center;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 5px 10px 6px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -55,7 +103,7 @@
 }
 
 .fw-fig-value {
-  font-size: clamp(19px, 1.5vw, 27px);
+  font-size: clamp(18px, 1.35vw, 24px);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.01em;
@@ -170,13 +218,17 @@
 }
 
 /* ── flow ────────────────────────────────────────────────── */
+/* The flow slot arranges its children; the chart owns its own minimum height, so
+   a notification above it is never stretched to fill the slot. */
 .fw-flow {
   display: grid;
+  gap: 8px;
   min-width: 0;
-  min-height: clamp(360px, 54vh, 760px);
+  min-height: 0;
+  align-content: start;
 }
 
-.fw-flow > * { min-height: 0; }
+.fw-flow > * { min-width: 0; }
 
 /* ── lower sections ──────────────────────────────────────── */
 .fw-lower { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 12px; min-width: 0; align-items: start; }
@@ -227,8 +279,7 @@
 @media (max-width: 900px) {
   .fw-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fw-primary .fw-fig + .fw-fig { border-left: 0; border-radius: 8px; }
-  .fw-fig { padding: 7px 8px; }
-  .fw-flow { min-height: clamp(320px, 48vh, 560px); }
+  .fw-fig { padding: 5px 8px 6px; }
 }
 
 @media (max-width: 640px) {

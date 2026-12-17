@@ -303,7 +303,7 @@
 /* ---- Analytical body: rail, centre, TRACE ---- */
 .ws-main {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr) clamp(300px, 19vw, 340px);
+  grid-template-columns: 180px minmax(0, 1fr) clamp(300px, 21vw, 360px);
   gap: 8px;
   min-height: 0;
   min-width: 0;
@@ -429,27 +429,37 @@
 /* The printable report keeps its own scrolling and its legacy presentation. */
 .ws-center[data-module="document"] { padding: 0 16px; }
 
-/* ---- TRACE: integrated companion ---- */
+/* ---- TRACE: integrated companion ----
+   Three reserved regions in one bounded column: the header (identity, context,
+   entity, collapse), the scrollable reading, and the action area. Only the
+   reading scrolls, so no control can ever sit on top of the text and nothing
+   can be pushed out of reach by an expanded explanation. */
 .ws-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 6px;
   min-height: 0;
+  min-width: 0;
   padding: 8px;
   border: 1px solid rgba(38, 52, 73, 0.9);
   border-radius: 10px;
   background: rgba(10, 18, 30, 0.72);
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
+.ws-panel-top { display: grid; gap: 5px; min-width: 0; }
+
 /* Collapsed on desktop it keeps a narrow strip that still names itself. */
-.ws-panel:not([data-open]) { align-items: center; padding: 6px 4px; gap: 6px; overflow: hidden; }
+.ws-panel:not([data-open]) { grid-template-rows: auto; align-items: center; padding: 6px 4px; gap: 6px; overflow: hidden; }
 .ws-panel:not([data-open]) .ws-panel-head { flex-direction: column; min-height: 0; }
 .ws-panel:not([data-open]) .ws-panel-eyebrow,
 .ws-panel:not([data-open]) .ws-panel-peek,
 .ws-panel:not([data-open]) .ws-panel-entity,
-.ws-panel:not([data-open]) .ws-panel-body { display: none; }
+.ws-panel:not([data-open]) .ws-panel-context,
+.ws-panel:not([data-open]) .ws-panel-body,
+.ws-panel:not([data-open]) .ws-panel-actions,
+.ws-panel:not([data-open]) .ws-panel-foot { display: none; }
 
 .ws-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 28px; }
 
@@ -489,11 +499,26 @@
 
 .ws-panel-head button:hover { border-color: #14e8b5; color: #14e8b5; }
 
-.ws-panel-entity { position: relative; height: clamp(110px, 17vh, 150px); min-height: 0; flex: none; }
+.ws-panel-entity { position: relative; height: clamp(76px, 11vh, 104px); min-height: 0; }
 
 .ws-panel-entity canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
 
-.ws-panel-body { display: grid; gap: 8px; min-height: 0; }
+/* The one scrolling region: the reading itself. Every child may shrink, and a
+   long address or signature wraps inside the panel instead of widening it. */
+.ws-panel-body {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  align-content: start;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-right: 3px;
+  overflow-wrap: anywhere;
+}
+
+.ws-panel-body > * { min-width: 0; }
 
 .ws-panel-context {
   margin: 0;
@@ -521,11 +546,16 @@
 }
 
 .ws-panel-selection .address {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 5px;
+  max-width: 100%;
+  min-width: 0;
   font-size: 11px;
+  line-height: 1.4;
   color: #9fe4ff;
+  text-align: left;
+  word-break: break-all;
 }
 
 .ws-panel-selection .address svg { width: 12px; height: 12px; }
@@ -539,19 +569,34 @@
 
 .ws-panel-next { margin: 0; font-size: 11.5px; line-height: 1.5; color: #c4a4ff; }
 
-.ws-panel-foot { margin: auto 0 0; font-size: 10px; line-height: 1.45; color: var(--st-text-3); }
+.ws-panel-foot { margin: 0; font-size: 10px; line-height: 1.4; color: var(--st-text-3); }
 
-.ws-panel-actions { display: grid; grid-template-columns: 1fr; gap: 4px; }
+/* The reserved action area: its own row, always visible, wrapping instead of
+   spilling past the panel edge. */
+.ws-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 2px;
+  border-top: 1px solid rgba(38, 52, 73, 0.7);
+}
 
 .ws-panel-actions button {
   display: flex;
+  flex: 1 1 92px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 32px;
+  gap: 5px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 7px;
   border: 1px solid rgba(38, 52, 73, 0.9);
   border-radius: 8px;
-  font-size: 11.5px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--st-text-2);
 }
 
@@ -611,8 +656,8 @@
      current observation and its control, and the network stays visible. */
   .ws-panel,
   .ws-panel:not([data-open]) {
-    display: flex;
-    align-items: stretch;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
     position: fixed;
     left: 6px;
     right: 6px;
@@ -627,6 +672,7 @@
     transition: transform 200ms ease;
   }
   .ws-panel[data-open] { transform: none; }
+  .ws-panel:not([data-open]) { grid-template-rows: auto; }
   .ws-panel:not([data-open]) .ws-panel-head { flex-direction: row; min-height: 40px; }
   .ws-panel:not([data-open]) .ws-panel-eyebrow,
   .ws-panel:not([data-open]) .ws-panel-peek { display: block; }

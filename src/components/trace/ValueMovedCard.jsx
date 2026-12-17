@@ -14,9 +14,8 @@ import ValueSankey from '@/components/trace/ValueSankey';
 import TokenMix from '@/components/trace/TokenMix';
 import TopWallets from '@/components/trace/TopWallets';
 import ValueShareCard from '@/components/trace/ValueShareCard';
-import MoneyFlowExplorer from '@/components/trace/explorer/MoneyFlowExplorer';
+import MoneyFlowModule from '@/components/trace/financial/MoneyFlowModule';
 import FinancialWorkspace from '@/components/trace/financial/FinancialWorkspace';
-import FinancialSummary from '@/components/trace/financial/FinancialSummary';
 import UnpricedState from '@/components/trace/financial/UnpricedState';
 import '@/components/trace/financial/financial-workspace.css';
 import '@/components/trace/value-moved.css';
@@ -38,9 +37,6 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
   const [keeping, setKeeping] = useState(false);
   // A wallet picked anywhere in the panel (a card, a table row) focuses the graph.
   const [moneyFocus, setMoneyFocus] = useState(null);
-  // Flash-loan churn is hidden from the flow visuals by default, so the graph
-  // reads as value that moved rather than a matched return movement.
-  const [hideChurn, setHideChurn] = useState(true);
   const cancelRef = useRef(false);
   useEffect(() => {
     if (focusRequest?.address) setMoneyFocus({ ...focusRequest });
@@ -52,8 +48,6 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
   // The same flow with the churn legs put back, for the reader who wants to see
   // what the flash loans added.
   const analyticsChurn = value?.analyticsChurn ?? null;
-  const churn = analytics?.churn ?? null;
-  const flowAnalytics = !hideChurn && analyticsChurn ? analyticsChurn : analytics;
   // The stored figures were computed from a shorter trace.
   const stale = !!value?.stale;
   const total = progress?.total ?? 0;
@@ -139,8 +133,9 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
   }
 
   return <section className="vm-card" aria-label="Value moved">
+    {/* The module frame above supplies the title; this row carries only the
+        actions, so the heading never repeats down the page. */}
     <div className="vm-head">
-      <h3>Value moved</h3>
       <div className="vm-actions">
         {!summary && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Pricing…' : 'Price transfers'}</button>}
         {summary && !stale && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>}
@@ -175,47 +170,23 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
       <div className="vm-actions"><button type="button" className="action" onClick={() => onRefresh?.()}>Retry</button></div>
     </div>}
 
-    {totals ? <FinancialWorkspace
-      summary={<FinancialSummary totals={totals} bridge={totals.bridgeMetrics ?? null} coverage={financialCoverage({ totals, summary })} onSection={onSection}/>}
-      flow={<>
-        {churn?.legs > 0 && <div className="vm-churn">
-          <span className="vm-churn-badge">
-            {churn.txCount} suspected round-trip tx · {formatUsd(churn.usd)} cycled{churn.seconds ? ` in ${durationText(churn.seconds)}` : ''}
-          </span>
-          <span className="vm-churn-note">{churn.legs} legs excluded from the exit figures</span>
-          <label className="vm-churn-toggle">
-            <input type="checkbox" checked={hideChurn} onChange={event => setHideChurn(event.target.checked)} />
-            Hide churn
-          </label>
-        </div>}
-        <MoneyFlowExplorer investigationId={investigationId} enabled={!!summary} focusRequest={moneyFocus}
-          version={summary?.pricedAt ?? ''} hideChurn={hideChurn}
-          networkGraph={networkGraph} onTrace={onTrace} onPinWallet={onPinWallet} disabled={disabled}/>
-      </>}
-      intelligence={<>
-        <ValueOverTime analytics={analytics}/>
-        <div className="vm-viz-split">
-          <ValueSankey analytics={flowAnalytics} onSelect={group => {
-            onFilterDestination?.(group);
-            const address = group.addresses?.[0];
-            if (address) focusWallet(address);
-          }}/>
-          <TokenMix analytics={analytics}/>
-        </div>
-        <TopWallets analytics={analytics} onFocus={focusWallet}/>
-      </>}
-      evidence={<>
-        <p className="vm-status">
-          {pricingStatus(totals.pricedCount, totals.unpricedCount)}
-          {/* Value the reconciliation held back from every figure above, so the
-              coverage line never reads as if those records did not exist. */}
-          {totals.unresolvedCount > 0 && ` · ${totals.unresolvedCount} unresolved record${totals.unresolvedCount === 1 ? '' : 's'} (${formatUsd(totals.unresolvedPotentialUsd)} potential, not counted)`}
-          {totals.valuationConflictCount > 0 && ` · ${totals.valuationConflictCount} conflicting valuation${totals.valuationConflictCount === 1 ? '' : 's'} withheld`}
-        </p>
-        <ValueKpis analytics={analytics}/>
-        <p className="fw-note">Each observed leg once: the gross figure counts every observed leg once along the traced path, and value for which no further movement was retrieved is disclosed rather than counted as exits.</p>
-        {onSection && <button type="button" className="fw-detail-action" onClick={() => onSection('priced')}>Open priced transfers</button>}
-      </>}
+    {totals ? <MoneyFlowModule
+      investigationId={investigationId}
+      totals={totals}
+      bridge={totals.bridgeMetrics ?? null}
+      coverage={financialCoverage({ totals, summary })}
+      analytics={analytics}
+      analyticsChurn={analyticsChurn}
+      version={summary?.pricedAt ?? ''}
+      status={pricingStatus(totals.pricedCount, totals.unpricedCount)}
+      unresolved={{ count: totals.unresolvedCount, usd: totals.unresolvedPotentialUsd, conflicts: totals.valuationConflictCount }}
+      disabled={disabled}
+      focusRequest={moneyFocus}
+      onSection={onSection}
+      onTrace={onTrace}
+      onPinWallet={onPinWallet}
+      onFocusWallet={focusWallet}
+      onFilterDestination={onFilterDestination}
     /> : (!running && <FinancialWorkspace unpriced={<UnpricedState observed={observed} onPrice={run} running={running} disabled={disabled} onSection={onSection}/>}/>)}
 
     {message && !running && <p className="vm-note" role="status">{message}</p>}
