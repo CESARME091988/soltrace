@@ -263,7 +263,7 @@ export default function MoneyFlowExplorer({
     if (!frame) setCamera({ k: 1, x: 0, y: 0 });
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const applied = filterChips(filters, !!filters.programs).map(([label]) => label);
-    const drawn = redraw.population ?? {};
+    const drawn = redraw.view.population ?? {};
     const meta = {
       title: flow?.name || 'Money flow',
       subject: redraw.wallet,
@@ -347,12 +347,12 @@ export default function MoneyFlowExplorer({
                   <div className="mfx-population" role="status" aria-live="polite">
                     <b>{countText(model.summary.legs)}</b> legs · {countText(model.summary.directWallets)} direct wallets
                     {model.summary.contextWallets > 0 && <> · {countText(model.summary.contextWallets)} context wallets</>}
-                    {' · '}drawn: {countText(redraw.population.visibleWallets)} wallets
-                    {redraw.population.groupedWallets > 0 && ` + ${countText(redraw.population.groupedWallets)} grouped`}
-                    {redraw.population.bidirectionalInstances > 0 && ` · ${countText(redraw.population.bidirectionalInstances)} two-sided instances`}
+                    {' · '}drawn: {countText(redraw.view.population.visibleWallets)} wallets
+                    {redraw.view.population.groupedWallets > 0 && ` + ${countText(redraw.view.population.groupedWallets)} grouped`}
+                    {redraw.view.population.bidirectionalInstances > 0 && ` · ${countText(redraw.view.population.bidirectionalInstances)} two-sided instances`}
                     {' · '}{compactUsd(model.summary.usd)} visible historical value
                     {model.summary.unpricedLegs > 0 && <> · {countText(model.summary.unpricedLegs)} unpriced</>}
-                    {(redraw.represented?.internalLegs ?? 0) > 0 && <> · {countText(redraw.represented.internalLegs)} internal</>}
+                    {(redraw.view.represented?.internalLegs ?? 0) > 0 && <> · {countText(redraw.view.represented.internalLegs)} internal</>}
                     {model.scope === 'direct' && model.contextHidden > 0 && <> · {countText(model.contextHidden)} context legs hidden</>}
                     {range.from > 0 && <> · {new Date(range.from * 1000).toISOString().slice(0, 10)} → {new Date(range.to * 1000).toISOString().slice(0, 10)}</>}
                   </div>
