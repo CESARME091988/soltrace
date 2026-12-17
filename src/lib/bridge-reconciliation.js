@@ -218,13 +218,24 @@ export function scaleUnits(quantity, decimals) {
 // deposit account on its own, or being the only eligible request is circumstance,
 // never identity: none of them may establish a verified refund.
 //
-//   verified     the provider's own request id, or a provider refund record
+// A generic refund statement (a refund flag, a kind or an order type of "refund")
+// says only that a payment may be a refund. It never says which request it would
+// return, so on its own it identifies nothing and confirms nothing.
+//
+//   verified     request identity: the provider's order id, the original deposit
+//                transaction, a request-specific protocol message, or a provider
+//                refund record naming the request
 //   corroborated two independent circumstances (the deposit account returned the
-//                asset, in the deposit's own quantity), no provider confirmation
+//                asset, in the deposit's own quantity), no request identity
 //   possible     one circumstance (a returning deposit account, or the deposit's
 //                quantity inside the window)
 //   ambiguous    two requests are equally entitled to the same leg
 //   unrelated    nothing identifies the request: rejected before the ledger
+//
+// Causality is applied before any candidate reaches the ledger: a refund can
+// never precede the request it returns, and request identity never overrides
+// that. A same-second payment is ordered only by a slot both sides record;
+// without one the ordering is unknown and the candidate can never be verified.
 //
 // Only a verified refund reduces confirmed outstanding value.
 const REFUND_WINDOW_SECONDS = 900;
@@ -233,15 +244,72 @@ const RANK = { verified: 3, corroborated: 2, possible: 1 };
 
 export const REFUND_CONFIDENCE = ['verified', 'corroborated', 'possible', 'ambiguous', 'unrelated'];
 
-// A row's own statement that it is a provider refund record. Absent a provider
-// id, this is the only transaction-level evidence of a refund.
-const providerRefundOf = row => !!(
+// A row's own statement that it may be a refund: the kind of payment, never the
+// identity of the request it would return.
+export const refundClaimOf = row => !!(
   row?.refund === true
   || row?.providerRefund === true
   || row?.refundInstruction === true
   || String(row?.kind ?? '').toLowerCase() === 'refund'
   || String(row?.orderType ?? '').toLowerCase() === 'refund'
 );
+
+const providerOf = value => String(value ?? '').toLowerCase();
+const firstText = (...values) => {
+  for (const value of values) {
+    const text = String(value ?? '');
+    if (text) return text;
+  }
+  return '';
+};
+
+// Evidence that names this request, and nothing weaker. An identifier that
+// contradicts the request is evidence against it.
+export function requestLinkOf(row, request) {
+  const requestProvider = providerOf(request?.bridgeId);
+  const provider = providerOf(row?.provider ?? row?.bridgeId);
+  const orderId = firstText(row?.orderId, row?.providerOrderId);
+  const orderConflict = !!request?.orderId && !!orderId && orderId !== request.orderId;
+  if (provider && requestProvider && provider !== requestProvider) return { conflict: 'provider' };
+  if (orderConflict) return { conflict: 'order' };
+  if (request?.orderId && orderId === request.orderId) {
+    return { kind: 'order', basis: `the provider order ${orderId}` };
+  }
+  const depositRef = firstText(row?.refundOfSignature, row?.originalSignature, row?.depositSignature);
+  if (depositRef && depositRef === String(request?.signature ?? '')) {
+    return { kind: 'deposit', basis: `the original deposit transaction ${depositRef.slice(0, 12)}` };
+  }
+  const namesRequest = record => {
+    if (!record || typeof record !== 'object') return false;
+    const ref = firstText(record.requestSignature, record.depositSignature);
+    if (ref && ref === String(request?.signature ?? '')) return true;
+    return !!request?.orderId && firstText(record.orderId) === request.orderId;
+  };
+  if (namesRequest(row?.protocolMessage ?? row?.message)) {
+    return { kind: 'protocol', basis: 'a request-specific protocol message' };
+  }
+  const record = row?.providerRefundRecord ?? null;
+  if (namesRequest(record)) {
+    const recordProvider = providerOf(record.provider);
+    if (!recordProvider || !requestProvider || recordProvider === requestProvider) {
+      return { kind: 'record', basis: 'a provider refund record naming this request' };
+    }
+  }
+  return null;
+}
+
+// 'after' | 'unknown' | 'before', from the timestamps, then a slot both sides
+// record. A timestamp missing on either side establishes no order at all.
+export function refundOrderingOf(row, request) {
+  const time = Number(row?.block_time) || 0;
+  const at = Number(request?.time) || 0;
+  if (!time || !at) return 'unknown';
+  if (time !== at) return time > at ? 'after' : 'before';
+  const slot = row?.slot == null ? null : Number(row.slot);
+  const atSlot = request?.slot == null && request?.hop?.slot == null ? null : Number(request?.slot ?? request?.hop?.slot);
+  if (Number.isFinite(slot) && Number.isFinite(atSlot) && slot !== atSlot) return slot > atSlot ? 'after' : 'before';
+  return 'unknown';
+}
 
 export function refundCandidates({ request, rows, wallet }) {
   const deposit = request.deposit;
@@ -253,30 +321,43 @@ export function refundCandidates({ request, rows, wallet }) {
     .filter(row => (row.direction ?? directionOf(row, wallet)) === 'in')
     .filter(row => String(row.signature ?? '') !== request.signature)
     .map(row => {
+      const link = requestLinkOf(row, request);
+      // A contradicting identifier is evidence against, not a missing attribute:
+      // it blocks every weaker fallback outright.
+      if (link?.conflict) return null;
+      // Causality comes first. A payment that precedes the request it would
+      // return is never a refund of it, whatever identifier it carries.
+      const ordering = refundOrderingOf(row, request);
+      if (ordering === 'before') return null;
       const quantity = quantityOf(row);
-      const orderId = String(row.orderId ?? '');
-      // A provider id that contradicts the request is evidence against, not a
-      // missing attribute: it blocks every weaker fallback outright.
-      if (request.orderId && orderId && orderId !== request.orderId) return null;
-      const orderMatch = !!request.orderId && orderId === request.orderId;
-      const providerRefund = providerRefundOf(row);
       const accountMatch = !!deposit.account && String(row.from_address ?? '') === deposit.account;
       const quantityMatch = sameQuantity(quantity, target, REFUND_TOLERANCE);
       const time = Number(row.block_time) || 0;
-      const inWindow = time >= at && time <= at + REFUND_WINDOW_SECONDS;
-      // Evidence that identifies the request. Circumstances do not qualify.
-      const identified = orderMatch || providerRefund || accountMatch;
-      // Without identity a transfer is a candidate only when its quantity answers
-      // the deposit inside the window. Otherwise it is unrelated and never enters
-      // the ledger at all, so it can never be credited to a request.
-      if (!identified && !(quantityMatch && inWindow)) return null;
-      // Circumstantial evidence also has to be timely. A provider id or a provider
-      // refund record does not: a delayed refund is still that request's refund.
-      if (!orderMatch && !providerRefund && !inWindow) return null;
-      const confidence = orderMatch || providerRefund
-        ? 'verified'
-        : (accountMatch && quantityMatch ? 'corroborated' : 'possible');
-      return { row, locator: transferLocator(row), quantity, confidence, orderId, orderMatch, providerRefund, accountMatch, quantityMatch };
+      const inWindow = !!time && !!at && time >= at && time <= at + REFUND_WINDOW_SECONDS;
+      // Without request identity a transfer is a candidate only on circumstance
+      // that is also timely: the deposit's own quantity, or the deposit account
+      // returning the asset, inside the window. Anything else is unrelated and
+      // never enters the ledger at all, so it can never be credited to a request.
+      if (!link && !((accountMatch || quantityMatch) && inWindow)) return null;
+      // Request identity survives a delay, so a confirmed late refund is still
+      // that request's refund. An ordering that cannot be established confirms
+      // nothing: the candidate stays possible and is disclosed as such.
+      const stated = link ? 'verified' : (accountMatch && quantityMatch ? 'corroborated' : 'possible');
+      const confidence = stated === 'verified' && ordering !== 'after' ? 'possible' : stated;
+      return {
+        row,
+        locator: transferLocator(row),
+        quantity,
+        confidence,
+        link: link?.kind ?? '',
+        linkBasis: link?.basis ?? '',
+        ordering,
+        refundClaim: refundClaimOf(row),
+        orderId: firstText(row.orderId, row.providerOrderId),
+        orderMatch: link?.kind === 'order',
+        accountMatch,
+        quantityMatch,
+      };
     })
     .filter(Boolean)
     .sort((a, b) => (RANK[b.confidence] - RANK[a.confidence])
@@ -500,6 +581,8 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
       candidates,
       signature: hop.signature,
       time: hop.time,
+      // The slot orders a same-second payment against its request.
+      slot: hop.slot ?? null,
       direction: hop.direction,
       orderId: hop.bridgeOrderId ?? hop.order?.id ?? '',
       bridgeId: hop.bridgeId,
@@ -557,6 +640,7 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
       bridgeName: hop.bridgeName,
       signature: hop.signature,
       time: hop.time,
+      slot: skeleton.slot,
       direction: hop.direction,
       orderId: skeleton.orderId,
       funding: legs[0]
