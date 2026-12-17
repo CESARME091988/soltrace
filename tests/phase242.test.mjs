@@ -258,9 +258,9 @@ await test('15. TraceReport ranks from the historical payload and passes its sco
 await test('16. the compact list and TRACE carry all four directions', () => {
   const bars = read('src/components/trace/overview/CounterpartyBars.jsx');
   assert.match(bars, /DIRECTION_LABELS/);
-  assert.match(bars, /row\.inCount\} in · \{row\.outCount\} out/);
+  assert.match(bars, /row\.inCount\)\} in · \{count\(row\.outCount\)\} out/);
   assert.match(bars, /value moved each way/);
-  assert.match(bars, /Other \{other\.peers\} counterpart/);
+  assert.match(bars, /Other \{count\(other\.peers\)\} counterpart/);
   assert.match(bars, /ov-peer-foot/);
   assert.match(bars, /View all counterparties/);
   assert.match(bars, /not valued/, 'an unpriced peer is not printed as $0');

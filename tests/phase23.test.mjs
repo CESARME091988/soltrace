@@ -90,7 +90,7 @@ await test('2. the strip prints seven scoped figures, each with a full name', ()
   }
   for (const [, , , full] of rows(items)) assert.ok(full && full.length > 0, 'each figure carries its full label');
   assert.equal(item(items, 'Direct wallets')[3], 'Direct counterparties');
-  assert.equal(item(items, 'Transactions')[3], 'Transactions involving this wallet');
+  assert.equal(item(items, 'Transactions')[3], 'Subject transactions: the ones involving this wallet');
   assert.match(item(items, 'Classified exits')[3], /retained counterparties/);
   assert.ok(labels.every(label => label.length <= 16), 'no heading is long enough to truncate');
 });

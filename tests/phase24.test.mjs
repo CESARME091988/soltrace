@@ -97,7 +97,7 @@ await test('5. value movement reads the existing priced totals', () => {
   assert.equal(value.net, 1500);
   assert.equal(value.exchanges, 900);
   assert.equal(value.bridges, 100);
-  assert.equal(value.coverage, 67, 'coverage is priced over priced + unpriced');
+  assert.equal(value.coverage, 66.67, 'coverage is priced over priced + unpriced, decimals kept');
   assert.equal(value.comparable, 3500, 'shares use the priced total as their denominator');
 });
 
