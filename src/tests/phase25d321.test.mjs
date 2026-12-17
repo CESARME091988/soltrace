@@ -122,7 +122,7 @@ test('financial value is conserved through grouping', () => {
 });
 
 test('a movement inside one group is disclosed as internal, not drawn as a flow', () => {
-  const model = build();
+  const model = build({ filters: { ...initialFilters(), scope: 'context' } });
   assert.ok(model.view.internal.length > 0);
   const ids = new Set(model.view.edges.map(edge => edge.id));
   for (const entry of model.view.internal) assert.ok(!ids.has(`${entry.nodeId}>${entry.nodeId}`));
@@ -185,9 +185,13 @@ test('ribbons are closed shapes whose width carries the value', () => {
 
 test('clearing the dates keeps the whole population', () => {
   const cleared = build({ filters: { ...initialFilters(), from: null, to: null } });
-  assert.equal(cleared.legs.length, population().length);
+  // The date filter is a filter, so it is measured on the whole eligible
+  // population; the direct scope is a display choice made later.
+  assert.equal(cleared.allLegs.length, population().length);
+  assert.equal(cleared.legs.length, cleared.allLegs.length - cleared.contextHidden);
   const ranged = build({ filters: { ...initialFilters(), from: 1010, to: 1020 } });
-  assert.ok(ranged.legs.length < population().length);
+  assert.ok(ranged.summary.filteredOut > 0, 'a date range excludes legs');
+  assert.ok(ranged.allLegs.length - ranged.summary.filteredOut < population().length);
 });
 
 test('playback reconstructs only the legs that had settled', () => {

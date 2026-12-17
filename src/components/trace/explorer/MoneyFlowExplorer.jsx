@@ -31,7 +31,7 @@ const LEGEND = [
 // data, requests a price or writes an investigation.
 export default function MoneyFlowExplorer({
   investigationId, enabled, focusRequest, onTrace, onPinWallet, disabled, version, hideChurn = true,
-  onChurnChange, onSelectAddress,
+  onChurnChange, onSelectAddress, basisLabel = '',
 }) {
   const fetchFlow = useServerFn(getMoneyFlow);
   const query = useQuery({
@@ -111,9 +111,9 @@ export default function MoneyFlowExplorer({
     return buildExplorerModel({
       legs: flow.legs, wallet: flow.wallet, labels: labels_, filters,
       density, metric, width: size.width || 900, height: size.height || 460, asset: filters.asset,
-      promote: promoted,
+      promote: promoted, basisLabel,
     });
-  }, [flow, labels_, filters, density, metric, size.width, size.height, promoted]);
+  }, [flow, labels_, filters, density, metric, size.width, size.height, promoted, basisLabel]);
 
   const redraw = model;
 
@@ -332,19 +332,29 @@ export default function MoneyFlowExplorer({
           </div>
             : !redraw ? <p className="mfx-hint">Nothing to map.</p>
                 : <>
+                  <div role="group" aria-label="Flow scope" style={{ display: 'flex', gap: 4, padding: '0 2px 6px' }}>
+                    {[['direct', 'Direct flow'], ['context', 'Expanded context']].map(([id, label]) => <button key={id} type="button"
+                      onClick={() => setFilters(current => ({ ...current, scope: id }))}
+                      style={{
+                        border: `1px solid ${model.scope === id ? '#14e8b5' : '#263449'}`,
+                        borderRadius: 6, padding: '6px 10px', cursor: 'pointer',
+                        font: '500 11px/1 "Inter", Arial, sans-serif',
+                        background: model.scope === id ? '#14e8b5' : '#0b1120',
+                        color: model.scope === id ? '#080b14' : '#94a3b8',
+                      }}>{label}</button>)}
+                  </div>
+
                   <div className="mfx-population" role="status" aria-live="polite">
-                    <b>{countText(model.summary.legs)}</b> of {countText(model.allLegs.length)} reconciled transfer legs
-                    {' · '}{countText(model.summary.direct)} direct counterparties
-                    {model.summary.context > 0 && <> · {countText(model.summary.context)} transaction-context wallets</>}
-                    {' · drawn: '}{countText(model.summary.subject)} subject
-                    {(redraw.population?.shown ?? 0) > 0 && ` + ${countText(redraw.population.shown)} named wallets`}
-                    {(redraw.population?.otherNodes ?? 0) > 0 && ` + ${countText(redraw.population.otherNodes)} Other groups (${countText(redraw.population.grouped)} wallets)`}
-                    {model.summary.filteredOut > 0 && <> · {countText(model.summary.filteredOut)} filtered out</>}
+                    <b>{countText(model.summary.legs)}</b> legs · {countText(model.summary.directWallets)} direct wallets
+                    {model.summary.contextWallets > 0 && <> · {countText(model.summary.contextWallets)} context wallets</>}
+                    {' · '}drawn: {countText(redraw.population.visibleWallets)} wallets
+                    {redraw.population.groupedWallets > 0 && ` + ${countText(redraw.population.groupedWallets)} grouped`}
+                    {redraw.population.bidirectionalInstances > 0 && ` · ${countText(redraw.population.bidirectionalInstances)} two-sided instances`}
                     {' · '}{compactUsd(model.summary.usd)} visible historical value
-                    {model.summary.unpricedLegs > 0 && <> · {countText(model.summary.unpricedLegs)} unpriced legs</>}
-                    {(redraw.represented?.internalLegs ?? 0) > 0 && <> · {countText(redraw.represented.internalLegs)} internal group movements</>}
-                    {range.from > 0 && <> · {new Date(range.from * 1000).toISOString().slice(0, 10)} → {new Date(range.to * 1000).toISOString().slice(0, 10)} UTC</>}
-                    {model.mode === 'relationship' && <> · minimum applies to the aggregated relationship</>}
+                    {model.summary.unpricedLegs > 0 && <> · {countText(model.summary.unpricedLegs)} unpriced</>}
+                    {(redraw.represented?.internalLegs ?? 0) > 0 && <> · {countText(redraw.represented.internalLegs)} internal</>}
+                    {model.scope === 'direct' && model.contextHidden > 0 && <> · {countText(model.contextHidden)} context legs hidden</>}
+                    {range.from > 0 && <> · {new Date(range.from * 1000).toISOString().slice(0, 10)} → {new Date(range.to * 1000).toISOString().slice(0, 10)}</>}
                   </div>
 
                   {!usdAvailable && <p className="mfx-note">

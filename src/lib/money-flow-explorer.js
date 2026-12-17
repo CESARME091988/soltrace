@@ -46,10 +46,13 @@ const num = (value, fallback = 0) => (numeric(value) ? Number(value) : fallback)
 // The initial filter state of a freshly opened investigation. The component
 // starts from exactly this object, and the regression tests start from it too,
 // so the first render and the tests can never drift apart.
-export const initialFilters = ({ includeChurn = false } = {}) => ({
+export const initialFilters = ({ includeChurn = false, scope = 'direct' } = {}) => ({
   mode: 'individual', minIndividual: 0, minRelationship: 0, asset: '', search: '',
   directions: ['in', 'out'], price: ['exact', 'nearest', 'unpriced'],
   entities: false, bridge: false, churn: !!includeChurn, flash: false, from: null, to: null,
+  // Direct flow is the default: only movements with a real subject endpoint.
+  // Expanded context adds the eligible transaction-context relationships.
+  scope,
 });
 
 export function legDirection(leg, wallet) {
@@ -187,7 +190,7 @@ export function filterPopulation(legs, filters = {}, wallet, labels = null) {
     legs: kept,
     excluded: {
       count: excluded.count,
-      usd: Math.round(excluded.usd * 100) / 100,
+      usd: excluded.usd,
       unpriced: excluded.unpriced,
       wallets: excluded.wallets.size,
       reasons: excluded.reasons,
@@ -284,7 +287,8 @@ export function aggregate(legs, wallet) {
   // timestamps therefore replay in the same order on every run.
   for (const edge of edges.values()) {
     edge.events.sort((a, b) => (a.time - b.time) || a.id.localeCompare(b.id));
-    edge.usd = Math.round(edge.usd * 100) / 100;
+    // Financial precision is preserved through aggregation. Rounding here would
+    // make ten legs of $100.004 sum to $1,000.00 instead of $1,000.04.
     edge.tokens = [...edge.tokens.values()].sort((a, b) => b.usd - a.usd);
   }
   for (const entry of nodes.values()) {
@@ -292,9 +296,7 @@ export function aggregate(legs, wallet) {
     else if (entry.inUsd > 0 && entry.outUsd > 0) entry.direction = 'bidirectional';
     else if (entry.inUsd > 0) entry.direction = 'in';
     else if (entry.outUsd > 0) entry.direction = 'out';
-    entry.totalUsd = Math.round((entry.inUsd + entry.outUsd) * 100) / 100;
-    entry.inUsd = Math.round(entry.inUsd * 100) / 100;
-    entry.outUsd = Math.round(entry.outUsd * 100) / 100;
+    entry.totalUsd = entry.inUsd + entry.outUsd;
     entry.transactionCount = entry.transactions.size;
   }
 
@@ -359,7 +361,7 @@ export function rankPaths(edges, { wallet, maxDepth = 4, budget = 800 } = {}) {
         id: `path:${trail.map(edge => edge.id).join('|')}`,
         edgeIds: trail.map(edge => edge.id),
         nodeIds: [wallet, ...trail.map(edge => edge.target)],
-        usd: Math.round(value * 100) / 100,
+        usd: value,
         hops: trail.length,
         start: Math.min(...trail.map(edge => edge.first || 0)) || 0,
         end: Math.max(...trail.map(edge => edge.last || 0)) || 0,
@@ -432,7 +434,7 @@ export function densityPlan(nodes, { mode = 'smart', metric = 'usd', capacity = 
       column,
       members: rest.map(node => node.id),
       wallets: rest.length,
-      usd: Math.round(rest.reduce((sum, node) => sum + (node.totalUsd ?? 0), 0) * 100) / 100,
+      usd: rest.reduce((sum, node) => sum + (node.totalUsd ?? 0), 0),
       count: rest.reduce((sum, node) => sum + (node.count ?? 0), 0),
       transactions: rest.reduce((sum, node) => sum + (node.transactionCount ?? 0), 0),
       unpriced: rest.reduce((sum, node) => sum + (node.unpriced ?? 0), 0),
@@ -637,6 +639,15 @@ export function hitTest(view, point, tolerance = 6) {
   if (!view) return null;
   let best = null;
   for (const node of view.nodes) {
+    // A financial entity is a block, so it is hit as a block, not as a dot.
+    if (node.block) {
+      const box = node.block;
+      if (point.x >= box.x - tolerance && point.x <= box.x + box.w + tolerance
+        && point.y >= box.y - tolerance && point.y <= box.y + box.h + tolerance) {
+        if (!best) best = { kind: 'node', id: node.id, node, score: 0 };
+      }
+      continue;
+    }
     const distance = Math.hypot(node.x - point.x, node.y - point.y);
     if (distance <= node.r + tolerance) {
       const score = distance - node.r;
@@ -696,12 +707,12 @@ export function playbackAt(edges, cursor, { wallet } = {}) {
       touch(event.from).count += 1;
       touch(event.to).count += 1;
     }
-    if (edgeCount) byEdge.set(edge.id, { usd: Math.round(edgeUsd * 100) / 100, count: edgeCount });
+    if (edgeCount) byEdge.set(edge.id, { usd: edgeUsd, count: edgeCount });
     count += edgeCount;
   }
   return {
     cursor,
-    usd: Math.round(usd * 100) / 100,
+    usd,
     count,
     untimed,
     byEdge,
@@ -739,18 +750,20 @@ export function pricingState(legs) {
   return 'priced';
 }
 
-export function populationSummary(legs, { edges, nodes, plan, excluded, priced } = {}) {
+export function populationSummary(legs, { edges, nodes, plan, excluded, priced, eligible } = {}) {
   const wallet = plan?.subject?.id ?? '';
   const pricedLegs = legs.filter(leg => leg.priced);
   const usd = pricedLegs.reduce((sum, leg) => sum + (leg.usd ?? 0), 0);
   const assets = new Set(legs.map(leg => leg.mint).filter(Boolean));
 
   // Three different populations, named separately: the subject, the wallets it
-  // exchanged with directly, and the accounts that only appear as context.
+  // exchanged with directly, and the accounts that only appear as context. The
+  // wallet counters describe the whole eligible population, so a display scope
+  // never changes who the investigation is about.
   const direct = new Set();
   const context = new Set();
   const programs = new Set();
-  for (const leg of legs) {
+  for (const leg of eligible ?? legs) {
     if (!leg.from || !leg.to) continue;
     const touches = leg.from === wallet || leg.to === wallet;
     const other = leg.from === wallet ? leg.to : leg.to === wallet ? leg.from : null;
@@ -765,8 +778,14 @@ export function populationSummary(legs, { edges, nodes, plan, excluded, priced }
     }
   }
   const contextOnly = [...context].filter(id => !direct.has(id));
+  const unique = new Set([...direct, ...contextOnly]);
 
   return {
+    // Unique canonical wallets, counted once each, apart from the visual
+    // instances the map draws.
+    uniqueWallets: unique.size,
+    directWallets: direct.size,
+    contextWallets: contextOnly.length,
     legs: legs.length,
     pricedLegs: pricedLegs.length,
     unpricedLegs: legs.length - pricedLegs.length,
@@ -781,7 +800,7 @@ export function populationSummary(legs, { edges, nodes, plan, excluded, priced }
     otherNodes: plan?.groups?.length ?? 0,
     filteredOut: excluded?.count ?? 0,
     filteredOutUsd: excluded?.usd ?? 0,
-    usd: Math.round(usd * 100) / 100,
+    usd,
     assets: assets.size,
     from: legs.reduce((min, leg) => (leg.time && (!min || leg.time < min) ? leg.time : min), 0),
     to: legs.reduce((max, leg) => (leg.time > max ? leg.time : max), 0),
@@ -794,10 +813,22 @@ export function populationSummary(legs, { edges, nodes, plan, excluded, priced }
 
 // One call for the whole chain, so every surface in the explorer reads the same
 // model. Nothing here fetches, prices or persists anything.
-export function buildExplorerModel({ legs, wallet, labels, filters, density, metric, width, height, asset, promote = [] }) {
+export function buildExplorerModel({ legs, wallet, labels, filters, density, metric, width, height, asset, promote = [], basisLabel = '' }) {
   const normalized = normalizeLegs(legs, wallet);
   const filtered = filterPopulation(normalized, filters, wallet, labels);
   const graph = aggregate(filtered.legs, wallet);
+  // The direct scope draws only movements with a real subject endpoint. The
+  // context legs stay in the investigation, counted and disclosed, and the
+  // expanded scope draws them.
+  // An explicit direct scope draws only subject movements; anything else keeps
+  // the whole eligible population, so a caller that omits the scope sees all of it.
+  const scope = filters?.scope === 'direct' ? 'direct' : 'context';
+  const scoped = scope === 'direct'
+    ? filtered.legs.filter(leg => leg.from === wallet || leg.to === wallet)
+    : filtered.legs;
+  const drawEdges = scope === 'direct'
+    ? graph.edges.filter(edge => edge.source === wallet || edge.target === wallet)
+    : graph.edges;
   const capacity = Math.max(6, Math.round(((height || 420) - 68) / 62));
   const base = densityPlan(graph.nodes, { mode: density, metric, capacity });
   // A wallet promoted out of an Other group is drawn, and its group keeps the
@@ -814,16 +845,18 @@ export function buildExplorerModel({ legs, wallet, labels, filters, density, met
       return { ...base, shown, groups, grouped: groups.reduce((sum, group) => sum + group.wallets, 0) };
     })()
     : base;
-  const ranked = rankPaths(graph.edges, { wallet });
+  const ranked = rankPaths(drawEdges, { wallet });
   // The drawn map projects every eligible edge onto its visual representative,
   // so a grouped wallet's value is drawn as an Other ribbon instead of dropped.
   const view = layoutFlow({
-    wallet, nodes: graph.nodes, edges: graph.edges, plan, labels, width, height, metric, asset,
+    wallet, nodes: graph.nodes, edges: drawEdges, plan, labels, width, height, metric, asset, basisLabel,
   });
-  const playback = playbackStops(graph.edges);
+  const playback = playbackStops(drawEdges);
   return {
     wallet,
-    legs: filtered.legs,
+    legs: scoped,
+    scope,
+    contextHidden: filtered.legs.length - scoped.length,
     allLegs: normalized,
     excluded: filtered.excluded,
     mode: filtered.mode,
@@ -835,9 +868,9 @@ export function buildExplorerModel({ legs, wallet, labels, filters, density, met
     view,
     stops: playback.stops,
     untimed: playback.untimed,
-    summary: populationSummary(filtered.legs, {
-      edges: graph.edges, nodes: graph.nodes, plan, excluded: filtered.excluded,
-      priced: filtered.legs.some(leg => leg.priced),
+    summary: populationSummary(scoped, {
+      edges: drawEdges, nodes: graph.nodes, plan, excluded: filtered.excluded,
+      priced: scoped.some(leg => leg.priced), eligible: filtered.legs,
     }),
   };
 }

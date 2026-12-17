@@ -102,7 +102,11 @@ export function buildMoneyFlow(rows, {
 }) {
   // A leg the reconciliation attached to a bridge request is a bridge leg even
   // when the account it landed in carries no label.
-  const { rows: unique, churn, churnInfo } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor, bridge?.byLocator ?? null));
+  // The map classifies exits with the same contract as the analytics: the bridge
+  // hops AND the verified refund locators. A verified refund is never an exit.
+  const { rows: unique, churn, churnInfo } = prepareRows(rows, wallet, exitFinder(
+    labelFor, bridgeNameFor, bridge?.byLocator ?? null, bridge?.refundLocators ?? null,
+  ));
   const mints = new Set();
   for (const row of unique) if (row.mint) mints.add(row.mint);
 

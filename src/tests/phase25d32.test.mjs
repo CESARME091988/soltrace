@@ -276,8 +276,8 @@ await test('connection geometry follows the underlying transfer in both directio
   assert.equal(edge.target, 'PeerA');
   assert.equal(edge.from.address, W, 'the source is the visual representative of the sender');
   assert.equal(edge.to.address, 'PeerA', 'the target is the visual representative of the recipient');
-  assert.ok(Math.abs(Math.hypot(edge.points[0].x - edge.from.x, edge.points[0].y - edge.from.y) - edge.from.r) < 0.01, 'the path starts on the sender');
-  assert.ok(Math.abs(Math.hypot(edge.points[3].x - edge.to.x, edge.points[3].y - edge.to.y) - edge.to.r) < 0.01, 'and ends on the receiver');
+  assert.equal(edge.points[0].x, edge.from.block.x + edge.from.block.w, 'the path starts on the sender block edge');
+  assert.equal(edge.points[3].x, edge.to.block.x, 'and ends on the receiver block edge');
   assert.ok(edge.points[3].x > edge.points[0].x, 'a forward transfer runs left to right');
 
   // An inbound transfer still starts at its own sender and ends at the receiver.
@@ -285,8 +285,8 @@ await test('connection geometry follows the underlying transfer in both directio
   const back = inbound.view.edges[0];
   assert.equal(back.source, 'PeerB');
   assert.equal(back.target, W);
-  assert.ok(Math.abs(Math.hypot(back.points[0].x - back.from.x, back.points[0].y - back.from.y) - back.from.r) < 0.01, 'starts on the sender');
-  assert.ok(Math.abs(Math.hypot(back.points[3].x - back.to.x, back.points[3].y - back.to.y) - back.to.r) < 0.01, 'ends on the receiver');
+  assert.equal(back.points[0].x, back.from.block.x + back.from.block.w, 'starts on the sender block edge');
+  assert.equal(back.points[3].x, back.to.block.x, 'ends on the receiver block edge');
 });
 
 await test('a return movement keeps its direction, stays in bounds and stays selectable', () => {
@@ -294,7 +294,7 @@ await test('a return movement keeps its direction, stays in bounds and stays sel
     leg({ signature: 'f1', to: 'Mid', usd: 500 }),
     leg({ signature: 'f2', from: 'Mid', to: 'End', usd: 400 }),
     leg({ signature: 'b1', from: 'End', to: 'Mid', usd: 100 }),
-  ]);
+  ], { filters: { scope: 'context' } });
   const backward = looped.view.edges.find(edge => edge.source === 'End' && edge.target === 'Mid');
   assert.ok(backward, 'the return transfer is drawn');
   assert.equal(backward.from.address, 'End', 'its sender is the wallet that sent it');

@@ -100,7 +100,9 @@ export default function FlowCanvas({
     return related.has(id) ? 0.85 : 0.12;
   };
 
-  const labelById = new Map(view.labels.map(label => [label.id, label]));
+  // Labels are keyed by the visual instance, not by the wallet: a bidirectional
+  // counterparty has two instances and each keeps its own block.
+  const labelByKey = new Map(view.labels.map(label => [label.key ?? label.id, label]));
 
   return <div className="mfx-canvas-host" ref={hostRef}>
     <svg
@@ -172,19 +174,21 @@ export default function FlowCanvas({
 
         {view.nodes.map(node => {
           const tone = nodeTone(node);
-          const live = nodeLive(node);
-          const value = node.subject
-            ? (live ? live.inUsd + live.outUsd : (node.inUsd ?? 0) + (node.outUsd ?? 0))
-            : live ? live.inUsd + live.outUsd : node.totalUsd ?? 0;
-          const label = labelById.get(node.id);
+          const label = labelByKey.get(node.key);
+          const block = node.block;
           const active = selectedNode === node.id || (!!selectedAddress && node.address === selectedAddress);
-          const showLabel = showLabels && (label?.visible || active);
-          return <g key={node.key ?? node.id} opacity={alpha('node', node.id)}
+          const lines = node.lines ?? label?.lines ?? [];
+          const toneOfLine = line => (line.tone === 'in' ? '#14e8b5'
+            : line.tone === 'out' ? '#f05268'
+              : line.tone === 'context' ? '#38bdf8'
+                : line.tone === 'address' ? '#8fa3bb'
+                  : line.tone === 'meta' ? '#7c8ba1' : '#e6edf7');
+          return <g key={node.key} opacity={alpha('node', node.id)}
             className="mfx-node"
             role="button"
             tabIndex={0}
             aria-label={`${node.subject ? 'Subject wallet' : node.other ? 'Grouped wallets' : 'Wallet'} ${node.id || node.label || ''}`}
-            style={{ cursor: node.other ? 'pointer' : 'pointer' }}
+            style={{ cursor: 'pointer' }}
             onPointerDown={event => event.stopPropagation()}
             onClick={event => { event.stopPropagation(); onSelect?.({ kind: node.other ? 'group' : 'node', id: node.id, node }); }}
             onKeyDown={event => {
@@ -193,27 +197,28 @@ export default function FlowCanvas({
                 onSelect?.({ kind: node.other ? 'group' : 'node', id: node.id, node });
               }
             }}>
-            {node.subject && <>
-              <circle cx={node.x} cy={node.y} r={node.r + 13} fill="#14e8b5" opacity="0.1" />
-              <circle cx={node.x} cy={node.y} r={node.r + 7} fill="none" stroke="#14e8b5" strokeOpacity="0.55" strokeWidth="1.2" />
-              <circle cx={node.x} cy={node.y} r={node.r} fill="url(#mfx-subject)" filter="url(#mfx-glow)" />
-            </>}
-            {!node.subject && <circle cx={node.x} cy={node.y} r={node.r}
-              fill={node.other ? '#0b1120' : tone} fillOpacity={node.other ? 1 : 0.82}
-              stroke={active ? '#ffffff' : tone} strokeWidth={active ? 2.4 : 1.2}
-              strokeDasharray={node.other ? '3 3' : undefined} />}
-            {active && <circle cx={node.x} cy={node.y} r={node.r + 5} fill="none" stroke="#ffffff" strokeOpacity="0.8" strokeWidth="1.4" />}
-            {showLabel && <text x={label.x} y={label.y} textAnchor={label.anchor}
-              fill={node.subject ? '#eafff9' : '#e6edf7'} fontSize={node.subject ? 13.5 : 12.5}
-              fontFamily={node.subject ? UI : MONO} fontWeight={node.subject ? 600 : 500}
-              stroke="#080b14" strokeWidth="3.4" paintOrder="stroke">
-              {label.text}
-            </text>}
-            {showLabel && label.value && <text x={label.x} y={label.y + 13} textAnchor={label.anchor}
-              fill={value > 0 || playback ? '#9fb0c6' : '#64748b'} fontSize="10.5" fontFamily={MONO}
-              stroke="#080b14" strokeWidth="3" paintOrder="stroke">
-              {playback ? valueText(node, value) : label.value}
-            </text>}
+            {node.subject && <rect x={block.x - 6} y={block.y - 6} width={block.w + 12} height={block.h + 12}
+              rx="10" fill="#14e8b5" opacity="0.1" />}
+            <rect x={block.x} y={block.y} width={block.w} height={block.h} rx="6"
+              fill={node.other ? '#0b1120' : '#0d1726'} fillOpacity={node.other ? 0.88 : 0.94}
+              stroke={active ? '#ffffff' : tone}
+              strokeOpacity={active ? 0.95 : node.subject ? 0.8 : 0.4}
+              strokeWidth={active ? 1.8 : 1}
+              strokeDasharray={node.other ? '4 3' : undefined} />
+            <rect x={block.x} y={block.y} width="3.5" height={block.h} rx="1.75"
+              fill={tone} fillOpacity={node.other ? 0.65 : 0.9} />
+            {showLabels && lines.map((line, index) => <text
+              key={`${node.key}:${index}`}
+              x={block.x + 11}
+              y={block.y + 12 + index * 14}
+              fill={toneOfLine(line)}
+              fontSize={line.tone === 'name' ? 12.5 : line.tone === 'address' ? 10.5 : line.tone === 'meta' ? 10 : 13}
+              fontWeight={line.tone === 'name' ? 600 : line.tone === 'amount' ? 500 : 400}
+              fontFamily={line.tone === 'name' ? UI : MONO}>
+              {line.text}
+            </text>)}
+            {active && <rect x={block.x - 3} y={block.y - 3} width={block.w + 6} height={block.h + 6}
+              rx="8" fill="none" stroke="#ffffff" strokeOpacity="0.75" strokeWidth="1.4" />}
           </g>;
         })}
       </g>

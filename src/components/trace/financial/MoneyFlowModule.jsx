@@ -108,6 +108,7 @@ export default function MoneyFlowModule({
         onPinWallet={onPinWallet}
         onChurnChange={setChartChurn}
         onSelectAddress={setSelected}
+        basisLabel={excludesRoundTrips ? 'Round trips excluded' : 'All movements'}
       />
     </div>
 
