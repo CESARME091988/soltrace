@@ -242,9 +242,12 @@
   font-size: 11px;
   letter-spacing: 0.02em;
   color: #94a3b8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* A heading wraps instead of being clipped: the figures are named "Gross
+     transfer volume" and "Classified outbound value", and an ellipsis would hide
+     part of the name the reader needs to tell one figure from another. */
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.25;
 }
 
 .ws-kpi dd {

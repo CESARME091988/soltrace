@@ -214,7 +214,11 @@ const shareCard = read('src/components/trace/ValueShareCard.jsx');
 await test('14. the dictionary states scope and heuristic limits', () => {
   assert.doesNotMatch(metrics, /never came back/i);
   assert.match(metrics, /no corresponding return was observed/i);
-  assert.match(metrics, /A heuristic classification, not proof/i);
+  // The round-trip figure states its own basis and its own limit: a match of size
+  // and timing is a heuristic, never proof of a flash loan.
+  assert.match(metrics, /A match of size and timing is not proof/i);
+  assert.match(metrics, /only a recorded flash instruction raises a match to verified flash-loan activity/i);
+  assert.match(metrics, /label: 'Suspected round trips'/);
   assert.match(metrics, /Observed priced outflows exceeded observed priced inflows/i);
   assert.match(metrics, /counterparties for which no further movement was retrieved/i);
 });
@@ -222,7 +226,8 @@ await test('14. the dictionary states scope and heuristic limits', () => {
 await test('15. the priced surfaces carry the same bounded language', () => {
   assert.doesNotMatch(movedCard, /never came back/i);
   assert.doesNotMatch(movedCard, /the same funds cycling/i);
-  assert.match(movedCard, /no corresponding return observed/i);
+  assert.match(movedCard, /no further movement was retrieved/i, 'a non-return is stated as an observation');
+  assert.match(movedCard, /disclosed rather than counted as exits/i, 'and disclosed, never counted as an exit');
   assert.match(movedCard, /each observed leg once/i);
   assert.doesNotMatch(shareCard, /same funds/i);
   assert.match(shareCard, /No matching return movement observed/);

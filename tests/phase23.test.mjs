@@ -85,14 +85,22 @@ await test('1b. the frame measures itself once, without chasing scroll', () => {
 await test('2. the strip prints seven scoped figures, each with a full name', () => {
   const items = mod.kpiPrimary(metrics, priced);
   const labels = rows(items).map(([label]) => label);
-  for (const label of ['Transactions', 'Direct wallets', 'Assets', 'Gross flow', 'Net outflow', 'Classified exits', 'Price coverage']) {
+  for (const label of ['Transactions', 'Direct wallets', 'Assets', 'Gross transfer volume', 'Net outflow', 'Classified outbound value', 'Price coverage']) {
     assert.ok(labels.includes(label), `${label} is a visible heading`);
   }
   for (const [, , , full] of rows(items)) assert.ok(full && full.length > 0, 'each figure carries its full label');
   assert.equal(item(items, 'Direct wallets')[3], 'Direct counterparties');
   assert.equal(item(items, 'Transactions')[3], 'Subject transactions: the ones involving this wallet');
-  assert.match(item(items, 'Classified exits')[3], /retained counterparties/);
-  assert.ok(labels.every(label => label.length <= 16), 'no heading is long enough to truncate');
+  assert.match(item(items, 'Classified outbound value')[3], /retained counterparties/);
+  // A heading longer than its column used to be clipped with an ellipsis, which
+  // hid part of the name. The strip wraps instead, so every heading stays
+  // readable in full, and the full label is also its accessible name.
+  const css = read('src/components/trace/workspace/workspace.css');
+  const heading = css.match(/\.ws-kpi dt\s*\{[^}]*\}/)?.[0] ?? '';
+  assert.match(heading, /white-space:\s*normal/, 'headings wrap rather than clip');
+  assert.doesNotMatch(heading, /text-overflow:\s*ellipsis/, 'no heading is truncated');
+  const strip = read('src/components/trace/workspace/KpiStrip.jsx');
+  assert.match(strip, /aria-label=\{item\.full\}/, 'the full label is the accessible name');
 });
 
 await test('2b. the rest of the figures live in one details disclosure', () => {
@@ -112,11 +120,12 @@ await test('2b. the rest of the figures live in one details disclosure', () => {
 });
 
 await test('2c. an unavailable price prints a dash, never a zero', () => {
-  const empty = rows(mod.kpiPrimary(metrics, null));
-  for (const label of ['Gross flow', 'Net movement', 'Classified exits']) {
-    assert.equal(item(empty, label)[1], '—', `${label} is unavailable, not zero`);
+  const empty = mod.kpiPrimary(metrics, null);
+  const byId = id => empty.find(entry => entry.id === id);
+  for (const id of ['gross', 'net', 'exits']) {
+    assert.equal(byId(id).value, '—', `${id} is unavailable, not zero`);
   }
-  assert.equal(item(empty, 'Price coverage')[1], '—');
+  assert.equal(byId('coverage').value, '—');
 });
 
 // --- 3. One stage, two presentations --------------------------------------

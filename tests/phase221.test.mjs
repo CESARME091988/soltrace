@@ -47,6 +47,9 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 // Figures are objects now; the checks still read them as [label, value, note, full].
 const rows = items => items.map(entry => (Array.isArray(entry) ? entry : [entry.label, entry.value, entry.note ?? '', entry.full ?? entry.label]));
 const item = (items, label) => rows(items).find(([name]) => name === label);
+// Financial assertions read the figure's stable id, so renaming a heading can
+// never hide a wrong number, and a right number can never hide a missing name.
+const byId = (items, id) => items.find(entry => entry.id === id);
 
 const ROOT = 'ROOT';
 const relayRow = sig => ({
@@ -130,9 +133,13 @@ await test('6. historical pricing updates the KPI figures and the narration', ()
   const metrics = mod.traceMetrics(relayView, { bridged: mod.bridgeHops(relayView) });
   const before = mod.kpiPrimary(metrics, { summary, totals: null });
   const after = mod.kpiPrimary(metrics, { summary, totals });
-  assert.equal(item(before, 'Net movement')[1], '—', 'no net figure before the analytics exist');
-  assert.equal(item(after, 'Net outflow')[1], mod.formatUsd(totals.netMovedUsd), 'a positive net figure reads as an outflow');
-  assert.equal(item(after, 'Gross flow')[1], mod.formatUsd(totals.grossUsd));
+  assert.equal(byId(before, 'net').value, '—', 'no net figure before the analytics exist');
+  assert.equal(byId(after, 'net').value, mod.formatUsd(totals.netMovedUsd), 'a positive net figure reads as an outflow');
+  assert.equal(byId(after, 'gross').value, mod.formatUsd(totals.grossUsd));
+  // The heading is asserted beside the figure, separately: the two can never
+  // stand in for each other.
+  assert.equal(byId(after, 'gross').label, 'Gross transfer volume');
+  assert.equal(byId(after, 'net').label, 'Net outflow');
   const contextBefore = { wallet: ROOT, priced: null, bridges: { detected: 2, resolved: 0, unresolved: 2 } };
   const contextAfter = { ...contextBefore, priced: { totalUsd: 1000 } };
   assert.equal(mod.sameContext(contextBefore, contextAfter), false, 'TRACE is republished when pricing lands');
@@ -163,17 +170,27 @@ await test('7. two detected Relay bridge transfers count as two everywhere', () 
 // --- 8. Classified exits ----------------------------------------------------
 await test('8. classified exits match ValueMovedCard, retained counterparties included', () => {
   const items = mod.kpiPrimary(mod.traceMetrics(relayView), { summary, totals });
-  assert.equal(item(items, 'Classified exits')[1], mod.formatUsd(totals.exitedUsd));
-  assert.notEqual(item(items, 'Classified exits')[1], mod.formatUsd(totals.exitedBridgesUsd + totals.exitedExchangesUsd));
-  assert.match(item(items, 'Classified exits')[3], /retained counterparties/);
+  const exits = byId(items, 'exits');
+  assert.equal(exits.value, mod.formatUsd(totals.exitedUsd));
+  assert.notEqual(exits.value, mod.formatUsd(totals.exitedBridgesUsd + totals.exitedExchangesUsd));
+  assert.match(exits.full, /retained counterparties/);
+  assert.equal(exits.label, 'Classified outbound value');
 });
 
 // --- 9. Net movement --------------------------------------------------------
 await test('9. net movement is the analytics total, not a new calculation', () => {
   const items = mod.kpiPrimary(mod.traceMetrics(relayView), { summary, totals });
-  assert.equal(item(items, 'Net outflow')[1], mod.formatUsd(totals.netMovedUsd));
-  assert.match(item(items, 'Net outflow')[3], /churn/);
-  assert.equal(item(items, 'Price coverage')[1], '80%');
+  const net = byId(items, 'net');
+  assert.equal(net.value, mod.formatUsd(totals.netMovedUsd));
+  assert.match(net.full, /suspected round trips included/, 'the churn inclusion is disclosed in the figure itself');
+  assert.match(net.full, /Signed value/, 'the signed value stays available for details and exports');
+  // A negative net figure is an inflow: printed unsigned as a direction, with the
+  // signed value kept in the full label, never called a loss.
+  const inflow = byId(mod.kpiPrimary(mod.traceMetrics(relayView), { summary, totals: { ...totals, netMovedUsd: -250 } }), 'net');
+  assert.equal(inflow.label, 'Net inflow');
+  assert.equal(inflow.value, mod.formatUsd(250));
+  assert.match(inflow.full, /Signed value \u2212\$250\.00/);
+  assert.equal(byId(items, 'coverage').value, '80%');
 });
 
 // --- 10. TRACE evidence actions --------------------------------------------

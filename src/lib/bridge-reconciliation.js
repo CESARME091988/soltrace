@@ -263,39 +263,86 @@ const firstText = (...values) => {
   return '';
 };
 
-// Evidence that names this request, and nothing weaker. An identifier that
-// contradicts the request is evidence against it.
+// Every identifier a payment states, from every source that can carry one: the
+// transfer itself, a nested protocol message, and a provider refund record. The
+// supported aliases are read here, so one list decides what counts as an
+// identifier rather than each call site choosing its own.
+export function identifiersOf(row) {
+  const sources = [
+    { source: 'the transfer', record: row },
+    { source: 'the protocol message', record: row?.protocolMessage ?? row?.message ?? null },
+    { source: 'the provider refund record', record: row?.providerRefundRecord ?? null },
+  ];
+  const out = [];
+  for (const { source, record } of sources) {
+    if (!record || typeof record !== 'object') continue;
+    const provider = providerOf(record.provider ?? (record === row ? record.bridgeId : ''));
+    const order = firstText(record.orderId, record.providerOrderId);
+    const signature = firstText(record.refundOfSignature, record.originalSignature, record.depositSignature, record.requestSignature);
+    if (provider) out.push({ source, kind: 'provider', value: provider });
+    if (order) out.push({ source, kind: 'order', value: order });
+    if (signature) out.push({ source, kind: 'signature', value: signature });
+  }
+  return out;
+}
+
+// Evidence that names this request, and nothing weaker.
+//
+// Every identifier is collected and compared before anything is accepted. A
+// matching identifier never overrides a contradicting one: a payment that names
+// this order and another deposit transaction, another provider, or another order
+// in a nested record contradicts itself and is rejected with the reason stated.
+//
+// A transaction signature shared by several requests identifies none of them, so
+// it is marked shared and can never establish a verified refund on its own. An
+// order id that names one of those requests does identify it.
 export function requestLinkOf(row, request) {
-  const requestProvider = providerOf(request?.bridgeId);
-  const provider = providerOf(row?.provider ?? row?.bridgeId);
-  const orderId = firstText(row?.orderId, row?.providerOrderId);
-  const orderConflict = !!request?.orderId && !!orderId && orderId !== request.orderId;
-  if (provider && requestProvider && provider !== requestProvider) return { conflict: 'provider' };
-  if (orderConflict) return { conflict: 'order' };
-  if (request?.orderId && orderId === request.orderId) {
-    return { kind: 'order', basis: `the provider order ${orderId}` };
-  }
-  const depositRef = firstText(row?.refundOfSignature, row?.originalSignature, row?.depositSignature);
-  if (depositRef && depositRef === String(request?.signature ?? '')) {
-    return { kind: 'deposit', basis: `the original deposit transaction ${depositRef.slice(0, 12)}` };
-  }
-  const namesRequest = record => {
-    if (!record || typeof record !== 'object') return false;
-    const ref = firstText(record.requestSignature, record.depositSignature);
-    if (ref && ref === String(request?.signature ?? '')) return true;
-    return !!request?.orderId && firstText(record.orderId) === request.orderId;
+  const expected = {
+    provider: providerOf(request?.bridgeId),
+    order: firstText(request?.orderId),
+    signature: String(request?.signature ?? ''),
   };
-  if (namesRequest(row?.protocolMessage ?? row?.message)) {
-    return { kind: 'protocol', basis: 'a request-specific protocol message' };
-  }
-  const record = row?.providerRefundRecord ?? null;
-  if (namesRequest(record)) {
-    const recordProvider = providerOf(record.provider);
-    if (!recordProvider || !requestProvider || recordProvider === requestProvider) {
-      return { kind: 'record', basis: 'a provider refund record naming this request' };
+  const conflicts = [];
+  const matches = [];
+  for (const identifier of identifiersOf(row)) {
+    const want = expected[identifier.kind];
+    // An identifier the request does not state cannot be compared: it neither
+    // matches nor contradicts.
+    if (!want) continue;
+    if (identifier.value === want) {
+      matches.push(identifier);
+      continue;
     }
+    conflicts.push({
+      kind: identifier.kind,
+      basis: identifier.kind === 'provider'
+        ? `${identifier.source} names ${identifier.value}, not ${want}`
+        : identifier.kind === 'order'
+          ? `${identifier.source} names order ${identifier.value}, not ${want}`
+          : `${identifier.source} names transaction ${identifier.value.slice(0, 12)}, not ${want.slice(0, 12)}`,
+    });
   }
-  return null;
+  if (conflicts.length) return { conflict: conflicts[0].kind, basis: conflicts[0].basis, conflicts };
+  if (!matches.length) return null;
+  // An order id names a request more precisely than a transaction signature, so
+  // it is preferred; the kind still names the source the identifier came from, so
+  // the evidence behind a classification is never flattened into one word.
+  const match = matches.find(entry => entry.kind === 'order') ?? matches.find(entry => entry.kind === 'signature');
+  if (!match) return null;
+  const kind = match.source === 'the transfer'
+    ? (match.kind === 'order' ? 'order' : 'deposit')
+    : match.source === 'the protocol message' ? 'protocol' : 'record';
+  if (match.kind === 'order') return { kind, basis: `the provider order ${match.value}` };
+  const signature = match;
+  const siblings = Number(request?.signatureSiblings) || 1;
+  if (siblings > 1) {
+    return {
+      kind,
+      shared: true,
+      basis: `the deposit transaction ${signature.value.slice(0, 12)} carries ${siblings} bridge requests, so it identifies none of them`,
+    };
+  }
+  return { kind, basis: `the original deposit transaction ${signature.value.slice(0, 12)}` };
 }
 
 // 'after' | 'unknown' | 'before', from the timestamps, then a slot both sides
@@ -311,7 +358,7 @@ export function refundOrderingOf(row, request) {
   return 'unknown';
 }
 
-export function refundCandidates({ request, rows, wallet }) {
+export function refundCandidates({ request, rows, wallet, rejections = null }) {
   const deposit = request.deposit;
   if (!deposit || !(deposit.amount > 0)) return [];
   const target = quantityOf(deposit.row ?? { amount: deposit.amount, units: deposit.units, mint: deposit.assetKey });
@@ -323,8 +370,21 @@ export function refundCandidates({ request, rows, wallet }) {
     .map(row => {
       const link = requestLinkOf(row, request);
       // A contradicting identifier is evidence against, not a missing attribute:
-      // it blocks every weaker fallback outright.
-      if (link?.conflict) return null;
+      // it blocks every weaker fallback outright, and the reason it blocked is
+      // kept so the rejection can be read rather than guessed at.
+      if (link?.conflict) {
+        rejections?.push({
+          requestId: request.id,
+          locator: transferLocator(row),
+          signature: String(row.signature ?? ''),
+          reason: link.conflict,
+          basis: link.basis,
+        });
+        return null;
+      }
+      // A signature several requests share is evidence, never identity: it can
+      // raise a candidate to possible or corroborated and nothing further.
+      const shared = link?.shared === true;
       // Causality comes first. A payment that precedes the request it would
       // return is never a refund of it, whatever identifier it carries.
       const ordering = refundOrderingOf(row, request);
@@ -342,7 +402,7 @@ export function refundCandidates({ request, rows, wallet }) {
       // Request identity survives a delay, so a confirmed late refund is still
       // that request's refund. An ordering that cannot be established confirms
       // nothing: the candidate stays possible and is disclosed as such.
-      const stated = link ? 'verified' : (accountMatch && quantityMatch ? 'corroborated' : 'possible');
+      const stated = (link && !shared) ? 'verified' : (accountMatch && quantityMatch ? 'corroborated' : 'possible');
       const confidence = stated === 'verified' && ordering !== 'after' ? 'possible' : stated;
       return {
         row,
@@ -351,6 +411,7 @@ export function refundCandidates({ request, rows, wallet }) {
         confidence,
         link: link?.kind ?? '',
         linkBasis: link?.basis ?? '',
+        sharedSignature: shared,
         ordering,
         refundClaim: refundClaimOf(row),
         orderId: firstText(row.orderId, row.providerOrderId),
@@ -384,8 +445,9 @@ const emptyAllocation = () => ({
 
 export function allocateRefunds(requests, rows, wallet) {
   const proposals = [];
+  const rejections = [];
   for (const request of requests) {
-    for (const candidate of refundCandidates({ request, rows, wallet })) {
+    for (const candidate of refundCandidates({ request, rows, wallet, rejections })) {
       proposals.push({ requestId: request.id, ...candidate });
     }
   }
@@ -499,7 +561,16 @@ export function allocateRefunds(requests, rows, wallet) {
     allocation.assumingPossibleUnits = assumingPossible;
     allocation.assumingPossibleQuantity = Number(formatUnitsExact(assumingPossible, decimals));
   }
-  return { ledger, allocated, ambiguous, ambiguousUsd };
+  // One entry per rejected payment, so a rejection can be read rather than
+  // inferred from a figure that did not move.
+  const seen = new Set();
+  const uniqueRejections = rejections.filter(entry => {
+    const key = `${entry.requestId}|${entry.locator}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return { ledger, allocated, ambiguous, ambiguousUsd, rejections: uniqueRejections };
 }
 
 // ── settlement confidence ──────────────────────────────────
@@ -680,7 +751,16 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
     requests.push(request);
   }
 
-  const { allocated, ledger } = allocateRefunds(requests, rows, wallet);
+  // How many requests one transaction carries. A transaction signature identifies
+  // one request only when it is the sole request in that transaction, so a
+  // signature-only return inside a multi-request transaction confirms nothing.
+  const perSignature = new Map();
+  for (const request of requests) {
+    perSignature.set(request.signature, (perSignature.get(request.signature) ?? 0) + 1);
+  }
+  for (const request of requests) request.signatureSiblings = perSignature.get(request.signature) ?? 1;
+
+  const { allocated, ledger, rejections } = allocateRefunds(requests, rows, wallet);
   for (const request of requests) {
     const allocation = allocated.get(request.id) ?? emptyAllocation();
     // Only the verified class is a refund that happened. The other classes are
@@ -831,5 +911,5 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
 
   const { byLocator, bySignature } = hopLegIndex(unique.values(), rows, wallet);
   const refundLocators = new Set(requests.flatMap(request => request.refundLegLocators));
-  return { requests, metrics, byLocator, bySignature, refundLocators };
+  return { requests, metrics, byLocator, bySignature, refundLocators, refundRejections: rejections };
 }
