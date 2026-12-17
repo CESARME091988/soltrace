@@ -642,7 +642,9 @@ async function summarize(entities, investigation, rows) {
       .sort((a, b) => b.usd - a.usd)
       .slice(0, 8),
     toExchangesUsd: totals.exitedExchangesUsd ?? 0,
-    toBridgesUsd: totals.exitedBridgesUsd ?? 0,
+    // Net of verified refunds, from the reconciliation rather than the gross
+    // deposit figure, so a returned request can never read as an exit.
+    toBridgesUsd: bridge?.metrics?.outboundNetUsd ?? totals.exitedBridgesUsd ?? 0,
     // Value held out of every figure above, and why.
     unresolvedUsd: totals.unresolvedPotentialUsd,
     unresolvedLegs: totals.unresolvedCount,
@@ -844,6 +846,17 @@ export async function readValueMoved(base44, investigationId, ownerId) {
   // recomputed from the stored transfer records on every read, so reopening an
   // investigation can never present an older, unreconciled figure as current.
   const summary = reconcileSummary(stored, analytics, [...counterparties.byAddress.values()]);
+  // The request-level reconciliation travels with the figures, so the KPI strip,
+  // the money flow, the report and the CSV read one bridge population instead of
+  // each counting the detected hops for itself.
+  summary.toBridgesUsd = bridge.metrics.outboundNetUsd;
+  summary.bridgeInitiatedUsd = bridge.metrics.outboundUsd;
+  summary.bridgeRefundedUsd = bridge.metrics.outboundRefundedUsd;
+  summary.bridgeNetOutstandingUsd = bridge.metrics.outboundNetUsd;
+  summary.bridgeSettledUsd = bridge.metrics.outboundSettledUsd;
+  summary.bridgeRequests = bridge.metrics.uniqueRequests;
+  summary.bridgeVerifiedSettlements = bridge.metrics.verifiedSettlements;
+  summary.bridgeRefundedRequests = bridge.metrics.refundedRequests + bridge.metrics.partiallyRefundedRequests;
   // The same flow with the churn legs put back, so the reader can see what the
   // flash loans added. The exit figures stay churn-free in both.
   const analyticsChurn = analytics.churn?.legs > 0 ? analyticsOf(true) : null;
@@ -871,6 +884,10 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     // How many stored records became how many transfers, and what was duplicated,
     // conflicting or unresolved. The UI states incomplete coverage from this.
     reconcile: index.reconcile,
+    // The bridge requests behind the exit figures: one row per request, with the
+    // legs it used, its refund, its settlement state and the evidence for its
+    // direction. Read-only output of the reconciliation, not a second calculation.
+    bridge: { metrics: bridge.metrics, requests: bridge.requests },
   };
 }
 
@@ -972,6 +989,7 @@ export async function buildCsv(base44, investigationId, ownerId) {
     totals,
     final,
     reconcile: prepared.reconcile,
+    bridge,
   });
 }
 
@@ -988,11 +1006,14 @@ export async function readMoneyFlow(base44, investigationId, ownerId, includeChu
   if (!investigation) return null;
   const rows = await hydrateTokenMeta(entities, await readAllPriced(entities, investigationId, ownerId));
   const labels = await labelLookup(entities);
+  const trace = await traceEvidenceOf(entities, investigation);
+  const bridge = reconcileBridges({ hops: trace.hops, rows, wallet: investigation.wallet });
   return buildMoneyFlow(rows.map(withSolSymbol), {
     wallet: investigation.wallet,
     labelFor: address => labels.get(address) ?? null,
     bridgeNameFor: address => bridgeNameByProgram.get(address) ?? null,
     includeChurn,
+    bridge,
   });
 }
 

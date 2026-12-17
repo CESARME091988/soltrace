@@ -98,9 +98,11 @@ function classify(address, mints) {
 // rows: stored priced transfers. Returns the wallet graph, the swap shortcuts
 // that replace program hops, and the biggest value paths to a final destination.
 export function buildMoneyFlow(rows, {
-  wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false,
+  wallet, labelFor = () => null, bridgeNameFor = () => null, includeChurn = false, bridge = null,
 }) {
-  const { rows: unique, churn, churnInfo } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor));
+  // A leg the reconciliation attached to a bridge request is a bridge leg even
+  // when the account it landed in carries no label.
+  const { rows: unique, churn, churnInfo } = prepareRows(rows, wallet, exitFinder(labelFor, bridgeNameFor, bridge?.byLocator ?? null));
   const mints = new Set();
   for (const row of unique) if (row.mint) mints.add(row.mint);
 

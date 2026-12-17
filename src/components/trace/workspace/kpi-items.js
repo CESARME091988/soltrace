@@ -60,6 +60,10 @@ export function kpiSecondary(metrics, priced, checkpoint) {
       { id: 'unresolved', label: 'Unresolved legs', value: count(totals.unresolved ?? 0) },
     ]
     : [];
+  // The reconciliation's own counts: requests, not detected hops, so a request
+  // settled over several legs is one settlement and a refunded request is never
+  // a settlement.
+  const bridge = priced?.bridge?.metrics ?? null;
   return [
     { id: 'pages', label: 'Pages retrieved', value: count(metrics.pages) },
     { id: 'retrieved', label: 'Retrieved transactions', value: count(metrics.transactions) },
@@ -70,6 +74,13 @@ export function kpiSecondary(metrics, priced, checkpoint) {
     { id: 'bridgeTransfers', label: 'Detected bridge transfers', value: count(metrics.bridgeTransfers ?? 0) },
     { id: 'bridgeResolved', label: 'Resolved destinations', value: count(metrics.bridgeResolved ?? 0) },
     { id: 'bridgeUnresolved', label: 'Unresolved destinations', value: count(metrics.bridgeUnresolved ?? 0) },
+    ...(bridge ? [
+      { id: 'bridgeRequests', label: 'Bridge requests', value: count(bridge.uniqueRequests) },
+      { id: 'bridgeSettled', label: 'Verified settlements', value: count(bridge.verifiedSettlements) },
+      { id: 'bridgeRefunded', label: 'Refunded requests', value: count(bridge.refundedRequests + bridge.partiallyRefundedRequests) },
+      { id: 'bridgeNet', label: 'Bridge net outstanding', value: usd(bridge.outboundNetUsd) },
+      { id: 'bridgeUnresolvedUsd', label: 'Unresolved bridge value', value: usd(bridge.unresolvedUsd) },
+    ] : []),
     { id: 'addresses', label: 'All observed addresses', value: count(metrics.addresses) },
     { id: 'excluded', label: 'Excluded lookalike transfers', value: count(metrics.excluded ?? 0) },
     { id: 'depth', label: 'Trace depth', value: metrics.depthLabel ?? null },

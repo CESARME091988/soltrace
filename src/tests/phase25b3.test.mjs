@@ -318,7 +318,7 @@ await test('14. a net figure reads as a direction, and keeps its signed value', 
   assert.equal(netText(11.24), 'Net outflow $11.24');
   assert.equal(netDirection(0).label, 'Balanced');
   assert.equal(netText(0), 'Balanced $0.00');
-  assert.equal(netDirection(null).label, 'Net movement', 'no figure is not a direction');
+  assert.equal(netDirection(null).label, 'Net observed movement', 'no figure is not a direction');
   const priced = { totals: { netMovedUsd: -11.24, grossUsd: 100, pricedCount: 1, unpricedCount: 0, exitedUsd: 0 } };
   assert.equal(kpiPrimary({}, priced).find(item => item.id === 'net').label, 'Net inflow');
   const outward = { totals: { ...priced.totals, netMovedUsd: 11.24 } };

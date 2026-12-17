@@ -212,6 +212,12 @@ export function reconcileBridges({ hops = [], rows = [], wallet } = {}) {
     initiatedUsd: round(requests.reduce((sum, request) => sum + request.initiatedUsd, 0)),
     refundedUsd: round(requests.reduce((sum, request) => sum + request.refundedUsd, 0)),
     netOutstandingUsd: round(requests.reduce((sum, request) => sum + request.netOutstandingUsd, 0)),
+    // Outbound only. An inbound arrival is a request too, but its value is not
+    // value that left the subject, so it never enters an exit figure.
+    outboundUsd: round(initiations.reduce((sum, request) => sum + request.initiatedUsd, 0)),
+    outboundRefundedUsd: round(initiations.reduce((sum, request) => sum + request.refundedUsd, 0)),
+    outboundNetUsd: round(initiations.reduce((sum, request) => sum + request.netOutstandingUsd, 0)),
+    outboundSettledUsd: round(initiations.reduce((sum, request) => sum + request.settledUsd, 0)),
     settledUsd: round(requests.reduce((sum, request) => sum + request.settledUsd, 0)),
     unresolvedUsd: round(requests
       .filter(request => request.state === 'unresolved')

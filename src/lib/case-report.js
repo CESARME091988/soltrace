@@ -133,6 +133,22 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     })),
     bridges: insights.bridged.map(item => hopRow(item, destinations)),
     bridgesIn: (insights.bridgedIn ?? []).map(item => hopRow(item, destinations)),
+    // The request-level reconciliation: one row per request with its own state, so
+    // a refunded request is never read as a verified settlement.
+    bridgeReconciliation: insights.bridgeReconcile ? {
+      metrics: insights.bridgeReconcile.metrics,
+      requests: insights.bridgeReconcile.requests.map(request => ({
+        bridge: request.bridgeName,
+        state: request.state,
+        direction: request.direction,
+        signature: request.signature,
+        time: request.time,
+        initiatedUsd: formatUsd(request.initiatedUsd),
+        refundedUsd: request.refundedUsd ? formatUsd(request.refundedUsd) : '',
+        netUsd: formatUsd(request.netOutstandingUsd),
+        evidence: request.directionEvidence,
+      })),
+    } : null,
     deposits: insights.deposits.map(deposit => ({ address: deposit.address, confidence: deposit.confidence, reason: deposit.reason })),
     timeline: insights.timeline.slice(0, 40).map(entry => ({
       time: entry.time,
@@ -171,6 +187,7 @@ function autoSummary(view, findings, insights) {
   parts.push(`${findings.incoming} inbound and ${findings.outgoing} outbound direct transfers with ${findings.peers.size} counterparties.`);
   if (insights.bridged.length) parts.push(`${insights.bridged.length} bridge transfer(s) leave Solana: ${bridgeCounts(insights.bridged).map(([name, count]) => `${count} via ${name}`).join(', ')}.`);
   if (insights.bridgedIn?.length) parts.push(`${insights.bridgedIn.length} bridge transfer(s) arrive on Solana: ${bridgeCounts(insights.bridgedIn).map(([name, count]) => `${count} via ${name}`).join(', ')}.`);
+  if (insights.bridgeReconcile?.metrics?.uniqueRequests) parts.push(`${insights.bridgeReconcile.metrics.uniqueRequests} bridge request(s) reconciled: ${formatUsd(insights.bridgeReconcile.metrics.outboundUsd)} initiated, ${formatUsd(insights.bridgeReconcile.metrics.outboundRefundedUsd)} verified refunds, ${formatUsd(insights.bridgeReconcile.metrics.outboundNetUsd)} net outstanding.`);
   if (insights.deposits.length) parts.push(`${insights.deposits.length} wallet(s) look like exchange deposit addresses.`);
   const followed = insights.bridged.filter(hop => hop.crossChain?.dest);
   if (followed.length) parts.push(`${followed.length} bridge exit(s) were followed to ${[...new Set(followed.map(hop => hop.crossChain.dest.chainName))].join(', ')}.`);
@@ -212,7 +229,11 @@ export function reportMarkdown(report) {
   lines.push('', '## Bridges in', '');
   if (!(report.bridgesIn ?? []).length) lines.push('- No bridge transfers received.');
   for (const bridge of report.bridgesIn ?? []) lines.push(`- ${bridge.bridge} · received ${bridge.sent} on Solana${bridge.chain ? ` · source ${bridge.chain}` : ''}${bridge.address ? ` · \`${bridge.address}\`` : ''}${bridge.status ? ` · ${bridge.status}` : ''} · \`${bridge.signature}\``);
-  if (report.destinationWallets?.length) {
+  if (report.bridgeReconciliation) {
+    const rec = report.bridgeReconciliation;
+    lines.push('', '## Bridge reconciliation', '', `- ${rec.metrics.uniqueRequests} requests · ${formatUsd(rec.metrics.outboundUsd)} initiated · ${formatUsd(rec.metrics.outboundRefundedUsd)} verified refunds · ${formatUsd(rec.metrics.outboundNetUsd)} net outstanding · ${rec.metrics.verifiedSettlements} verified settlements`);
+    for (const request of rec.requests) lines.push(`- ${request.bridge} · ${request.state} · initiated ${request.initiatedUsd}${request.refundedUsd ? ` · refunded ${request.refundedUsd}` : ''} · net ${request.netUsd} · \`${request.signature}\` · ${request.evidence}`);
+  }  if (report.destinationWallets?.length) {
     lines.push('', '## Destination wallets', '');
     for (const item of report.destinationWallets) lines.push(`- ${item.chain} · ${item.type} · \`${item.address}\` · balance ${item.balance}${item.tokens ? ` · tokens ${item.tokens}` : ''} · bridged in ${item.bridgedIn || '—'} · sent out ${item.sentOut || '—'}${item.lastActivity ? ` · last activity ${item.lastActivity}` : ''}`);
   }
@@ -308,6 +329,13 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   heading('Bridges in');
   if (!(report.bridgesIn ?? []).length) line('No bridge transfers received.', 9);
   for (const bridge of report.bridgesIn ?? []) line(`• ${bridge.bridge} · received ${bridge.sent} on Solana${bridge.chain ? ` · source ${bridge.chain}` : ''}${bridge.address ? ` · ${bridge.address}` : ''}`, 9, 'normal', 12);
+
+  if (report.bridgeReconciliation) {
+    const rec = report.bridgeReconciliation;
+    heading('Bridge reconciliation');
+    line(`${rec.metrics.uniqueRequests} requests · ${formatUsd(rec.metrics.outboundUsd)} initiated · ${formatUsd(rec.metrics.outboundRefundedUsd)} verified refunds · ${formatUsd(rec.metrics.outboundNetUsd)} net outstanding · ${rec.metrics.verifiedSettlements} verified settlements`, 9, 'normal', 12);
+    for (const request of rec.requests) line(`• ${request.bridge} · ${request.state} · initiated ${request.initiatedUsd}${request.refundedUsd ? ` · refunded ${request.refundedUsd}` : ''} · net ${request.netUsd}`, 9, 'normal', 12);
+  }
 
   if (report.destinationWallets?.length) {
     heading('Destination wallets');

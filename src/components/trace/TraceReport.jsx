@@ -301,7 +301,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     findings: full,
     caseFile: activeCase,
     labels,
-    insights: { bridged: linkedBridged, bridgedIn, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length },
+    insights: { bridged: linkedBridged, bridgedIn, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length, bridgeReconcile: priced?.bridge ?? null },
     destinations,
     balances: balances.data,
     crossChain: { hops: linkedBridged, wallets: crossChainState.wallets },
@@ -593,6 +593,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         toExchangesUsd: priced.summary.toExchangesUsd,
         toBridgesUsd: priced.summary.toBridgesUsd,
         tracePages: priced.summary.tracePages,
+        // The reconciled bridge population behind those figures.
+        bridgeRequests: priced.summary.bridgeRequests ?? null,
+        bridgeVerifiedSettlements: priced.summary.bridgeVerifiedSettlements ?? null,
+        bridgeRefundedRequests: priced.summary.bridgeRefundedRequests ?? null,
+        bridgeNetOutstandingUsd: priced.summary.bridgeNetOutstandingUsd ?? null,
       } : null,
       bridgeCount: linkedBridged.length,
       poisoning: poisoned.attempts.length,
@@ -669,6 +674,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       // array is not a valuation.
       counterparties: priced.summary ? (priced.counterparties ?? null) : null,
       counterpartyScope: priced.summary ? (priced.counterpartyScope ?? null) : null,
+      // The request-level bridge reconciliation, so every surface reads the same
+      // requests, states and net figures.
+      bridge: priced.bridge ?? null,
       stale: !!priced.stale,
     } : null);
   }, [priced, onPriced]);

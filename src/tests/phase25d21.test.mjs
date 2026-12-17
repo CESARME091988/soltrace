@@ -85,8 +85,17 @@ await test('8. a program invocation alone is never a settlement', () => {
 
 await test('9. a refund is read as inbound, so it cannot inflate exits', () => {
   const hops = read('src/lib/bridge-hops.js');
-  assert.match(hops, /const direction = out && incoming\s*\n\s*\? \(human\(out\) >= human\(incoming\) \? 'out' : 'in'\)/);
-  assert.match(hops, /export const outboundHops = hops => hops\.filter\(hop => hop\.direction !== 'in'\)/);
+  // Direction comes from the subject's own endpoint and the invoked instructions.
+  // Two different assets are never ordered by quantity, so a return leg is read as
+  // inbound instead of being weighed against the deposit.
+  assert.match(hops, /function directionEvidence\(row, bridge, out, incoming\)/);
+  assert.match(hops, /if \(incoming && !out\) \{\s*\n\s*return \{ direction: 'in'/);
+  assert.match(hops, /deposit\.some\(program => programs\.includes\(program\)\)/);
+  assert.match(hops, /direction: 'unresolved', evidence: 'the two sides moved different assets/);
+  // Only a hop the evidence reads as outbound is an exit: an inbound arrival and
+  // an unresolved direction both stay out of it.
+  assert.match(hops, /export const outboundHops = hops => hops\.filter\(hop => hop\.direction === 'out'\)/);
+  assert.match(hops, /export const unresolvedHops = hops => hops\.filter\(hop => hop\.direction === 'unresolved'\)/);
 });
 
 await test('10. one transaction and bridge yields one hop', () => {

@@ -2,18 +2,31 @@
 // tests. Every figure in the summary block names the population it was computed
 // from, and the signed net movement is exported with its formula so a reader can
 // recalculate it from the rows above.
-import { transferFingerprint, transferIdentity } from '@/lib/transfer-identity';
+import { transferFingerprint, transferIdentity, transferLocator } from '@/lib/transfer-identity';
 
 const csvCell = value => {
   const text = value == null ? '' : String(value);
   return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
-export const PRICED_CSV_HEADER = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,churn,identity,units';
+export const PRICED_CSV_HEADER = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,churn,identity,units,bridge_request,bridge_state,bridge_direction_evidence';
 
 export function buildPricedCsv({
-  rows, churn, churnInfo, totals, final, reconcile = null,
+  rows, churn, churnInfo, totals, final, reconcile = null, bridge = null,
 }) {
+  // Which request a leg carries, from the reconciliation's own leg index. A row
+  // the engine did not attach to a request keeps an empty bridge column, so a
+  // reader can always tell a bridge leg from a plain transfer.
+  const requestOf = row => bridge?.byLocator?.get(transferLocator(row)) ?? null;
+  const refundLegs = bridge?.refundLocators ?? new Set();
+  const requestState = new Map((bridge?.requests ?? []).map(request => [request.id, request.state]));
+  const bridgeCells = row => {
+    const entry = requestOf(row);
+    if (!entry) return ['', '', ''];
+    const locator = transferLocator(row);
+    const state = refundLegs.has(locator) ? 'refund-leg' : (requestState.get(entry.requestId) ?? entry.role);
+    return [entry.requestId, state, entry.hop?.directionEvidence ?? ''];
+  };
   const lines = rows.map(row => {
     const unpriced = row.confidence === 'unpriced';
     return [
@@ -35,6 +48,7 @@ export function buildPricedCsv({
       churn.has(transferIdentity(row)) || row.churn ? 'yes' : 'no',
       transferFingerprint(row),
       row.units ?? '',
+      ...bridgeCells(row),
     ].map(csvCell).join(',');
   });
   const net = Number(totals.netMovedUsd) || 0;
@@ -92,6 +106,18 @@ export function buildPricedCsv({
     `valuation_conflict_legs,${totals.valuationConflictCount ?? 0}`,
     `valuation_conflict_low_usd,${totals.valuationConflictLowUsd ?? ''}`,
     `valuation_conflict_high_usd,${totals.valuationConflictHighUsd ?? ''}`,
+    // The bridge population behind the exit figures: requests, not hops, and the
+    // net outstanding value after verified refunds.
+    ...(bridge ? [
+      `bridge_requests,${bridge.metrics.uniqueRequests}`,
+      `bridge_verified_settlements,${bridge.metrics.verifiedSettlements}`,
+      `bridge_refunded_requests,${bridge.metrics.refundedRequests + bridge.metrics.partiallyRefundedRequests}`,
+      `bridge_unresolved_requests,${bridge.metrics.unresolvedRequests}`,
+      `bridge_initiated_usd,${bridge.metrics.outboundUsd}`,
+      `bridge_refunded_usd,${bridge.metrics.outboundRefundedUsd}`,
+      `bridge_net_outstanding_usd,${bridge.metrics.outboundNetUsd}`,
+      `bridge_settled_usd,${bridge.metrics.outboundSettledUsd}`,
+    ] : []),
   ];
   return { csv: [PRICED_CSV_HEADER, ...lines, '', ...summary].join('\n'), count: rows.length };
 }
