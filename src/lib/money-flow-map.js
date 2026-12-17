@@ -10,7 +10,8 @@
 // The layout measures each financial entity block in full (name, address, amount,
 // transfer count, internal activity) BEFORE it reserves a column, so a reserved
 // gutter is never narrower than the entity that lands in it.
-import { netOf, netDirection, signedCompact } from './net-direction.js';
+import { netOf, netDirection } from './net-direction.js';
+import { compactUsd } from './money-figure.js';
 
 export const MAP_COLUMNS = ['sources', 'subject', 'destinations', 'downstream'];
 
@@ -228,13 +229,17 @@ const entityLines = node => {
     : node.column === 'destinations' ? 'outbound'
       : node.column === 'subject' ? '' : 'context';
   if (node.subject) {
-    const net = netOf(node.inUsd, node.outUsd);
+    // A population with no priced leg has no net at all: it is unavailable, not
+    // balanced. When it has one, the label carries the direction and the figure
+    // beside it is the absolute magnitude.
+    const known = node.count > node.unpriced;
+    const net = known ? netOf(node.inUsd, node.outUsd) : null;
     return [
       { text: 'SUBJECT WALLET', tone: 'name' },
       { text: shortAddress(node.address), tone: 'address' },
       { text: `${shortUsd(node.inUsd)} received`, tone: 'in' },
       { text: `${shortUsd(node.outUsd)} sent`, tone: 'out' },
-      { text: `${netDirection(net).label} ${signedCompact(net)}`, tone: 'meta' },
+      { text: known ? `${netDirection(net).label} ${compactUsd(Math.abs(net ?? 0))}` : 'Unavailable', tone: 'meta' },
       ...(node.basisLabel ? [{ text: node.basisLabel, tone: 'meta' }] : []),
     ];
   }

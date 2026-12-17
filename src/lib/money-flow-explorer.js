@@ -1,4 +1,9 @@
 import { layoutFlow } from './money-flow-map.js';
+import { numeric, optionalNumber } from './number-guard.js';
+
+// One number guard for the whole app, re-exported here because this module was
+// its first home and every caller already imports it from this path.
+export { numeric, optionalNumber };
 
 // The money flow explorer model: one reconciled transfer leg in, one drawable,
 // filterable, replayable financial map out.
@@ -31,16 +36,6 @@ export const UNTIMED = 'untimed';
 // blindly turns "no date chosen" into Unix zero and "no price" into a priced leg
 // worth nothing. Null, undefined, blank strings, whitespace and booleans are
 // absent; a real zero stays a real zero wherever the field allows one.
-export const numeric = value => {
-  if (typeof value === 'number') return Number.isFinite(value);
-  if (typeof value === 'string') return value.trim() !== '' && Number.isFinite(Number(value));
-  return false;
-};
-
-// An optional figure: absent stays absent, so a caller can tell "unset" from
-// "zero" instead of silently receiving a value it never supplied.
-export const optionalNumber = value => (numeric(value) ? Number(value) : null);
-
 const num = (value, fallback = 0) => (numeric(value) ? Number(value) : fallback);
 
 // The initial filter state of a freshly opened investigation. The component
@@ -54,6 +49,12 @@ export const initialFilters = ({ includeChurn = false, scope = 'direct' } = {}) 
   // Expanded context adds the eligible transaction-context relationships.
   scope,
 });
+
+// The movement basis is one decision, made once, above every surface. A chart
+// that receives a new basis adopts it and keeps the reader's own filters.
+export const withBasis = (filters, includeChurn) => (
+  !!filters?.churn === !!includeChurn ? filters : { ...filters, churn: !!includeChurn }
+);
 
 export function legDirection(leg, wallet) {
   if (!leg) return 'context';
@@ -147,7 +148,10 @@ export function filterPopulation(legs, filters = {}, wallet, labels = null) {
     if (leg.churn && !filters.churn) { reject(leg, 'churn'); continue; }
     if (filters.asset && leg.mint !== filters.asset) { reject(leg, 'asset'); continue; }
     if (!matchesSearch(leg, filters.search, labels)) { reject(leg, 'search'); continue; }
-    if (leg.direction !== 'context' && !directions.includes(leg.direction)) { reject(leg, 'direction'); continue; }
+    // A direction filter asks about movement between parties. A self-transfer
+    // and a third-party leg are neither inbound nor outbound, so the filter does
+    // not apply to them; they are counted and disclosed separately instead.
+    if (leg.direction !== 'context' && leg.direction !== 'self' && !directions.includes(leg.direction)) { reject(leg, 'direction'); continue; }
     if (filters.entities && !leg.entity) { reject(leg, 'entity'); continue; }
     if (filters.bridge && !leg.bridge) { reject(leg, 'bridge'); continue; }
     if (filters.flash && !leg.churn) { reject(leg, 'flash'); continue; }
@@ -750,7 +754,7 @@ export function pricingState(legs) {
   return 'priced';
 }
 
-export function populationSummary(legs, { edges, nodes, plan, excluded, priced, eligible } = {}) {
+export function populationSummary(legs, { edges, nodes, plan, excluded, priced, eligible, self = 0 } = {}) {
   const wallet = plan?.subject?.id ?? '';
   const pricedLegs = legs.filter(leg => leg.priced);
   const usd = pricedLegs.reduce((sum, leg) => sum + (leg.usd ?? 0), 0);
@@ -800,6 +804,7 @@ export function populationSummary(legs, { edges, nodes, plan, excluded, priced, 
     otherNodes: plan?.groups?.length ?? 0,
     filteredOut: excluded?.count ?? 0,
     filteredOutUsd: excluded?.usd ?? 0,
+    selfTransfers: self,
     usd,
     assets: assets.size,
     from: legs.reduce((min, leg) => (leg.time && (!min || leg.time < min) ? leg.time : min), 0),
@@ -823,9 +828,14 @@ export function buildExplorerModel({ legs, wallet, labels, filters, density, met
   // An explicit direct scope draws only subject movements; anything else keeps
   // the whole eligible population, so a caller that omits the scope sees all of it.
   const scope = filters?.scope === 'direct' ? 'direct' : 'context';
+  // A movement from the subject to itself is activity, not a relationship: it
+  // creates no edge, no counterparty and no received or sent value. It stays in
+  // the investigation, counted and disclosed beside the population.
+  const selfLegs = filtered.legs.filter(leg => leg.direction === 'self');
+  const movement = filtered.legs.filter(leg => leg.direction !== 'self');
   const scoped = scope === 'direct'
-    ? filtered.legs.filter(leg => leg.from === wallet || leg.to === wallet)
-    : filtered.legs;
+    ? movement.filter(leg => leg.from === wallet || leg.to === wallet)
+    : movement;
   const drawEdges = scope === 'direct'
     ? graph.edges.filter(edge => edge.source === wallet || edge.target === wallet)
     : graph.edges;
@@ -856,7 +866,8 @@ export function buildExplorerModel({ legs, wallet, labels, filters, density, met
     wallet,
     legs: scoped,
     scope,
-    contextHidden: filtered.legs.length - scoped.length,
+    contextHidden: movement.length - scoped.length,
+    selfTransfers: selfLegs.length,
     allLegs: normalized,
     excluded: filtered.excluded,
     mode: filtered.mode,
@@ -870,7 +881,7 @@ export function buildExplorerModel({ legs, wallet, labels, filters, density, met
     untimed: playback.untimed,
     summary: populationSummary(scoped, {
       edges: drawEdges, nodes: graph.nodes, plan, excluded: filtered.excluded,
-      priced: scoped.some(leg => leg.priced), eligible: filtered.legs,
+      priced: scoped.some(leg => leg.priced), eligible: movement, self: selfLegs.length,
     }),
   };
 }

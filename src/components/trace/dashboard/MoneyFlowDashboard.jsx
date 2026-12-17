@@ -12,7 +12,7 @@ import '@/components/trace/dashboard/dashboard.css';
 
 // The Overview: one financial population, read four ways.
 export default function MoneyFlowDashboard({
-  flow, basis, onBasis, selected, onSelect, onInspect, onNetwork, onCopy,
+  flow, basis, onBasis, selected, onSelect, onInspect, onNetwork, onTimeline, onCopy,
   onPrice, running, totals, bridge, coverage, analytics, status, onSection,
 }) {
   const labels = useMemo(() => new Map((flow?.nodes ?? []).map(node => [node.id, node.label])), [flow]);
@@ -23,7 +23,12 @@ export default function MoneyFlowDashboard({
   const priced = model.transfers.priced > 0;
   const hasMovement = model.transfers.eligible > 0;
 
-  if (!hasMovement) return <p className="fd-empty">No eligible transfer is stored for this investigation yet.</p>;
+  if (!hasMovement) return <p className="fd-empty">
+    No subject transfer is stored for this investigation yet
+    {model.populations.context > 0
+      ? `: ${countText(model.populations.context)} third-party context legs exist and open in the route map's expanded context.`
+      : '.'}
+  </p>;
 
   return <div className="fd">
     <FinancialRibbon model={model}/>
@@ -31,10 +36,11 @@ export default function MoneyFlowDashboard({
     {!priced && <section className="fd-unpriced" aria-label="Observed activity without pricing">
       <h4>Observed activity, no historical pricing yet</h4>
       <p>
-        This population holds {countText(model.transfers.eligible)} observed transfers between the subject and
+        The subject population holds {countText(model.transfers.eligible)} observed transfers between the subject and
         {countText(model.counterparties.unique)} counterparties: {countText(model.received.legs)} in,
-        {countText(model.sent.legs)} out. Rankings below are by transfer count, because no leg carries a
-        historical price point. Nothing is valued at zero.
+        {countText(model.sent.legs)} out. Rankings below are by transfer count, because no subject leg carries a
+        historical price point, so the net movement is unavailable rather than zero.
+        {model.populations.context > 0 && ` ${countText(model.populations.context)} third-party context legs are disclosed separately and excluded from every subject figure.`}
       </p>
       {onPrice && <div className="fd-unpriced-actions">
         <button type="button" onClick={onPrice} disabled={running}>{running ? 'Pricing\u2026' : 'Price transfers'}</button>
@@ -50,14 +56,21 @@ export default function MoneyFlowDashboard({
         onSelect={onSelect} scaleUsd={model.scaleUsd} priced={priced} basis={basis}/>
     </div>
 
-    <SelectedWalletStrip detail={detail} wallet={model.wallet} onInspect={onInspect}
-      onNetwork={onNetwork} onCopy={onCopy} onClear={() => onSelect(null)}/>
+    <SelectedWalletStrip detail={detail} wallet={model.wallet}
+      onInspect={() => onInspect?.(selected, detail)}
+      onNetwork={onNetwork} onTimeline={onTimeline} onCopy={onCopy} onClear={() => onSelect(null)}/>
 
-    {priced && <p className="fd-empty" style={{ marginTop: -6 }}>
+    <p className="fd-empty" style={{ marginTop: -6 }}>
       {countText(model.counterparties.unique)} unique counterparties
       {model.counterparties.both > 0 && ` \u00b7 ${countText(model.counterparties.both)} observed in both directions`}
-      {model.transfers.unpriced > 0 && ` \u00b7 ${countText(model.transfers.unpriced)} of ${countText(model.transfers.eligible)} legs unpriced`}
-    </p>}
+      {model.transfers.transactions > 0 && ` \u00b7 ${countText(model.transfers.transactions)} unique transactions`}
+      {model.transfers.unpriced > 0 && ` \u00b7 ${countText(model.transfers.unpriced)} of ${countText(model.transfers.eligible)} subject legs unpriced`}
+      {model.populations.context > 0 && ` \u00b7 ${countText(model.populations.context)} third-party context legs excluded`}
+      {model.populations.self > 0 && ` \u00b7 ${countText(model.populations.self)} self-transfers excluded`}
+      {model.populations.unknown > 0 && ` \u00b7 ${countText(model.populations.unknown)} unclassifiable legs`}
+      {model.populations.unresolved > 0 && ` \u00b7 ${countText(model.populations.unresolved)} legs without a transaction identity`}
+      {model.populations.conflicting > 0 && ` \u00b7 ${countText(model.populations.conflicting)} conflicting valuations`}
+    </p>
 
     {totals && <details className="fd-more-intel">
       <summary>Additional financial intelligence</summary>

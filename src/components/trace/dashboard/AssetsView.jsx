@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { compactUsd, countText } from '@/lib/money-figure';
-import { signedCompact, netOf, netDirection } from '@/lib/net-direction';
+import { netOf, netDirection, netMagnitude } from '@/lib/net-direction';
 import { shortAddress } from '@/lib/value-moved-analytics';
 import TokenMix from '@/components/trace/TokenMix';
 
@@ -18,9 +18,15 @@ export default function AssetsView({ legs, wallet, analytics }) {
         received: 0, sent: 0, receivedUsd: 0, sentUsd: 0, pricedLegs: 0, unpricedLegs: 0,
       };
       const amount = Number(leg.amount) || 0;
-      if (leg.to === wallet) { entry.received += amount; if (leg.priced && leg.usd != null) entry.receivedUsd += leg.usd; }
-      if (leg.from === wallet) { entry.sent += amount; if (leg.priced && leg.usd != null) entry.sentUsd += leg.usd; }
-      if (leg.priced && leg.usd != null) entry.pricedLegs += 1; else entry.unpricedLegs += 1;
+      // Only the subject's own movements are counted: a self-transfer moves no
+      // value between parties, and a third-party leg is not the subject's money.
+      const inbound = leg.to === wallet && leg.from !== wallet;
+      const outbound = leg.from === wallet && leg.to !== wallet;
+      if (inbound) { entry.received += amount; if (leg.priced && leg.usd != null) entry.receivedUsd += leg.usd; }
+      if (outbound) { entry.sent += amount; if (leg.priced && leg.usd != null) entry.sentUsd += leg.usd; }
+      if (inbound || outbound) {
+        if (leg.priced && leg.usd != null) entry.pricedLegs += 1; else entry.unpricedLegs += 1;
+      }
       byMint.set(key, entry);
     }
     return [...byMint.values()]
@@ -47,7 +53,9 @@ export default function AssetsView({ legs, wallet, analytics }) {
             <td>{quantity(asset.sent)}</td>
             <td>{asset.receivedUsd > 0 ? compactUsd(asset.receivedUsd) : '\u2014'}</td>
             <td>{asset.sentUsd > 0 ? compactUsd(asset.sentUsd) : '\u2014'}</td>
-            <td title={netDirection(asset.net).label}>{asset.pricedLegs ? signedCompact(asset.net) : '\u2014'}</td>
+            <td title={`${netDirection(asset.net).label} \u00b7 outflow minus inflow`}>{asset.pricedLegs
+              ? `${netDirection(asset.net).label} ${netMagnitude(asset.net)}`
+              : '\u2014'}</td>
             <td>{countText(asset.pricedLegs)}/{countText(asset.pricedLegs + asset.unpricedLegs)}</td>
           </tr>)}
         </tbody>

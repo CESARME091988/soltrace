@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
-import { buildExplorerModel, fitCamera, initialFilters, playbackAt, screenToWorld } from '@/lib/money-flow-explorer';
+import { buildExplorerModel, fitCamera, initialFilters, playbackAt, screenToWorld, withBasis } from '@/lib/money-flow-explorer';
 import { compactUsd, countText } from '@/lib/money-figure';
 import { exportSvgPng } from '@/lib/money-flow-png';
 import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
@@ -94,6 +94,11 @@ export default function MoneyFlowExplorer({
   // The module reads the map's round-trip control, so its own label can never
   // contradict the population the chart is actually drawing.
   useEffect(() => { onChurnChange?.(!!filters.churn); }, [filters.churn, onChurnChange]);
+
+  // The module owns the movement basis. When it changes, the map adopts it and
+  // keeps the reader's own filters, so the basis label can never disagree with
+  // the population the chart is actually drawing.
+  useEffect(() => { setFilters(current => withBasis(current, !hideChurn)); }, [hideChurn]);
 
   const usdAvailable = useMemo(() => (flow?.legs ?? []).some(leg => leg.priced), [flow]);
   useEffect(() => {
@@ -350,6 +355,7 @@ export default function MoneyFlowExplorer({
                   <div className="mfx-population" role="status" aria-live="polite">
                     <b>{countText(model.summary.legs)}</b> legs · {countText(model.summary.directWallets)} direct wallets
                     {model.summary.contextWallets > 0 && <> · {countText(model.summary.contextWallets)} context wallets</>}
+                    {model.summary.selfTransfers > 0 && <> · {countText(model.summary.selfTransfers)} self-transfers excluded</>}
                     {' · '}drawn: {countText(redraw.view.population.visibleWallets)} wallets
                     {redraw.view.population.groupedWallets > 0 && ` + ${countText(redraw.view.population.groupedWallets)} grouped`}
                     {redraw.view.population.bidirectionalInstances > 0 && ` · ${countText(redraw.view.population.bidirectionalInstances)} two-sided instances`}

@@ -35,6 +35,18 @@ export const transferUsd = (f, solPrice, chip = null) => {
   return usdValue(f.token, f.units, f.decimals, solPrice);
 };
 
+// A stablecoin's peg is not a historical price. Only a stored price point or a
+// live market price (SOL) may value a transfer on a confirmed historical
+// surface; a stablecoin with no price point stays unvalued rather than being
+// assumed to be worth a dollar.
+export const transferUsdConfirmed = (f, solPrice, chip = null) => {
+  if (chip && chip.c !== 'unpriced' && chip.v != null) return chip.v;
+  const raw = Number(formatUnits(f.units, f.decimals).replaceAll(',', ''));
+  if (!Number.isFinite(raw) || raw > 1e12) return null;
+  if (f.token === 'SOL' && Number(f.decimals) === SOL_LAMPORTS && solPrice) return raw * solPrice;
+  return null;
+};
+
 export const formatUsd = value => usd(value);
 
 export const amountText = (units, decimals, token) => `${formatUnits(units, decimals)} ${tokenName(token)}`;
@@ -311,7 +323,7 @@ export function buildTimeline(view, labelFor, solPrice) {
         decimals: f.decimals,
         counterparty,
         label: labelFor(counterparty),
-        usd: transferUsd(f, solPrice),
+        usd: transferUsdConfirmed(f, solPrice),
         signature: row.sig,
       });
     }

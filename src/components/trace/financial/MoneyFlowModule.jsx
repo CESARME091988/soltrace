@@ -4,7 +4,8 @@ import { useServerFn } from '@tanstack/react-start';
 import { Copy, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
-import { BASIS_OPTIONS } from '@/lib/financial-dashboard';
+import { BASIS_OPTIONS, walletEvidenceFilter } from '@/lib/financial-dashboard';
+import { requestWalletFocus } from '@/lib/workspace-focus';
 import { shortAddress } from '@/lib/value-moved-analytics';
 import MoneyFlowDashboard from '@/components/trace/dashboard/MoneyFlowDashboard';
 import AssetsView from '@/components/trace/dashboard/AssetsView';
@@ -29,8 +30,10 @@ const day = seconds => new Date(seconds * 1000).toISOString().slice(0, 10);
 //   overview    four figures, two synchronized rankings, selection strip
 //   route map   the existing financial map, unchanged and fully functional
 //
-// One population is fetched here and handed to the dashboard and the map, so the
-// ranking and the drawing can never read two different snapshots.
+// One population is fetched here and handed to the dashboard and the map, and
+// one movement basis is held here and handed to every surface, so a ranking, a
+// drawing, a breakdown and an evidence list can never read different snapshots
+// or answer different questions.
 export default function MoneyFlowModule({
   investigationId, totals, bridge, coverage, analytics, analyticsChurn, disabled,
   version, status, unresolved, focusRequest, onSection, onTrace, onPinWallet, onFocusWallet,
@@ -39,7 +42,7 @@ export default function MoneyFlowModule({
   const [view, setView] = useState('overview');
   const [basis, setBasis] = useState('churn-free');
   const [selected, setSelected] = useState(null);
-  const [evidenceAddress, setEvidenceAddress] = useState(null);
+  const [evidence, setEvidence] = useState(null);
   const [focusAt, setFocusAt] = useState(0);
 
   const fetchFlow = useServerFn(getMoneyFlow);
@@ -71,9 +74,26 @@ export default function MoneyFlowModule({
     onSection?.('counterparties');
   };
 
-  const inspect = address => {
-    setEvidenceAddress(address ?? null);
+  // The evidence question names the wallet and its movement basis, so a second
+  // wallet can never be answered with the first wallet's cached page.
+  const inspect = (address, detail) => {
+    setEvidence(address ? {
+      address,
+      label: detail?.label || '',
+      transfers: detail?.legs ?? 0,
+      unpriced: detail?.unpricedLegs ?? 0,
+    } : null);
     setView('evidence');
+  };
+
+  const evidenceFilter = walletEvidenceFilter({ ...(evidence ?? {}), basis });
+
+  // Timeline opens on this wallet: the request survives the module switch and is
+  // consumed by the timeline when it mounts.
+  const openTimeline = address => {
+    if (!address) return;
+    requestWalletFocus(address, 'timeline');
+    window.dispatchEvent(new CustomEvent('soltrace:open-module', { detail: { section: 'timeline' } }));
   };
 
   const openRoute = () => {
@@ -122,24 +142,29 @@ export default function MoneyFlowModule({
     {query.isError && <p className="fd-empty">The financial population could not be loaded.</p>}
     {query.isPending && <p className="fd-empty">{'Reading the reconciled population\u2026'}</p>}
 
-    {view === 'overview' && <MoneyFlowDashboard
-      flow={flow}
-      basis={basis}
-      onBasis={setBasis}
-      selected={selected}
-      onSelect={address => setSelected(current => (current === address ? null : address))}
-      onInspect={inspect}
-      onNetwork={() => openInNetwork(selected)}
-      onCopy={copy}
-      onPrice={onPrice}
-      running={running}
-      totals={totals}
-      bridge={bridge}
-      coverage={coverage}
-      analytics={analytics}
-      status={status}
-      onSection={onSection}
-    />}
+    {/* The overview stays mounted too: a reader who opens the route map and comes
+        back finds the same selected wallet, basis and expanded ranking. */}
+    <div hidden={view !== 'overview'}>
+      <MoneyFlowDashboard
+        flow={flow}
+        basis={basis}
+        onBasis={setBasis}
+        selected={selected}
+        onSelect={address => setSelected(current => (current === address ? null : address))}
+        onInspect={inspect}
+        onNetwork={() => openInNetwork(selected)}
+        onTimeline={openTimeline}
+        onCopy={copy}
+        onPrice={onPrice}
+        running={running}
+        totals={totals}
+        bridge={bridge}
+        coverage={coverage}
+        analytics={analytics}
+        status={status}
+        onSection={onSection}
+      />
+    </div>
 
     {/* The map stays mounted while another view is open: its filters, camera and
         selection are the reader's work. */}
@@ -155,6 +180,7 @@ export default function MoneyFlowModule({
         version={version}
         hideChurn={basis === 'churn-free'}
         basisLabel={basis === 'churn-free' ? 'Round trips excluded' : 'All movements'}
+        onChurnChange={include => setBasis(include ? 'all' : 'churn-free')}
         focusRequest={selected ? { address: selected, at: focusAt } : focusRequest}
         disabled={disabled}
         onTrace={onTrace}
@@ -163,7 +189,11 @@ export default function MoneyFlowModule({
       />
     </div>
 
-    {view === 'assets' && <AssetsView legs={flow?.legs ?? []} wallet={flow?.wallet} analytics={analytics}/>}
+    {view === 'assets' && <AssetsView
+      legs={(flow?.legs ?? []).filter(leg => basis === 'all' || !leg.churn)}
+      wallet={flow?.wallet}
+      analytics={basis === 'all' ? analyticsChurn ?? analytics : analytics}
+    />}
 
     {view === 'evidence' && <div className="fd">
       {status && <p className="fd-empty" style={{ margin: 0 }}>{status}
@@ -171,10 +201,12 @@ export default function MoneyFlowModule({
         {unresolved?.conflicts > 0 && ` \u00b7 ${unresolved.conflicts} conflicting valuation${unresolved.conflicts === 1 ? '' : 's'} withheld`}
       </p>}
       <PricedTransfersTable
+        key={`${basis}:${evidence?.address ?? 'all'}`}
         investigationId={investigationId}
         wallet={flow?.wallet}
-        groupFilter={evidenceAddress ? { label: shortAddress(evidenceAddress), addresses: [evidenceAddress] } : null}
-        onClearGroup={() => setEvidenceAddress(null)}
+        defaultHideChurn={basis === 'churn-free'}
+        groupFilter={evidenceFilter}
+        onClearGroup={() => setEvidence(null)}
         onFocusWallet={address => { setSelected(address); setView('overview'); }}
       />
       <p className="fd-empty" style={{ margin: 0 }}>

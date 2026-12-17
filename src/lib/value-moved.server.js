@@ -952,7 +952,16 @@ export async function readPricedPage(base44, {
     if (token && token !== 'all' && key !== token) continue;
     if (direction && direction !== 'all' && row.direction !== direction) continue;
     if (min > 0 && usdOf(row) < min) continue;
-    if (allowed && !(allowed.has(row.from_address) || allowed.has(row.to_address))) continue;
+    // A counterparty filter is a question about the subject's own relationship
+    // with that wallet. A leg between two third parties that happens to mention
+    // the address is transaction context, not that relationship, so it is not
+    // part of the answer.
+    if (allowed) {
+      const touches = allowed.has(row.from_address) || allowed.has(row.to_address);
+      const subjectInvolved = row.from_address === investigation.wallet || row.to_address === investigation.wallet;
+      const external = row.from_address !== row.to_address;
+      if (!touches || !subjectInvolved || !external) continue;
+    }
     filtered.push({ ...row, churn: isChurn });
   }
   filtered.sort((a, b) => {

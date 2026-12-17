@@ -11,6 +11,7 @@ import { explorerTxUrl } from '@/lib/cross-chain-config';
 import { clockText, dayKey, zoneLabel } from '@/lib/trace-time';
 import PriceChip from '@/components/trace/PriceChip';
 import { transferLocator } from '@/lib/transfer-identity';
+import { onWalletFocus, takeWalletFocus } from '@/lib/workspace-focus';
 import '@/components/trace/timeline-zone.css';
 
 // Every time in the timeline is read in the document's chosen zone and carries
@@ -33,11 +34,22 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
   const [draft, setDraft] = useState(emptyEvent);
   const [formOpen, setFormOpen] = useState(false);
   const [page, setPage] = useState(0);
+  // One counterparty, carried in from the money flow. The filter is a view of
+  // the same entries, never a second reading of the chain.
+  const [focusWallet, setFocusWallet] = useState('');
+
+  useEffect(() => onWalletFocus(request => {
+    if (request?.module !== 'timeline' || !request.address) return;
+    setFocusWallet(request.address);
+    setPage(0);
+    takeWalletFocus();
+  }), []);
 
   const tokens = useMemo(() => [...new Set([...entries.map(entry => entry.token), ...bridges.map(hop => hop.token)])], [entries, bridges]);
   const largestKeys = useMemo(() => new Set(largest.map(entry => entry.key)), [largest]);
 
   const filtered = useMemo(() => entries.filter(entry => {
+    if (focusWallet && entry.counterparty !== focusWallet) return false;
     if (minUsd && (entry.usd == null || entry.usd < Number(minUsd))) return false;
     if (token !== 'all' && entry.token !== token) return false;
     if (category !== 'all' && labelFor(entry.counterparty)?.category !== category) return false;
@@ -45,16 +57,17 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     if (from && day < from) return false;
     if (to && day > to) return false;
     return true;
-  }), [entries, minUsd, token, category, from, to, labelFor, zone]);
+  }), [entries, focusWallet, minUsd, token, category, from, to, labelFor, zone]);
 
   const manual = useMemo(() => events.filter(event => {
+    if (focusWallet && event.address !== focusWallet) return false;
     const day = dayOf(Math.floor(new Date(event.at).getTime() / 1000), zone);
     if (from && day < from) return false;
     if (to && day > to) return false;
     if (token !== 'all' && (event.token ?? '') !== token) return false;
     if (category !== 'all') return false;
     return true;
-  }), [events, from, to, token, category, zone]);
+  }), [events, focusWallet, from, to, token, category, zone]);
 
   // Cross-chain hops sit in the same list as on-chain flows and manual events.
   const bridgeRows = useMemo(() => bridges.filter(hop => {
@@ -122,6 +135,10 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
   return <>
     {crossChainEntries.length > 0 && <div className="tl-chips" role="group" aria-label="Chain filter">
       {[['all', 'All chains'], ['solana', 'Solana'], ['evm', 'EVM']].map(([value, label]) => <button key={value} type="button" className="tl-chip" aria-pressed={chain === value} onClick={() => setChain(value)}>{label}</button>)}
+    </div>}
+    {focusWallet && <div className="tl-chips" role="group" aria-label="Counterparty filter">
+      <span className="tl-chip" aria-pressed="true">Counterparty <Address address={focusWallet} chain="Solana"/></span>
+      <button type="button" className="st-btn-quiet" onClick={() => setFocusWallet('')}>Clear counterparty</button>
     </div>}
     <div className="tl-filters">
       <label>Min USD <input type="number" min="0" step="1" value={minUsd} onChange={event => setMinUsd(event.target.value)} placeholder="0"/></label>

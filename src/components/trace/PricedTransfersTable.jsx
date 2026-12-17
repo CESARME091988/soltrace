@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
@@ -6,17 +6,18 @@ import { toast } from 'sonner';
 import { exportValueMovedCsv, listPricedTransfers } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
 import { PRICE_ATTRIBUTION, PRICE_SOURCE_LABELS } from '@/lib/value-moved-config';
-import { formatUsd, isStable } from '@/lib/trace-insights';
+import { formatUsd } from '@/lib/trace-insights';
+import { rowPrice, rowValue } from '@/lib/priced-row-figures';
 import { short, tokenName } from '@/lib/trace-model';
 import { timeText } from '@/lib/trace-time';
 import '@/components/trace/value-moved.css';
 
 const amountText = row => `${(Number(row.amount) || 0).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${row.symbol || tokenName(row.mint)}`;
 
-// A stablecoin is worth a dollar per token, so its row is never a dash even when
-// the pricing run could not reach a price point for it.
-const priceOf = row => (row.confidence === 'unpriced' ? (isStable(row.mint) ? 1 : null) : row.price_usd);
-const valueOf = row => (row.confidence === 'unpriced' ? (isStable(row.mint) ? Number(row.amount) || 0 : null) : row.value_usd);
+// A row with no historical price point has no dollar figure. It is never valued
+// from the token's intended peg: that would be an estimate, not evidence.
+const priceOf = rowPrice;
+const valueOf = rowValue;
 
 const FOOTERS = {
   value: 'sorted by USD value, highest first',
@@ -28,7 +29,7 @@ const FOOTERS = {
 // `pricedApi` reads the same rows through a published copy, so a viewer sees the
 // table the owner sees without access to the owner's investigation record. It is
 // passed in rather than imported, so this table stays free of publication code.
-export default function PricedTransfersTable({ investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc' }) {
+export default function PricedTransfersTable({ investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc', defaultHideChurn = false }) {
   const list = useServerFn(pricedApi?.list ?? listPricedTransfers);
   const exportCsv = useServerFn(pricedApi?.exportCsv ?? exportValueMovedCsv);
   const scope = pricedApi?.scope ?? { investigationId };
@@ -37,11 +38,16 @@ export default function PricedTransfersTable({ investigationId, pricedApi, group
   const [token, setToken] = useState('all');
   const [minUsd, setMinUsd] = useState('');
   const [direction, setDirection] = useState('all');
-  const [hideChurn, setHideChurn] = useState(false);
+  const [hideChurn, setHideChurn] = useState(defaultHideChurn);
   const [stack, setStack] = useState([]);
   const [busy, setBusy] = useState(false);
   const cursor = stack.length ? stack[stack.length - 1] : undefined;
   const addresses = groupFilter?.addresses ?? null;
+
+  // A different counterparty, or a different movement basis, is a different
+  // question: the page stack starts again so a page from the previous selection
+  // can never appear as this one's evidence.
+  useEffect(() => { setStack([]); }, [groupFilter?.id]);
 
   const query = useQuery({
     queryKey: ['priced-transfers', scope.id ?? investigationId, confidence, sort, token, minUsd, direction, hideChurn, groupFilter?.id ?? 'all', cursor ?? 'first'],
@@ -118,8 +124,12 @@ export default function PricedTransfersTable({ investigationId, pricedApi, group
     </div>
 
     {groupFilter && <p className="vm-filter-chip">
-      <span>Destination: <b>{groupFilter.label}</b></span>
-      <button type="button" onClick={onClearGroup} aria-label="Clear destination filter"><X size={12} aria-hidden="true"/></button>
+      <span>
+        Counterparty: <b>{groupFilter.label}</b>
+        {groupFilter.transfers > 0 && ` \u00b7 ${groupFilter.transfers} subject transfer${groupFilter.transfers === 1 ? '' : 's'}`}
+        {groupFilter.unpriced > 0 && ` \u00b7 ${groupFilter.unpriced} unpriced, carried in the route map only`}
+      </span>
+      <button type="button" onClick={onClearGroup} aria-label="Clear counterparty filter"><X size={12} aria-hidden="true"/></button>
     </p>}
 
     {query.isPending ? <p className="doc-line">Loading priced transfers…</p>
