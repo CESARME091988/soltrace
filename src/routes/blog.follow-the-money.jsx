@@ -7,6 +7,7 @@ import BlogCaseStudy from '@/components/blog/BlogCaseStudy';
 import ArticleClosing from '@/components/blog/ArticleClosing';
 import '@/components/blog/blog.css';
 import '@/components/blog/diagrams.css';
+import '@/components/blog/visuals.css';
 
 // Public engineering article. Server-rendered and outside the auth gate, so it
 // loads for a signed-out visitor, a direct link and a crawler.

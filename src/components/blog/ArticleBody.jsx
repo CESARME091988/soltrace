@@ -1,6 +1,9 @@
-import { Section, Figure, Note } from '@/components/blog/BlogProse';
+import { Section, Note } from '@/components/blog/BlogProse';
+import ArticleFigure from '@/components/blog/ArticleFigure';
+import BlogPipeline from '@/components/blog/BlogPipeline';
 import BlogArchitecture from '@/components/blog/BlogArchitecture';
 import BlogRoundTrip from '@/components/blog/BlogRoundTrip';
+import BlogSpine from '@/components/blog/BlogSpine';
 
 const VIEWS = [
   ['Overview', 'Headline figures on one movement basis, the strongest relationships, and a strip that follows your selection.'],
@@ -28,6 +31,10 @@ export default function ArticleBody() {
         <li><b>A visual investigation.</b> Overview, network, timeline and the Money Flow module, exportable and shareable as a snapshot.</li>
       </ol>
 
+      <ArticleFigure label="Figure 1" title="How SOLTRACE processes an investigation" caption="The four stages in order: retrieval from Helius, historical pricing from CoinGecko, reconciliation into one accounted population, then the visual investigation. This is a diagram of the pipeline, not a transaction graph.">
+        <BlogPipeline />
+      </ArticleFigure>
+
       <ul className="st-art-facts">
         <li><b>Tracing</b>Requires sign-in</li>
         <li><b>Wallet connection</b>Not required</li>
@@ -45,6 +52,10 @@ export default function ArticleBody() {
       </ul>
 
       <p>Two populations sit behind every figure. The <b>subject population</b> is what the wallet itself sent and received; the <b>transaction-wide</b> one also counts legs between two counterparties in the same transactions. They are never added together, and coverage is reported for each.</p>
+
+      <ArticleFigure label="Schematic" caption="What the route map has to explain: legs into and out of a subject wallet, an exit to a bridge program, and a leg the pricing pipeline could not value. A schematic drawing, not a screenshot of a live investigation.">
+        <BlogSpine />
+      </ArticleFigure>
     </Section>
 
     <Section id="what-coingecko-contributes" n="02" title="What CoinGecko contributes">
@@ -69,9 +80,9 @@ export default function ArticleBody() {
 
       <p>An unpriced leg is not a zero. It keeps its amount, endpoints and time, is disclosed beside the totals, and is left out of them. A total built from partial pricing is smaller than the movement it describes, so coverage sits next to the figure. Stored prices also survive an outage, and SOL older than 365 days is priced from Coinbase Exchange candles, a separate source labelled as one. The current-price estimate on the exploratory timeline never enters a Value Moved figure.</p>
 
-      <Figure label="Figure 1" caption="Two inputs, one accounting layer. Helius supplies normalized transfers; CoinGecko supplies historical prices with a source and a confidence. The dashed line is the separate SOL fallback, which is not CoinGecko data.">
+      <ArticleFigure label="Figure 2" caption="Two inputs, one accounting layer. Helius supplies normalized transfers; CoinGecko supplies historical prices with a source and a confidence. The dashed line is the separate SOL fallback, which is not CoinGecko data.">
         <BlogArchitecture />
-      </Figure>
+      </ArticleFigure>
     </Section>
 
     <Section id="counting-round-trips-without-counting-them-twice" n="03" title="Counting round trips without counting them twice">
@@ -81,9 +92,9 @@ export default function ArticleBody() {
 
       <p>The improvement that mattered was allocation, not tolerance. An early version matched quantities one pair at a time, which let a single inflow satisfy two full returns. The current version allocates: one inflow funds one set of counterparty groups, each group is consumed once, and ties are broken by a fixed order (the counterparty that sent the funds first, then exactness, then size). A thousand seeded orderings of the fixture below classify identically.</p>
 
-      <Figure label="Figure 2" caption="Allocation, not matching. The inflow commits to one set of counterparty groups; the remaining group is a separate receipt. Bridge and exchange legs, and verified refunds, are held out of this comparison entirely.">
+      <ArticleFigure label="Figure 3" caption="Allocation, not matching. The inflow commits to one set of counterparty groups; the remaining group is a separate receipt. Bridge and exchange legs, and verified refunds, are held out of this comparison entirely.">
         <BlogRoundTrip />
-      </Figure>
+      </ArticleFigure>
 
       <p>Bridge legs, exchange legs and verified refunds are protected before matching starts.</p>
 

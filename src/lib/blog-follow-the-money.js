@@ -11,6 +11,9 @@ export const ARTICLE = {
   subtitle: 'Why tracing a wallet requires more than adding up transfers—and how CoinGecko helps turn transaction history into an investigation.',
   description: 'How SOLTRACE turns Solana transaction history into an investigation: hop tracing, CoinGecko historical pricing with a stated source and confidence, quantity-conserving round-trip matching, and bridge evidence that keeps initiation separate from settlement.',
   eyebrow: 'Engineering · Wallet and onchain data',
+  // Cover text, kept here so the hero renders it as real HTML.
+  coverTitle: 'Follow the Money',
+  coverSupport: ['Historical prices.', 'Onchain evidence.', 'Clearer investigations.'],
   author: 'Cesar Medellin',
   authorRole: 'SOLTRACE creator',
   authorUrl: 'https://x.com/SOLTRACEHQ',
@@ -19,8 +22,9 @@ export const ARTICLE = {
   published: '2026-12-18T00:25:23Z',
   modified: '2026-12-18T00:25:23Z',
   readingMinutes: 9,
-  image: 'https://media.base44.com/images/public/6b0c27a19f521d6095bea04b/5ae5ec46e255c91e6aa4d6764e489e03_generated_image.png',
-  imageAlt: 'Dark editorial artwork: a single mint-green node on a near-black field sends thin luminous filaments to smaller nodes, with one violet and one cyan path and one dashed grey path fading into the dark.',
+  // The 1200x630 social card, stored with the project (see public/blog/follow-the-money).
+  image: 'https://sol-trace.app/blog/follow-the-money/soltrace-cover-1200x630.png',
+  imageAlt: 'SOLTRACE cover artwork on a near-black field: a mint-green subject node with thin luminous connections to smaller emerald, cyan, violet and gold nodes, with one dashed grey path fading out.',
 };
 
 export const BLOG_INDEX_PATH = '/blog/follow-the-money';
