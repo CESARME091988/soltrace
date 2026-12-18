@@ -107,6 +107,13 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
   const raw = await r.json();
   if (!Array.isArray(raw)) return { error: 'Unexpected history response from Helius.' };
   const full = investigation.tier === 'full';
+  // A memo is part of the transaction, so it is captured once when the page is
+  // read and stored with the row. Traces saved before this change carry none.
+  const memoOf = t => {
+    if (typeof t.memo === 'string' && t.memo.trim()) return t.memo.trim().slice(0, 200);
+    const memo = (t.instructions ?? []).find(ix => ix.programId === 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr' || ix.program === 'spl-memo');
+    return memo?.data ? String(memo.data).trim().slice(0, 200) : null;
+  };
   const rows = raw.map(t => {
     const transfers = [];
     if (!t.transactionError) {

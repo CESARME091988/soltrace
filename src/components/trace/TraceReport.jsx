@@ -148,7 +148,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // The History bars read the same transfer list, taken before the day filter so
   // choosing a day never collapses the chart.
   const fullRange = useMemo(() => observedRange(full.peers, zone), [full.peers, zone]);
-  const historyDays = fullRange?.days?.length ? fullRange.days : scope.days;
+  // One transaction is counted once on the day it happened: the day buckets come
+  // from the same transaction list as the header total, so no day can ever exceed
+  // the number of transactions analysed.
+  const historyDays = scope.days;
   const historyPeak = historyDays.reduce((best, item) => (item.count > (best?.count ?? -1) ? item : best), null);
   // The transfers table keeps the poisoning rows so the toggle can reveal them.
   const allPeers = useMemo(() => traceFindings(view).peers, [view]);
@@ -513,7 +516,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'history',
       title: 'History',
       note: `Finalized direct transfers to or from the searched wallet, grouped by ${zoneLabel(zone)} day.${poisoned.attempts.length ? ` Excludes ${poisoned.attempts.length} lookalike dust ${poisoned.attempts.length === 1 ? 'transfer' : 'transfers'}.` : ''}`,
-      body: <div className="doc-body"><TraceHistory days={historyDays} activeDays={fullRange?.activeDays ?? scope.activeDays} peak={historyPeak} zone={zone} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
+      body: <div className="doc-body"><TraceHistory days={historyDays} activeDays={scope.activeDays} peak={historyPeak} zone={zone} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
     }] : []),
     ...(clean.rows.length && graphAllowed !== false ? [{
       id: 'counterparties',

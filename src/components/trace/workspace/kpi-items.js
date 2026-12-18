@@ -31,7 +31,10 @@ export function kpiPrimary(metrics, priced) {
   const netView = netDirection(net);
   const exits = totals ? totals.exitedUsd : (summary ? (summary.toExchangesUsd ?? 0) + (summary.toBridgesUsd ?? 0) : null);
   return [
-    { id: 'transactions', label: 'Transactions', full: 'Subject transactions: the ones involving this wallet', value: count(metrics.subjectTransactions ?? metrics.transactions), tone: 'cyan' },
+    // The headline is every unique transaction analysed, so it can never be
+    // smaller than the chart's peak day. The subset holding a parsed direct
+    // transfer is named separately instead of replacing the total.
+    { id: 'transactions', label: 'Transactions analyzed', full: 'Transactions analyzed: every unique transaction read for this wallet, whether or not it holds a parsed direct transfer', value: count(metrics.transactions), tone: 'cyan', note: Number.isFinite(metrics.subjectTransactions) && metrics.subjectTransactions !== metrics.transactions ? `${count(metrics.subjectTransactions)} with direct transfers` : null },
     { id: 'wallets', label: 'Direct wallets', full: 'Direct counterparties', value: count(metrics.counterparties), tone: 'mint' },
     { id: 'assets', label: 'Assets', full: 'Direct assets', value: count(metrics.assets), tone: 'violet' },
     { id: 'gross', label: 'Gross transfer volume', full: 'Gross transfer volume: every priced leg the subject took part in, suspected round trips included', value: usd(gross), tone: 'mint' },
@@ -66,8 +69,8 @@ export function kpiSecondary(metrics, priced, checkpoint) {
   const bridge = priced?.bridge?.metrics ?? null;
   return [
     { id: 'pages', label: 'Pages retrieved', value: count(metrics.pages) },
-    { id: 'retrieved', label: 'Retrieved transactions', value: count(metrics.transactions) },
-    { id: 'subject', label: 'Subject transactions', value: count(metrics.subjectTransactions ?? metrics.transactions) },
+    { id: 'retrieved', label: 'Transactions analyzed', value: count(metrics.transactions) },
+    { id: 'subject', label: 'With direct transfers', value: count(metrics.subjectTransactions ?? metrics.transactions) },
     { id: 'legs', label: 'Transfer legs', value: count(metrics.legs) },
     ...reconcile,
     { id: 'bridgePrograms', label: 'Bridge program interactions', value: count(metrics.bridgePrograms ?? 0) },

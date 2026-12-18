@@ -213,6 +213,7 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
     const pricedOut = historicalBasis ? (known?.pricedOut ?? 0) : row.pricedOut;
     const unpriced = historicalBasis ? (known ? known.unpricedIn + known.unpricedOut : row.unpriced) : row.unpriced;
     const amount = round2(inUsd + outUsd);
+    const netUsd = round2(outUsd - inUsd);
     const bothSidesPriced = pricedIn > 0 && pricedOut > 0;
     const label = labelFor?.(row.address);
     return {
@@ -226,6 +227,8 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
       dominantBasis: bothSidesPriced ? 'priced' : null,
       inUsd,
       outUsd,
+      netUsd,
+      absNet: Math.abs(netUsd),
       usd: amount,
       // Whether a dollar figure exists at all. A peer with no priced leg is not
       // a zero-dollar peer, so nothing prints $0 in its place.
@@ -244,13 +247,16 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
 
   // Numerator and denominator are the same rows, so a share can never exceed the
   // population it is quoted against.
-  const denominator = round2(rows.reduce((sum, row) => sum + row.usd, 0));
+  // Net movement is the ranking's unit. Inbound and outbound are never added
+  // together: a counterparty that moved $1M each way ranks by its $0 net, not by
+  // a $2M gross figure neither side ever moved.
+  const denominator = round2(rows.reduce((sum, row) => sum + row.absNet, 0));
   const pricedLegs = rows.reduce((sum, row) => sum + row.priced, 0);
   const unpricedLegs = rows.reduce((sum, row) => sum + row.unpriced, 0);
   for (const row of rows) {
-    row.share = denominator > 0 && row.valued && row.usd > 0 ? Math.round((row.usd / denominator) * 100) : null;
+    row.share = denominator > 0 && row.valued && row.absNet > 0 ? Math.round((row.absNet / denominator) * 100) : null;
   }
-  rows.sort((a, b) => b.usd - a.usd || b.count - a.count);
+  rows.sort((a, b) => b.absNet - a.absNet || b.count - a.count);
   // The complete eligible population, so a reader can select any counterparty,
   // not only the ones the compact Overview prints.
   const all = rows;
@@ -259,17 +265,23 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
   // subtracting rounded percentages, so Other reconciles with the total.
   const rest = all.slice(limit);
   const otherUsd = round2(rest.reduce((sum, row) => sum + row.usd, 0));
+  const otherIn = round2(rest.reduce((sum, row) => sum + row.inUsd, 0));
+  const otherOut = round2(rest.reduce((sum, row) => sum + row.outUsd, 0));
+  const otherAbs = round2(rest.reduce((sum, row) => sum + row.absNet, 0));
   const other = rest.length ? {
     peers: rest.length,
     count: rest.reduce((sum, row) => sum + row.count, 0),
     usd: otherUsd,
+    inUsd: otherIn,
+    outUsd: otherOut,
+    netUsd: round2(otherOut - otherIn),
     valued: rest.some(row => row.valued),
-    share: denominator > 0 && otherUsd > 0 ? Math.round((otherUsd / denominator) * 100) : null,
+    share: denominator > 0 && otherAbs > 0 ? Math.round((otherAbs / denominator) * 100) : null,
     priced: rest.reduce((sum, row) => sum + row.priced, 0),
     unpriced: rest.reduce((sum, row) => sum + row.unpriced, 0),
     addresses: rest.map(row => row.address),
   } : null;
-  const displayedUsd = round2(top.reduce((sum, row) => sum + row.usd, 0));
+  const displayedUsd = round2(top.reduce((sum, row) => sum + row.absNet, 0));
   const state = pricingState({ basis, priced: pricedLegs, unpriced: unpricedLegs, denominator, stale, pending });
 
   return {
@@ -341,7 +353,7 @@ export function overviewSignals({ value, counterparties, scope, gaps, poisoning,
     const covered = scope?.unpriced
       ? ` (${scope.priced} of ${scope.priced + scope.unpriced} transfers priced)`
       : '';
-    signals.push({ id: 'concentration', tone: 'focus', text: `One counterparty accounts for ${top.share}% of the ${basis} value this wallet moved${covered}.`, module: 'counterparties', address: top.address });
+    signals.push({ id: 'concentration', tone: 'focus', text: `One counterparty accounts for ${top.share}% of the ${basis} net movement across counterparties${covered}.`, module: 'counterparties', address: top.address });
   }
   if (repeated) {
     signals.push({ id: 'repeated', tone: 'focus', text: `${repeated} counterpart${repeated === 1 ? 'y appears' : 'ies appear'} in more than one transfer.`, module: 'counterparties' });
