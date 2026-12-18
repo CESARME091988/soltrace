@@ -138,8 +138,8 @@
   text-transform: uppercase;
   color: var(--st-emerald);
 }
-@media (max-width: 640px) {
-  .st-art-body .st-art-secnum { font-size: 22px; }
+@media (max-width: 767px) {
+  .st-art-body p.st-art-secnum { font-size: 22px !important; }
 }
 .st-art-body a { color: var(--st-emerald); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .st-art-body a:hover { color: #6ff6d3; }
