@@ -20,7 +20,7 @@ const statusText = hop => {
   return 'not identified';
 };
 
-function HopTable({ title, hops, destinations, onDestination, onOpenWallet, onHint, status, zone }) {
+function HopTable({ title, hops, destinations, onDestination, onOpenWallet, onHint, status, zone, replayTime }) {
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState(null);
   return <>
@@ -40,7 +40,7 @@ function HopTable({ title, hops, destinations, onDestination, onOpenWallet, onHi
           {hops.slice(0, shown).map(hop => {
             const expanded = open === hop.key;
             return [
-              <tr key={hop.key} className="align-top">
+              <tr key={hop.key} className="align-top" data-replay-future={(replayTime != null && hop.time > replayTime) || undefined}>
                 <td className="border-b border-border/40 p-2">{hop.bridgeName} · {hop.direction === 'in' ? 'in' : 'out'}</td>
                 <td className="border-b border-border/40 p-2 mono">{amountText(hop.units, hop.decimals, hop.token)}</td>
                 <td className="border-b border-border/40 p-2 mono">{timeText(hop.time, zone)}</td>
@@ -51,7 +51,7 @@ function HopTable({ title, hops, destinations, onDestination, onOpenWallet, onHi
                   </button>
                 </td>
               </tr>,
-              expanded ? <tr key={`${hop.key}:detail`}>
+              expanded ? <tr key={`${hop.key}:detail`} data-replay-future={(replayTime != null && hop.time > replayTime) || undefined}>
                 <td colSpan={5} className="p-0">
                   <ul className="bridge-list">
                     <BridgeHopItem hop={hop} destination={destinations[hop.key] ?? ''} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={status[hop.key]} zone={zone}/>
@@ -83,8 +83,8 @@ export default function TraceBridges({ hops = [], totals = [], destinations = {}
     </div>}
     {outbound.length > 0 && <CrossChainSummary hops={outbound} wallets={crossChain.wallets} pending={crossChain.pending ?? 0}/>}
     {outbound.length > 0 && onDestination && <BridgeVerifyForm hops={outbound} destinations={destinations} onDestination={onDestination} zone={zone}/>}
-    {outbound.length > 0 && <HopTable title="Bridges out" hops={outbound} destinations={destinations} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={crossChain.status ?? {}} zone={zone}/>}
-    {inbound.length > 0 && <HopTable title="Bridges in" hops={inbound} destinations={{}} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={{}} zone={zone}/>}
+    {outbound.length > 0 && <HopTable replayTime={replayTime} title="Bridges out" hops={outbound} destinations={destinations} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={crossChain.status ?? {}} zone={zone}/>}
+    {inbound.length > 0 && <HopTable replayTime={replayTime} title="Bridges in" hops={inbound} destinations={{}} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={{}} zone={zone}/>}
     {(enriching || olderPending) && <div className="bridge-more">
       <p className="bridge-meta">{enriching ? 'Resolving destination details for the newest transfers.' : 'Older transfers have not been resolved yet.'}</p>
       {olderPending && <button type="button" className="st-btn-quiet" onClick={onResolveOlder}>Resolve older transfers</button>}

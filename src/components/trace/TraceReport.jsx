@@ -15,6 +15,7 @@ import { dayKey, zoneLabel, clockText, ZONE_OPTIONS } from '@/lib/trace-time';
 import { traceDepthLabel, tokenName, short } from '@/lib/trace-model';
 import { buildVerdict, keyMoments, openLeads, nextSteps } from '@/lib/case-verdict';
 import { buildCaseFlow } from '@/lib/case-flow';
+import { afterReplay, replayEdgeTotals, replayEventsFor } from '@/lib/case-flow-replay';
 import Verdict from '@/components/trace/casefile/Verdict';
 import MoneyFlowHero from '@/components/trace/casefile/MoneyFlowHero';
 import FlowDrawer from '@/components/trace/casefile/FlowDrawer';
@@ -128,6 +129,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [valueFilter, setValueFilter] = useState(null);
   // A wallet picked in the priced table focuses the money flow graph.
   const [moneyFocus, setMoneyFocus] = useState(null);
+  const [replayTime, setReplayTime] = useState(null);
+  const [timelineJump, setTimelineJump] = useState(0);
   const grokBot = useGrokBot();
   // The feedback form offers this wallet as optional context while a trace is open.
   const { setTrace: setFeedbackTrace } = useFeedback();
@@ -542,20 +545,20 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable churnKeys={churn.keys} investigationId={investigationId} pricedApi={pricedApi} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable replayTime={replayTime} churnKeys={churn.keys} investigationId={investigationId} pricedApi={pricedApi} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
     }] : []),
     {
       id: 'timeline',
       title: 'Timeline',
       note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
-      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} memos={memos} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root} zone={zone}/></div>,
+      body: <div className="doc-body"><TraceTimeline replayTime={replayTime} replayJump={timelineJump} entries={entries} gaps={gaps} largest={largest} events={events} memos={memos} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root} zone={zone}/></div>,
     },
     {
       id: 'transfers',
       title: 'Transfers',
       note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
       body: <div className="doc-body">
-        <TraceTransfers churnKeys={churn.keys} key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTransfer={selectTransfer} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} solPrice={solPrice.data ?? null} zone={zone}/>
+        <TraceTransfers replayTime={replayTime} churnKeys={churn.keys} key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTransfer={selectTransfer} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} solPrice={solPrice.data ?? null} zone={zone}/>
         {partial && !busy && !readOnly && <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>
@@ -568,7 +571,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       note: 'Bridge transfers detected from the programs a transaction invoked. Destination details come from the bridge lookup where one is public; the address is confirmed on the bridge explorer.',
       // The verification form lives once, in "What's still unknown": this table
       // only reports what was detected and what the lookup resolved.
-      body: <div className="doc-body"><TraceBridges hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint} zone={zone}/></div>,
+      body: <div className="doc-body"><TraceBridges replayTime={replayTime} hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint} zone={zone}/></div>,
     },
     ...(investigationId && !readOnly ? [{
       id: 'case',
@@ -769,8 +772,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     { id: 'next-steps', title: 'Next steps' },
     { id: 'case', title: 'Case file' },
   ];
+  const replayEvents = useMemo(() => replayEventsFor({ nodes: flow.nodes, rows: view.rows, memos, exits: linkedBridged, root: view.root }), [flow.nodes, view.rows, memos, linkedBridged, view.root]);
+  const networkView = useMemo(() => replayTime == null ? scoped : { ...scoped, rows: scoped.rows.filter(row => row.time > 0 && row.time <= replayTime) }, [scoped, replayTime]);
+  const networkPeers = useMemo(() => replayTime == null ? findings.peers : traceFindings(networkView).peers, [networkView, findings.peers, replayTime]);
+  const networkHops = useMemo(() => replayTime == null ? linkedHops : linkedHops.filter(hop => hop.time > 0 && hop.time <= replayTime), [linkedHops, replayTime]);
+  const networkPrices = useMemo(() => replayTime == null || !priced ? priced : { ...priced, edgeTotals: replayEdgeTotals(networkPeers, priced.chips ?? {}) }, [priced, networkPeers, replayTime]);
   const network = clean.rows.length && graphAllowed !== false
-    ? <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>
+    ? <TraceCounterparties key={day ?? 'all'} view={networkView} peers={networkPeers} bridged={networkHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={networkPrices} lookalikes={poisoned.lookalikes} zone={zone}/>
     : null;
 
   // Module view: the same sections the document prints, one module at a time,
@@ -794,7 +802,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
 
   return <section ref={reportRef} id="trace-report" tabIndex={-1} className="cf" aria-label="Investigation case file">
     <Verdict paragraph={verdict.paragraph} facts={verdict.facts} sources={sources} partial={partial} pending={pricingPending}>
-      <MoneyFlowHero model={flow} onNode={setFlowNode} pending={pricingPending} solPrice={solPrice.data}/>
+      <MoneyFlowHero model={flow} onNode={setFlowNode} pending={pricingPending} solPrice={solPrice.data} events={replayEvents}
+        replayTime={replayTime} onReplayTime={setReplayTime} onTimelineEvidence={() => setTimelineJump(value => value + 1)}/>
     </Verdict>
     {readyToPrice && <AutoPrice key={investigationId} investigationId={investigationId} onDone={refreshPriced} onRunning={setAutoPricing}/>}
     <ChapterNav items={chapters} onExport={() => document.getElementById('case')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}/>
@@ -813,13 +822,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     {network && <details className="cf-reading"><summary>Network view</summary><div className="cf-hero-network">{network}</div></details>}
     {flowNode && <FlowDrawer key={flowNode.id} node={flowNode} zone={zone} onClose={() => setFlowNode(null)} onPin={investigationId && !readOnly ? address => pinWallet({ address }) : undefined}/>}
     <div className="cf-chapters">
-      <Chapter id="what-happened" number="01" title="What happened"
+      <Chapter id="what-happened" number="01" title="What happened" revealEvidence={timelineJump}
         summary={moments.length ? `The moments that set the shape of this trace, from the first funding to the last transfer read.` : 'No transfer has been read for this wallet yet.'}
         trace={moments.length ? `These are the ${moments.length} moments worth opening with. Every flow sits behind the toggle below, in the order it settled.` : null}
         evidence={<>{body('history')}{body('timeline')}{body('holdings')}</>}
         evidenceLabel="Show full timeline, holdings and history">
         <ol className="cf-moments">
-          {moments.map(moment => <li key={moment.key}>
+          {moments.map(moment => <li key={moment.key} data-replay-future={afterReplay(moment.time, replayTime) || undefined}>
             <time dateTime={new Date(moment.time * 1000).toISOString()}>{dayKey(moment.time, zone)}<br/>{clockText(moment.time, zone)}</time>
             <div><b>{moment.kind}</b><p>{moment.text}</p></div>
           </li>)}
@@ -837,7 +846,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         {exitsOrdered.length ? <ol className="cf-moments">
           {exitsOrdered.slice(0, 6).map(hop => {
             const dest = hop.crossChain?.dest;
-            return <li key={hop.key}>
+            return <li key={hop.key} data-replay-future={afterReplay(hop.time, replayTime) || undefined}>
               <time dateTime={new Date(hop.time * 1000).toISOString()}>{dayKey(hop.time, zone)}<br/>{clockText(hop.time, zone)}</time>
               <div><b>{dest ? 'Traced destination' : 'Unresolved'}</b>
                 <p>{amountText(hop.units, hop.decimals, hop.token)} through {hop.bridgeName ?? hop.bridge?.name}{dest ? ` → ${dest.chainName} ${dest.addressShort ?? short(dest.address)}` : ', destination not identified'}.</p></div>

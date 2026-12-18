@@ -3,7 +3,7 @@ import DocTransfers from '@/components/workspace/DocTransfers';
 import { short } from '@/lib/trace-model';
 import { isDust, poisonLine, transferUsd } from '@/lib/trace-insights';
 
-export default function TraceTransfers({ churnKeys, peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
+export default function TraceTransfers({ churnKeys, peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc', replayTime }) {
   const [showPoison, setShowPoison] = useState(false);
   // A transfer under 0.001 SOL moves no meaningful value, so it stays hidden
   // until a reader asks for it. It is never counted as a payment.
@@ -46,7 +46,7 @@ export default function TraceTransfers({ churnKeys, peers, address, filament, on
   const dustHidden = rows.filter(row => row.dust && !row.warning).length;
   const hidden = poisonHidden + dustHidden;
 
-  return <DocTransfers rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, legIndex: row.legIndex, from: row.from, to: row.to, units: row.units, token: row.token, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
+  return <DocTransfers replayTime={replayTime} rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, legIndex: row.legIndex, from: row.from, to: row.to, units: row.units, token: row.token, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
     tools={<>
       {address && <span className="doc-count">Filtered to <span className="mono">{short(address)}</span></span>}
       {poisoning?.attempts.length > 0 && <button type="button" aria-pressed={showPoison} onClick={() => setShowPoison(value => !value)}>

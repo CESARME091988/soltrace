@@ -4,7 +4,19 @@ export const minuteOf = seconds => Math.floor(seconds / 60) * 60;
 export const afterReplay = (time, cursor) => cursor != null && Number.isFinite(time) && time > cursor;
 const moved = rows => rows.reduce((sum, row) => sum + (row.usd ?? 0), 0);
 
-export function buildReplay(model, events) {
+export function replayEventsFor({ nodes, rows, memos, exits, root }) {
+  const first = nodes.find(node => node.id === 'subject')?.rows.reduce((best, row) =>
+    row.inbound && row.time > 0 && (!best || row.time < best.time) ? row : best, null);
+  return [
+    ...(first ? [{ key: `fund-${first.key}`, time: first.time, kind: 'funding', label: 'First funding' }] : []),
+    ...rows.filter(row => row.type === 'SWAP' && !row.failed && (row.bySubject || row.transfers?.some(leg => leg.a === root || leg.b === root)))
+      .map(row => ({ key: `swap-${row.sig}`, time: row.time, kind: 'swap', label: 'Swap' })),
+    ...exits.map(hop => ({ key: `bridge-${hop.key}`, time: hop.time, kind: 'bridge', label: `Bridge exit · ${hop.bridgeName ?? hop.bridge?.name ?? 'Bridge'}` })),
+    ...memos.filter(memo => memo.bySubject).map(memo => ({ key: `memo-${memo.signature}`, time: memo.time, kind: 'memo', label: 'Subject memo', text: memo.memo })),
+  ];
+}
+
+export function buildReplay(model, events = []) {
   const rows = model.nodes.find(node => node.id === 'subject')?.rows ?? [];
   const observed = model.nodes.flatMap(node => node.rows).filter(row => row.time > 0);
   const timedEvents = events.filter(event => event.time > 0).sort((a, b) => a.time - b.time);

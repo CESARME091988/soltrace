@@ -25,7 +25,7 @@ function AmountCell({ row, priceFor, zone, plain = false }) {
   return <td className="mono">{amount}{chip ? <PriceChip entry={chip} zone={zone}/> : null}</td>;
 }
 
-export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, showUsd = false, zone = 'utc' }) {
+export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, showUsd = false, zone = 'utc', replayTime }) {
   // The public case file lists USD as its own column; elsewhere the value sits
   // beside the amount as a chip.
   const cols = showUsd ? [...columns.slice(0, 5), ['usd', 'USD'], ...columns.slice(5)] : columns;
@@ -52,7 +52,7 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
           <caption className="sr-only">Transfers</caption>
           <thead><tr>{cols.map(([field,label]) => <th key={field} scope="col" aria-sort={sort.field === field ? (sort.order === 1 ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => reorder(field)} aria-label={`Sort by ${label}`}>{label} {sort.field === field ? (sort.order === 1 ? '↑' : '↓') : '↕'}</button></th>)}</tr></thead>
           <tbody>
-            {list.map(row => <tr key={row.key} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
+            {list.map(row => <tr key={row.key} data-replay-future={(replayTime != null && row.time > replayTime) || undefined} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
               onClick={onSelect ? () => onSelect(row) : undefined}
               onKeyDown={onSelect ? event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row); } } : undefined}>
               <td>{row.warning && <span className="row-warn" title={row.warning} aria-label={row.warning}>⚠</span>}{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{timeText(row.time, zone)}</time> : 'Time unavailable'}</td>

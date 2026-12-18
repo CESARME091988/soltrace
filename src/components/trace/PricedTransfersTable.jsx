@@ -29,7 +29,7 @@ const FOOTERS = {
 // `pricedApi` reads the same rows through a published copy, so a viewer sees the
 // table the owner sees without access to the owner's investigation record. It is
 // passed in rather than imported, so this table stays free of publication code.
-export default function PricedTransfersTable({ churnKeys, investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc', defaultHideChurn = false }) {
+export default function PricedTransfersTable({ churnKeys, investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc', defaultHideChurn = false, replayTime }) {
   const list = useServerFn(pricedApi?.list ?? listPricedTransfers);
   const exportCsv = useServerFn(pricedApi?.exportCsv ?? exportValueMovedCsv);
   const scope = pricedApi?.scope ?? { investigationId };
@@ -156,7 +156,7 @@ export default function PricedTransfersTable({ churnKeys, investigationId, price
                   // The row opens the money flow on the wallet on the other side
                   // of the transfer, the same way a top wallet card does.
                   const peer = row.from_address === wallet ? row.to_address : row.from_address;
-                  return <tr key={row.id} className="vm-row" onClick={() => peer && onFocusWallet?.(peer)}
+                  return <tr key={row.id} data-replay-future={(replayTime != null && row.block_time > replayTime) || undefined} className="vm-row" onClick={() => peer && onFocusWallet?.(peer)}
                     title={peer ? `Focus ${peer} in the money flow` : undefined}>
                   <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{timeText(row.block_time, zone)}</time> : 'Time unavailable'}</td>
                   <td>{row.symbol || tokenName(row.mint)}</td>

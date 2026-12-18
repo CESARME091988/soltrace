@@ -4,13 +4,16 @@ import { ChevronDown } from 'lucide-react';
 // One chapter: a number, a title, one or two sentences, an optional TRACE note,
 // the evidence it opens with, and the full tables behind one toggle. On a phone
 // the whole body folds, so the file reads as a list of chapters.
-export default function Chapter({ id, number, title, summary, trace, children, evidence, evidenceLabel = 'Show evidence' }) {
+export default function Chapter({ id, number, title, summary, trace, children, evidence, evidenceLabel = 'Show evidence', revealEvidence = 0 }) {
   const [open, setOpen] = useState(true);
   const [showEvidence, setShowEvidence] = useState(false);
 
   useEffect(() => {
     if (window.matchMedia('(max-width: 767px)').matches) setOpen(false);
   }, []);
+  useEffect(() => {
+    if (revealEvidence) { setOpen(true); setShowEvidence(true); }
+  }, [revealEvidence]);
 
   return <section className="cf-chapter" id={id} data-open={open} aria-labelledby={`${id}-title`}>
     <div className="cf-chapter-head">
