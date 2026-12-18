@@ -18,6 +18,8 @@ import DocIdentity from '@/components/workspace/DocIdentity';
 import DocEvidence from '@/components/workspace/DocEvidence';
 import TraceHoldings from '@/components/trace/TraceHoldings';
 import TraceHistory from '@/components/trace/TraceHistory';
+import { destinationSummary } from '@/lib/bridge-destination';
+import { markChurn } from '@/lib/pass-through';
 import TraceCounterparties from '@/components/trace/TraceCounterparties';
 import NetworkWorkbench from '@/components/trace/network/NetworkWorkbench';
 import TraceTransfers from '@/components/trace/TraceTransfers';
@@ -179,10 +181,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const linkedBridged = useMemo(() => outboundHops(linkedHops), [linkedHops]);
   // One bridge scope for every surface: what was detected, and how many
   // destinations the lookup actually resolved.
-  const bridgeSummary = useMemo(() => {
-    const resolved = linkedHops.filter(hop => hop.enrichment === 'resolved' || hop.enrichment === 'likely').length;
-    return { detected: linkedHops.length, resolved, unresolved: linkedHops.length - resolved };
-  }, [linkedHops]);
+  const bridgeSummary = useMemo(() => destinationSummary(linkedHops), [linkedHops]);
   const crossChainTimeline = useMemo(
     () => crossChainTimelineEntries(linkedBridged, crossChainState.wallets),
     [linkedBridged, crossChainState.wallets],
@@ -212,8 +211,14 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   });
   const forwarding = useMemo(() => new Map(Object.entries(forwardingQuery.data?.rows ?? {})), [forwardingQuery.data]);
   const deposits = useMemo(() => likelyDeposits(clean, labelFor, forwarding, solPrice.data ?? null), [clean, labelFor, forwarding, solPrice.data]);
-  const entries = useMemo(() => buildTimeline(clean, labelFor, solPrice.data ?? null), [clean, labelFor, solPrice.data]);
-  const largest = useMemo(() => largestFlows(entries), [entries]);
+  const entries = useMemo(() => {
+    const list = buildTimeline(clean, labelFor, solPrice.data ?? null);
+    // A pass-through leg moves value through the wallet without keeping any of
+    // it, so it is tagged and kept out of the largest-movement ranking and brief.
+    const churn = markChurn(list);
+    return list.map(entry => (churn.keys.has(entry.key) ? { ...entry, churn: true } : entry));
+  }, [clean, labelFor, solPrice.data]);
+  const largest = useMemo(() => largestFlows(entries.filter(entry => !entry.churn)), [entries]);
   const gaps = useMemo(() => timelineGaps(entries, labelFor), [entries, labelFor]);
   const caseFile = caseQuery.data?.file ?? null;
   const events = caseQuery.data?.events ?? [];

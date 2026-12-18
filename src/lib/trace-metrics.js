@@ -4,6 +4,7 @@
 // retrieved transaction.
 import { traceFindings } from '@/lib/trace-findings';
 import { bridges } from '@/lib/bridges';
+import { destinationIdentified } from '@/lib/bridge-destination';
 
 const BRIDGE_PROGRAMS = new Set(bridges.flatMap(bridge => bridge.programs ?? []));
 
@@ -43,7 +44,7 @@ export function traceMetrics(view, { bridged = [] } = {}) {
   const bridgeSignatures = new Set(bridgeList.map(hop => hop.signature).filter(Boolean));
   // A destination is resolved only when the bridge lookup returned it. Pending
   // and unavailable hops stay unresolved; they are never reported as zero.
-  const bridgeResolved = bridgeList.filter(hop => hop.enrichment === 'resolved' || hop.enrichment === 'likely').length;
+  const bridgeResolved = bridgeList.filter(destinationIdentified).length;
   // A transaction that invoked a known bridge program. This is read from the
   // retrieved programs, never assumed.
   const bridgePrograms = rows.filter(row => (row.programs ?? []).some(program => BRIDGE_PROGRAMS.has(program))).length;

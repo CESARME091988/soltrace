@@ -156,6 +156,9 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
         <div className="tl-when"><time dateTime={new Date(row.entry.time * 1000).toISOString()}>{timeOf(row.entry.time, zone)}</time><span>{dayOf(row.entry.time, zone)}</span></div>
         <div className="tl-what">
           <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
+          {/* Same quantity in and out within seconds: a likely pass-through, never
+              counted as settlement or as the largest movement. */}
+          {row.entry.churn && <span className="tl-dir" title="Roughly the same quantity of this token moved in and out within seconds. Pass-through or flash-loan churn, classified as likely.">pass-through</span>}
           <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
           {chips && <PriceChip entry={chips[transferLocator({ signature: row.entry.signature, hopIndex: row.entry.legIndex })]}/>}
           <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
