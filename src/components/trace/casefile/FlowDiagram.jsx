@@ -18,7 +18,7 @@ export default function FlowDiagram({ model, animate, onNode, onLink, onPeek, on
         const from = spots.get(link.from), to = spots.get(link.to), x1 = from.x + w, x2 = to.x, mid = (x1 + x2) / 2;
         const y1 = from.y + h / 2, y2 = to.y + h / 2, y = (height - gap.length * 43) / 2 + i * 43 + 26;
         const d = `M${x1} ${y1} C${x1 + 30} ${y1}, ${mid - 48} ${y}, ${mid} ${y} S${x2 - 30} ${y2}, ${x2} ${y2}`;
-        return <g key={link.id} className="cf-flow-edge" data-state={link.state} role="button" tabIndex={0} aria-label={`${link.label}: ${flowValue(link)}, ${nativeAmount(link.rows)}`}
+        return <g key={link.id} className="cf-flow-edge" data-state={link.state} data-future={link.future || undefined} data-highlight={link.highlighted || undefined} role="button" tabIndex={0} aria-label={`${link.label}: ${flowValue(link)}, ${nativeAmount(link.rows)}`}
           onPointerEnter={event => event.pointerType === 'mouse' && onPeek(link, event)} onPointerLeave={onLeave} onFocus={event => onPeek(link, event)} onBlur={onLeave}
           onClick={event => onLink(link, event)} onKeyDown={keyClick(event => onLink(link, event))}>
           <title>{link.label}</title><path d={d} className="cf-flow-stroke" strokeWidth={link.width} /><path d={d} className="cf-flow-hit" />
@@ -29,15 +29,15 @@ export default function FlowDiagram({ model, animate, onNode, onLink, onPeek, on
       }))}
       {model.nodes.map(node => {
         const { x, y } = spots.get(node.id);
-        return <g key={node.id} className="cf-flow-node" data-state={node.state} role="button" tabIndex={0} aria-label={`${node.label}: ${flowValue(node)}. ${node.sub}. Open evidence.`} onClick={() => onNode(node)} onKeyDown={keyClick(() => onNode(node))}>
+        return <g key={node.id} className="cf-flow-node" data-state={node.state} data-future={node.future || undefined} data-highlight={node.highlighted || undefined} role="button" tabIndex={0} aria-label={`${node.label}: ${flowValue(node)}. ${node.sub}. Open evidence.`} onClick={() => onNode(node)} onKeyDown={keyClick(() => onNode(node))}>
           <title>{node.label} · {node.sub}</title><rect x={x} y={y} width={w} height={h} rx="10" />
           <text x={x + 9} y={y + 18} className="cf-flow-name">{trim(node.label, 21)}</text><text x={x + 9} y={y + 40} className="cf-flow-node-value">{flowValue(node)}</text>
           <text x={x + 9} y={y + 55} className="cf-flow-native">{trim(nativeAmount(node.rows), 22)}</text><text x={x + 9} y={y + 69} className="cf-flow-native">{trim(node.sub, 24)}</text>
         </g>;
       })}
     </svg>
-    <div className="cf-flow-mobile" data-animate={animate || undefined}>{bands.map((band, i) => <div key={flowStages[i]}><h3>{flowStages[i]}</h3><div className="cf-mobile-nodes">{band.map(node => <button key={node.id} type="button" data-state={node.state} onClick={() => onNode(node)}><span>{node.label}</span><strong>{flowValue(node)}</strong><small>{[nativeAmount(node.rows), node.sub].filter(Boolean).join(' · ')}</small></button>)}</div>
-      {gaps[i]?.map(link => <button type="button" key={link.id} className="cf-mobile-edge" data-state={link.state} onClick={event => onLink(link, event, true)}><i aria-hidden="true" style={{ width: `${link.width}px` }}/><span>{link.label}<small>{nativeAmount(link.rows)}</small></span><strong>{flowValue(link)}</strong></button>)}
+    <div className="cf-flow-mobile" data-animate={animate || undefined}>{bands.map((band, i) => <div key={flowStages[i]}><h3>{flowStages[i]}</h3><div className="cf-mobile-nodes">{band.map(node => <button key={node.id} type="button" data-state={node.state} data-future={node.future || undefined} data-highlight={node.highlighted || undefined} onClick={() => onNode(node)}><span>{node.label}</span><strong>{flowValue(node)}</strong><small>{[nativeAmount(node.rows), node.sub].filter(Boolean).join(' · ')}</small></button>)}</div>
+      {gaps[i]?.map(link => <button type="button" key={link.id} className="cf-mobile-edge" data-state={link.state} data-future={link.future || undefined} data-highlight={link.highlighted || undefined} onClick={event => onLink(link, event, true)}><i aria-hidden="true" style={{ width: `${link.width}px` }}/><span>{link.label}<small>{nativeAmount(link.rows)}</small></span><strong>{flowValue(link)}</strong></button>)}
     </div>)}</div>
   </>;
 }

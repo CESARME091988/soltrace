@@ -7,7 +7,7 @@ const unitPrice = new Intl.NumberFormat('en-US', { style: 'currency', currency: 
 export const flowStages = ['Sources', 'Subject wallet', 'Swaps / outflow', 'Exits', 'Destinations'];
 export const usd = value => Number.isFinite(value) ? money.format(value) : 'Unpriced';
 export const priceUsd = value => Number.isFinite(value) ? unitPrice.format(value) : 'Unpriced';
-export const flowValue = ({ rows, value }) => rows.some(row => row.usd != null) ? compactMoney.format(value) : 'Unpriced';
+export const flowValue = ({ rows, value, future }) => future ? '$0' : rows.some(row => row.usd != null) ? compactMoney.format(value) : 'Unpriced';
 export const evidenceRows = rows => [...rows].sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1) || a.time - b.time);
 export const nativeAmount = rows => {
   const assets = new Map();

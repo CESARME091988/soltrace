@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useFlowPlaybackClock from '@/hooks/useFlowPlaybackClock';
 import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { toast } from 'sonner';
@@ -133,19 +134,7 @@ export default function MoneyFlowExplorer({
     [redraw, cursor],
   );
 
-  // Playback walks the moments that carry a transfer, at the chosen rate.
-  useEffect(() => {
-    if (!playing || !stops.length) return undefined;
-    const step = Math.max(45, Math.round(760 / speed));
-    const timer = setInterval(() => {
-      setIndex(current => {
-        const at = current == null ? 0 : current;
-        if (at >= stops.length - 1) { setPlaying(false); return stops.length - 1; }
-        return at + 1;
-      });
-    }, step);
-    return () => clearInterval(timer);
-  }, [playing, speed, stops.length]);
+  useFlowPlaybackClock({ playing, speed, index, last: stops.length - 1, onIndex: setIndex, onPlay: setPlaying });
 
   const fit = useCallback(() => {
     const box = stageRef.current?.getBoundingClientRect();
