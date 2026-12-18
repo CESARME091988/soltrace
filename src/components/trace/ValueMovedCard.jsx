@@ -152,8 +152,8 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
         actions, so the heading never repeats down the page. */}
     <div className="vm-head">
       <div className="vm-actions">
-        {!summary && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Pricing transfers…' : 'Price transfers'}</button>}
-        {summary && !stale && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>}
+        {!summary && <button type="button" className="trace-price-action" onClick={run} disabled={running || disabled}>{running ? 'Pricing transfers…' : 'Price transfers'}</button>}
+        {summary && !stale && <button type="button" className="trace-price-action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>}
         {running && <button type="button" className="vm-cancel" onClick={() => { cancelRef.current = true; }}>Cancel</button>}
         {summary && <button type="button" className="st-btn-quiet" onClick={download} disabled={running}>Export CSV</button>}
         {totals && <ValueShareCard analytics={analytics} wallet={value?.wallet ?? ''} disabled={running}/>}
@@ -163,7 +163,7 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
     {summary && stale && !running && <div className="vm-stale">
       <p>This trace has more data than the pricing covers. Re-price to include it, or keep the current figures.</p>
       <div className="vm-actions">
-        <button type="button" className="action" onClick={run} disabled={disabled || keeping}>Re-price</button>
+        <button type="button" className="trace-price-action" onClick={run} disabled={disabled || keeping}>Re-price</button>
         <button type="button" className="st-btn-quiet" onClick={keep} disabled={keeping}>{keeping ? 'Keeping…' : 'Keep current pricing'}</button>
       </div>
     </div>}

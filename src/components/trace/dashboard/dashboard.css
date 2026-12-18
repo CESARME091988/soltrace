@@ -17,6 +17,17 @@
 }
 .fd-select { cursor: pointer; }
 .fd-chip { color: var(--st-text-3); }
+.trace-price-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 36px; padding: 6px 13px; border-radius: 7px;
+  border: 1px solid hsl(var(--primary)); background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground)); font-size: 13px; font-weight: 700;
+  white-space: nowrap; cursor: pointer;
+}
+.trace-price-action:disabled {
+  background: hsl(var(--muted)); color: hsl(var(--foreground));
+  border-color: hsl(var(--muted-foreground)); cursor: not-allowed;
+}
 .fd-menu { position: relative; }
 .fd-menu > summary {
   list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;

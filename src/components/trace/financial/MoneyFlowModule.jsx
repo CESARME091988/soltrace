@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { Copy, Download } from 'lucide-react';
+import { Copy, Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { getMoneyFlow } from '@/lib/money-flow-api';
 import { BASIS_OPTIONS, walletEvidenceFilter } from '@/lib/financial-dashboard';
 import { openModuleForWallet } from '@/lib/workspace-focus';
 import { shortAddress } from '@/lib/value-moved-analytics';
 import MoneyFlowDashboard from '@/components/trace/dashboard/MoneyFlowDashboard';
+import HistoricalPriceBadge from '@/components/trace/financial/HistoricalPriceBadge';
 import AssetsView from '@/components/trace/dashboard/AssetsView';
 import MoneyFlowExplorer from '@/components/trace/explorer/MoneyFlowExplorer';
 import PricedTransfersTable from '@/components/trace/PricedTransfersTable';
@@ -118,7 +119,8 @@ export default function MoneyFlowModule({
           {BASIS_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
         {investigationWindow && <span className="fd-chip" title="The investigation window this evidence covers">{investigationWindow}</span>}
-        {onPrice && <button type="button" className="fd-chip" onClick={onPrice} disabled={running || disabled}>
+        {onPrice && <button type="button" className="trace-price-action" onClick={onPrice} disabled={running || disabled}>
+          <RefreshCw size={14} aria-hidden="true"/>
           {running ? 'Pricing transfers\u2026' : totals ? 'Re-price' : 'Price transfers'}
         </button>}
         <details className="fd-menu">
@@ -131,6 +133,8 @@ export default function MoneyFlowModule({
         </details>
       </div>
     </header>
+
+    <HistoricalPriceBadge coverage={coverage}/>
 
     <nav className="fd-tabs" role="tablist" aria-label="Money flow views">
       {VIEWS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={view === id}
