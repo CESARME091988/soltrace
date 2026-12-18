@@ -29,7 +29,7 @@ const FOOTERS = {
 // `pricedApi` reads the same rows through a published copy, so a viewer sees the
 // table the owner sees without access to the owner's investigation record. It is
 // passed in rather than imported, so this table stays free of publication code.
-export default function PricedTransfersTable({ investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc', defaultHideChurn = false }) {
+export default function PricedTransfersTable({ churnKeys, investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc', defaultHideChurn = false }) {
   const list = useServerFn(pricedApi?.list ?? listPricedTransfers);
   const exportCsv = useServerFn(pricedApi?.exportCsv ?? exportValueMovedCsv);
   const scope = pricedApi?.scope ?? { investigationId };
@@ -165,7 +165,7 @@ export default function PricedTransfersTable({ investigationId, pricedApi, group
                   <td className="mono">{formatUsd(valueOf(row))}</td>
                   <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
-                  <td>{row.churn ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>
+                  <td>{row.churn || churnKeys?.has(`${row.signature}:${row.hop_index}`) ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>
                   <td className="mono" title={`${row.from_address || ''} · focus on graph`}>
                     <button type="button" className="vm-addr" onClick={event => { event.stopPropagation(); onFocusWallet?.(row.from_address); }}>{short(row.from_address || '')}</button>
                   </td>
@@ -187,6 +187,6 @@ export default function PricedTransfersTable({ investigationId, pricedApi, group
       </span>
     </div>
 
-    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time. Flash loan / churn = an out leg and its return of the same token and amount in the same transaction, or back from the same counterparty within 60 seconds. Churn legs stay out of the exit totals.</p>
+    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time. Flash loan / churn indicates likely pass-through activity, including same-asset inflows and outflows that balance within about 2% in one transaction, even across different wallets. It does not prove a loan. Churn legs stay out of the exit totals.</p>
   </section>;
 }

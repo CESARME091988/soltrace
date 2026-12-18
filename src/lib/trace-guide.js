@@ -77,7 +77,7 @@ export function buildInsight(ctx) {
     // Detected and identified are two different counts: a hop is only a
     // destination when the lookup returned one.
     const destinations = ctx.bridges;
-    const identified = destinations ? `, and ${destinations.resolved} of them carry an identified destination` : '';
+    const identified = destinations ? `; ${plural(destinations.resolved, 'destination', 'destinations')} resolved` : '';
     facts.push(`${plural(ctx.bridgeCount, 'bridge transfer', 'bridge transfers')} were detected from the programs the transactions invoked${identified}. A bridge transfer does not prove receipt on the destination chain.`);
   }
   // The reconciled population: one row per request, so a request settled over

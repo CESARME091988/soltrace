@@ -46,7 +46,7 @@ export default function PublishedRun({ investigation, view, priced: published = 
   const metrics = useMemo(() => {
     const poisoned = poisoning(view);
     const clean = poisoned.hidden?.size ? withoutRows(view, poisoned.hidden) : view;
-    return { ...traceMetrics(clean, { bridged: bridgeRecords }), excluded: poisoned.attempts.length };
+    return { ...traceMetrics(clean, { bridged: bridgeRecords }), transactions: new Set((view?.rows ?? []).map(row => row.sig).filter(Boolean)).size, excluded: poisoned.attempts.length };
   }, [view, bridgeRecords]);
   const liveMetrics = useMemo(() => (destinations
     ? { ...metrics, bridgeTransfers: destinations.detected, bridgeResolved: destinations.resolved }

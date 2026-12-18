@@ -175,6 +175,11 @@
 .cf-reading li { margin: 0 0 8px; font-size: 0.9rem; line-height: 1.66; color: #b6c4d4; }
 
 /* ── follow the money ──────────────────────────────────────── */
+.cf .doc-table :is(th, td) { padding-inline: 12px; white-space: nowrap; }
+.cf .doc-table td.mono > :is(span, strong, small), .cf .doc-table td > .vm-badge--churn { margin-inline-start: 10px; }
+.cf .doc-table td > .vm-chip { border-inline-start: 1px solid var(--st-border); padding-inline-start: 10px; }
+.cf .tl-peer { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cf .tl-note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .cf-price-note { margin: 8px 0 16px; font-size: .875rem; color: var(--st-text-2); overflow-wrap: anywhere; }
 .cf-verdict-text, .cf-moments, .cf-leads, .cf-facts { overflow-wrap: anywhere; }
 .cf-hero { padding: clamp(10px, 2vw, 18px) 0 clamp(24px, 4vw, 40px); }

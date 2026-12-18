@@ -65,6 +65,7 @@ export function buildTracePdf(Pdf, view, bridges = [], balances) {
     y += 7;
     text(`${i + 1}. ${utc(row.time)} | ${row.failed ? 'Failed' : 'Succeeded'} | ${row.type || 'Unknown type'} | ${row.source || 'Unlabeled source'}`, { bold: true });
     evidenceLink('Signature', row.sig, 'transaction');
+    if (row.memo) text(`${row.bySubject ? 'Subject memo' : 'Memo'}: ${row.memo}`, { bold: !!row.bySubject });
     for (const program of row.programs) evidenceLink('Program', program, 'account');
     for (const t of row.transfers) {
       evidenceLink('From', t.a, 'account');

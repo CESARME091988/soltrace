@@ -89,7 +89,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   const metrics = useMemo(() => {
     const poisoned = poisoning(view);
     const clean = poisoned.hidden?.size ? withoutRows(view, poisoned.hidden) : view;
-    return { ...traceMetrics(clean, { bridged: bridgeRecords }), excluded: poisoned.attempts.length };
+    return { ...traceMetrics(clean, { bridged: bridgeRecords }), transactions: new Set((view?.rows ?? []).map(row => row.sig).filter(Boolean)).size, excluded: poisoned.attempts.length };
   }, [view, bridgeRecords]);
 
   // The resolved destination count comes from the report's own enriched hops,
@@ -101,7 +101,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   // The cinematic and the network share one normalized graph, built from the same
   // cleaned scope the figures use, so no two surfaces can disagree about which
   // counterparties exist.
-  const network = useMemo(() => buildNetworkGraph({ root: view?.root, peers: metrics.peers }), [view?.root, metrics]);
+  const network = useMemo(() => buildNetworkGraph({ root: view?.root, peers: metrics.peers, analyzed: metrics.transactions }), [view?.root, metrics]);
 
   if (!view) return null;
 
@@ -109,7 +109,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   const exploring = presentation === 'EXPLORING' || presentation === 'DOCUMENT';
   // Mounted the first time it is opened, then kept: a later switch back to the
   // environment must not discard it.
-  const workspaceReady = workspaceMounted || stage !== 'capture';
+  const workspaceReady = workspaceMounted || stage !== 'capture' || (!busy && view.pages > 0 && !view.remaining);
   const showGrid = gridMounted && !gridDone;
   // Capture facts and persistence are reported independently of the module open.
   const stored = trace.saved ?? {};

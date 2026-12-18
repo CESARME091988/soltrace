@@ -12,6 +12,7 @@ import { bridges } from '@/lib/bridges';
 import { tokenSymbol } from '@/lib/trace-model';
 import { coinbaseSolPoints } from '@/lib/sol-history.server';
 import { buildValueAnalytics, prepareRows, priceIndex, reconcileSummary, totalsOf, traceToFinal, transferKey, usdOf, exitFinder } from '@/lib/value-moved-analytics';
+import { withMemoText } from '@/lib/trace-memo';
 import { reconcileBridges } from '@/lib/bridge-reconciliation';
 import { bridgeHops } from '@/lib/bridge-hops';
 import {
@@ -585,7 +586,8 @@ async function traceEvidenceOf(entities, investigation) {
   const view = { root: investigation.wallet, rows };
   const hidden = poisoning(view).hidden;
   const evidence = new Map(rows.map(row => [row.sig, { programs: row.programs ?? [], type: row.type ?? '', source: row.source ?? '' }]));
-  const value = { hops: bridgeHops(view, { hidden }), evidence };
+  const memos = new Map(rows.filter(row => !row.failed && row.memo).map(row => [row.sig, `${row.bySubject ? 'Subject memo' : 'Memo'}: ${withMemoText(row).memo}`]));
+  const value = { hops: bridgeHops(view, { hidden }), evidence, memos };
   evidenceCache.set(cacheKey, { at: Date.now(), value });
   return value;
 }
@@ -883,8 +885,15 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     if (!row.mint || tokens[row.mint] || !row.symbol) continue;
     tokens[row.mint] = { symbol: row.symbol, name: row.token_name || '' };
   }
+  const unpricedByMint = {};
+  for (const row of prepared.rows) {
+    if (row.confidence !== 'unpriced' || !['in', 'out'].includes(row.direction)) continue;
+    const mint = row.mint || 'Unknown';
+    unpricedByMint[mint] = (unpricedByMint[mint] ?? 0) + 1;
+  }
   return {
     summary,
+    unpricedByMint,
     chips,
     edgeTotals,
     stale,
@@ -1011,6 +1020,7 @@ export async function buildCsv(base44, investigationId, ownerId) {
   // the export uses, so the file and the screen can never drift apart.
   return buildPricedCsv({
     rows: unique,
+    memos: trace.memos,
     churn,
     churnInfo,
     totals,

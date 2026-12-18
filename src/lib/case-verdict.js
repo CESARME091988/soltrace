@@ -91,9 +91,13 @@ export function buildVerdict({
   const bridgesUsd = totals?.exitedBridgesUsd ?? priced?.summary?.toBridgesUsd ?? null;
   const exchangesUsd = totals?.exitedExchangesUsd ?? priced?.summary?.toExchangesUsd ?? null;
   const routes = exitRoutes(exits).slice(0, 2);
-  const whereText = routes.length
-    ? routes.map(route => `${compactAmount(route.quantity, route.decimals)} ${tokenName(route.token)} via ${route.bridge} to ${route.destination ?? 'unresolved destinations'}`).join('; ')
-    : null;
+  const named = new Set();
+  const whereText = routes.length ? routes.map(route => {
+    const destination = named.has(route.destination) ? 'the same destination' : route.destination ?? 'unresolved destinations';
+    if (route.destination) named.add(route.destination);
+    return `${compactAmount(route.quantity, route.decimals)} ${tokenName(route.token)} via ${route.bridge} to ${destination}`;
+  }).join('; ') : null;
+  const identified = traced ? `${traced.chainName} ${traced.addressShort ?? short(traced.address)}` : null;
 
   const sentences = [];
   if (first) sentences.push(`Funds reached this wallet on ${dayText(first, zone)} in ${plural(inbound.length, 'transfer', 'transfers')}.`);
@@ -108,7 +112,7 @@ export function buildVerdict({
   if (whereText) sentences.push(`Where it went: ${whereText}.`);
   if (exits.length) {
     sentences.push(`${plural(exits.length, 'bridge exit was', 'bridge exits were')} detected${resolved.length
-      ? `; ${resolved.length} of them ${resolved.length === 1 ? 'carries' : 'carry'} an identified destination${traced ? ` (${traced.chainName} ${traced.addressShort ?? short(traced.address)})` : ''}`
+      ? `; ${resolved.length} of them ${resolved.length === 1 ? 'carries' : 'carry'} an identified destination${identified && !named.has(identified) ? ` (${identified})` : ''}`
       : ''}${unresolved ? `${resolved.length ? ' and' : ';'} ${unresolved} ${unresolved === 1 ? 'is' : 'are'} still unresolved` : ''}.`);
   } else if (out.length) sentences.push('No bridge exit was detected in the pages read.');
   if (churn.length) sentences.push(`${formatUsd(churnUsd)} of the movement is pass-through churn and is excluded from the figures below.`);
@@ -175,12 +179,12 @@ export function keyMoments({ entries = [], bridged = [], zone = 'utc', churnPeer
   const seen = new Set();
   const memoList = [
     ...entries.filter(entry => entry.memo).map(entry => ({ signature: entry.signature, time: entry.time, memo: entry.memo })),
-    ...(memos ?? []),
+    ...(memos ?? []).filter(memo => memo.bySubject),
   ]
     .filter(memo => memo.memo && !seen.has(memo.signature) && seen.add(memo.signature))
     .sort((a, b) => b.time - a.time)
     .slice(0, 2);
-  for (const memo of memoList) moments.push({ key: `memo-${memo.signature}`, time: memo.time, kind: 'Memo', text: `Transaction memo: “${memo.memo}”.`, signature: memo.signature });
+  for (const memo of memoList) moments.push({ key: `memo-${memo.signature}`, time: memo.time, kind: 'Subject memo', text: `“${memo.memo}”`, signature: memo.signature });
 
   const lastEntry = entries.length ? entries.reduce((best, entry) => (entry.time > best.time ? entry : best), entries[0]) : null;
   if (lastEntry && !moments.some(moment => moment.time === lastEntry.time)) moments.push({ key: `last-${lastEntry.key}`, time: lastEntry.time, kind: 'Latest', text: `Last transfer read: ${amountText(lastEntry.units, lastEntry.decimals, lastEntry.token)} ${lastEntry.inbound ? 'in from' : 'out to'} ${short(lastEntry.counterparty)}.`, signature: lastEntry.signature });
@@ -189,16 +193,24 @@ export function keyMoments({ entries = [], bridged = [], zone = 'utc', churnPeer
 }
 
 // Open leads: what the evidence cannot answer yet, stated as a check to run.
-export function openLeads({ bridged = [], entries = [], priced = null, deposits = [] }) {
+export function openLeads({ bridged = [], entries = [], priced = null, deposits = [], tokenSymbols = {} }) {
   const exits = exitsOut(bridged).filter(hop => !hop.crossChain?.dest);
-  const unpriced = entries.filter(entry => entry.usd == null);
-  const byToken = new Map();
-  for (const entry of unpriced) byToken.set(entry.token, (byToken.get(entry.token) ?? 0) + 1);
+  const byToken = new Map(Object.entries(priced?.unpricedByMint ?? {}));
+  if (!priced?.unpricedByMint) for (const entry of entries) {
+    if (priced?.summary ? priced.chips?.[entry.key]?.c !== 'unpriced' : entry.usd != null) continue;
+    byToken.set(entry.token, (byToken.get(entry.token) ?? 0) + 1);
+  }
+  const total = priced?.summary?.unpricedCount ?? [...byToken.values()].reduce((a,b) => a+b, 0);
+  const tokens = [...byToken].map(([mint, count]) => {
+    const meta = tokenSymbols[mint] ?? priced?.tokens?.[mint];
+    const symbol = typeof meta === 'string' ? meta : meta?.symbol;
+    return { count, token: symbol && symbol !== mint ? short(symbol) : short(meta?.name || tokenName(mint)) };
+  });
   const leads = [];
   if (exits.length) leads.push({ id: 'exits', title: `${plural(exits.length, 'exit has', 'exits have')} no identified destination`, body: 'The bridge program is visible in the transaction; receipt on the other chain is not. Confirm each one on the bridge explorer.', hops: exits });
-  if (byToken.size) leads.push({ id: 'unpriced', title: `${plural(byToken.size, 'asset has', 'assets have')} no historical price`, body: `${plural(unpriced.length, 'transfer carries', 'transfers carry')} no price point for the moment they settled, so they are absent from the dollar figures.`, tokens: [...byToken.entries()].map(([token, count]) => ({ token, count })) });
+  if (total) leads.push({ id: 'unpriced', title: `${plural(total, 'unpriced transfer', 'unpriced transfers')}`, body: 'These transfers have no historical price and are excluded from USD totals.', tokens: tokens.reduce((n,t) => n+t.count, 0) === total ? tokens : [] });
   if (deposits.length) leads.push({ id: 'deposits', title: `${plural(deposits.length, 'likely deposit address', 'likely deposit addresses')} to confirm`, body: 'A forwarding pattern is consistent with a deposit address; the exchange is the only party that can confirm ownership.', deposits });
-  if (priced?.summary?.unpricedCount) leads.push({ id: 'coverage', title: 'Price coverage is incomplete', body: `${plural(priced.summary.unpricedCount, 'priced leg is', 'priced legs are')} missing from the stored run. Re-run pricing to close the gap.` });
+
   return leads;
 }
 
@@ -206,7 +218,7 @@ export function nextSteps({ bridged = [], entries = [], priced = null, deposits 
   const steps = [];
   const unresolved = exitsOut(bridged).filter(hop => !hop.crossChain?.dest).length;
   if (unresolved) steps.push(`Resolve the ${plural(unresolved, 'remaining exit', 'remaining exits')} on the bridge explorer and record the destination address.`);
-  if (entries.some(entry => entry.usd == null)) steps.push('Re-run pricing so the unpriced transfers carry a figure, or keep them out of any total.');
+  if (priced?.summary ? priced.summary.unpricedCount > 0 : entries.some(entry => entry.usd == null)) steps.push('Re-run pricing so the unpriced transfers carry a figure, or keep them out of any total.');
   if (deposits.length) steps.push('Confirm the likely deposit addresses with the exchange before treating them as an exit.');
   if (concentration) steps.push(`Two counterparties carry ${concentration.share}% of the observed ${concentration.token} outflow: identify them before drawing a route.`);
   steps.push('Compare the timing of the exits with events on other chains added to the timeline.');

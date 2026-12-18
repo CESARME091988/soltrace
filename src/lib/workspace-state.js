@@ -49,7 +49,7 @@ export function completionBriefing({ metrics = {}, priced = null } = {}) {
   if (m.repeated) lines.push(`${m.repeated} ${m.repeated === 1 ? 'counterparty appears' : 'counterparties appear'} in more than one transfer, which is where a pattern starts to show.`);
   if (m.bridgeTransfers) {
     const resolved = m.bridgeResolved ?? 0;
-    lines.push(`${m.bridgeTransfers} bridge ${m.bridgeTransfers === 1 ? 'transfer was' : 'transfers were'} detected; ${resolved} ${resolved === 1 ? 'destination was' : 'destinations were'} resolved. An initiation is not proof of arrival on the other chain.`);
+    lines.push(`${m.bridgeTransfers} bridge ${m.bridgeTransfers === 1 ? 'transfer was' : 'transfers were'} detected; ${resolved} ${resolved === 1 ? 'destination' : 'destinations'} resolved. An initiation is not proof of arrival on the other chain.`);
   }
   if (priced?.totals || priced?.summary) lines.push('Historical pricing covers these transfers, so the value figures are the ones the money module prints.');
   const actions = [

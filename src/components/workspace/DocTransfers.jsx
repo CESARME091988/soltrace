@@ -58,7 +58,7 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
               <td>{row.warning && <span className="row-warn" title={row.warning} aria-label={row.warning}>⚠</span>}{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{timeText(row.time, zone)}</time> : 'Time unavailable'}</td>
               <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) ? <LabelBadge label={labelFor(row.from)}/> : knownTag(row.from) && <span className="known-tag">{knownTag(row.from)}</span>}</td>
               <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) ? <LabelBadge label={labelFor(row.to)}/> : knownTag(row.to) && <span className="known-tag">{knownTag(row.to)}</span>}</td>
-              <td>{tokenName(row.token)}</td>
+              <td>{tokenName(row.token)}{row.churn && <span className="vm-badge vm-badge--churn" title="Likely pass-through, not a verified loan">Flash loan / churn</span>}</td>
               <AmountCell row={row} priceFor={priceFor} zone={zone} plain={showUsd}/>
               {showUsd && <td className="mono">{formatUsd(row.usd)}</td>}
               <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>

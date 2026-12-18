@@ -75,7 +75,7 @@ export default function MoneyFlowHero({ model, network, onNode, activeId }) {
         <span><i aria-hidden="true"/>traced</span>
         <span><i className="dashed" aria-hidden="true"/>unresolved</span>
         <span><i className="churn" aria-hidden="true"/>pass-through churn, excluded</span>
-        <span>{model.pricedFlow ? 'line thickness is value' : 'line thickness is transfer count, unpriced'}</span>
+        <span>{model.pricedFlow ? 'line thickness shows historical USD; unpriced paths use the thinnest line' : 'line thickness is transfer count, unpriced'}</span>
       </div>
     </>}
   </section>;

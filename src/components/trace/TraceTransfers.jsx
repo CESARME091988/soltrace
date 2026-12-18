@@ -3,7 +3,7 @@ import DocTransfers from '@/components/workspace/DocTransfers';
 import { short } from '@/lib/trace-model';
 import { isDust, poisonLine, transferUsd } from '@/lib/trace-insights';
 
-export default function TraceTransfers({ peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
+export default function TraceTransfers({ churnKeys, peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
   const [showPoison, setShowPoison] = useState(false);
   // A transfer under 0.001 SOL moves no meaningful value, so it stays hidden
   // until a reader asks for it. It is never counted as a payment.
@@ -32,13 +32,14 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
           };
           // The same price lookup the timeline uses, so a stablecoin row always
           // carries its dollar value.
+          row.churn = churnKeys?.has(row.key);
           row.usd = transferUsd(row, solPrice, priceFor?.(row));
           list.push(row);
         }
       }
     }
     return list.filter(row => !address || row.peer === address).sort((a, b) => b.time - a.time);
-  }, [peers, address, poisoning, priceFor, solPrice]);
+  }, [peers, address, poisoning, priceFor, solPrice, churnKeys]);
 
   const visible = rows.filter(row => (showPoison || !row.warning) && (showDust || !row.dust));
   const poisonHidden = rows.filter(row => row.warning).length;

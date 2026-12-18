@@ -106,6 +106,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
   }));
   return {
     title: `Case report · ${short(view.root)}`,
+    memos: insights.memos ?? [],
     caseNumber: caseFile?.case_number ?? `ST-${view.root.slice(0, 4)}-${view.root.slice(-4)}`.toUpperCase(),
     wallet: view.root,
     window: windowLabel(view.window),
@@ -130,7 +131,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       counterparty: entry.counterparty,
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
-      memo: entry.memo ?? '',
+      memo: insights.memos?.length ? '' : entry.memo ?? '',
     })),
     bridges: insights.bridged.map(item => hopRow(item, destinations)),
     bridgesIn: (insights.bridgedIn ?? []).map(item => hopRow(item, destinations)),
@@ -159,7 +160,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       counterparty: entry.counterparty,
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
-      memo: entry.memo ?? '',
+      memo: insights.memos?.length ? '' : entry.memo ?? '',
     })),
     destinationWallets,
     evmMovement,
@@ -256,6 +257,7 @@ export function reportMarkdown(report) {
   if (!report.deposits.length) lines.push('- None found.');
   for (const deposit of report.deposits) lines.push(`- \`${deposit.address}\` · ${deposit.confidence} confidence · ${deposit.reason}`);
   lines.push('', '## Timeline', '');
+  for (const item of report.memos ?? []) lines.push(`- ${stamp(item.time)} · **${item.bySubject ? 'Subject memo' : 'Memo'}** · ${item.memo.replace(/[\\`*_<>[\]()#]/g, '\\$&').replace(/\n/g, '  \n  ')} · \`${item.signature}\``);
   for (const entry of report.timeline) lines.push(`- ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · \`${entry.counterparty}\`${entry.label ? ` · ${entry.label}` : ''}${entry.memo ? ` · memo "${entry.memo}"` : ''}`);
   for (const event of report.events) lines.push(`- ${event.at} · ${event.chain} (manual) · ${event.usd ? `${event.usd} · ` : ''}${event.note}`);
   if (report.notes.length) {
@@ -373,6 +375,7 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   for (const deposit of report.deposits) line(`• ${deposit.address} · ${deposit.confidence} confidence · ${deposit.reason}`, 9, 'normal', 12);
 
   heading('Timeline');
+  for (const item of report.memos ?? []) line(`${stamp(item.time)} · ${item.bySubject ? 'Subject memo' : 'Memo'}: ${item.memo} · ${item.signature}`, 9, item.bySubject ? 'bold' : 'normal', 12);
   for (const entry of report.timeline.slice(0, 30)) line(`• ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · ${entry.counterparty}${entry.label ? ` · ${entry.label}` : ''}${entry.memo ? ` · memo ${entry.memo}` : ''}`, 9, 'normal', 12);
   for (const event of report.events) line(`• ${event.at} · ${event.chain} (manual) · ${event.note}`, 9, 'normal', 12);
 

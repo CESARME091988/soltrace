@@ -347,7 +347,7 @@ export default function EnterGrid({ wallet, graph, complete = false, onFinish, o
       </p>
       <p className="eg-counts">
         <b>{counts.discovered}</b> {counts.discovered === 1 ? 'counterparty' : 'counterparties'}<br/>
-        <b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'} retrieved
+        <b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'} analyzed
         {counts.aggregated > 0 && <><br/>{counts.aggregated} grouped while the network settles</>}
       </p>
     </div>

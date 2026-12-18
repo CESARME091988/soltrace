@@ -5,7 +5,8 @@ import { requireUser } from '@/lib/auth-middleware';
 import { activeTracePass } from '@/lib/trace-pass.server';
 import { tiers } from '@/lib/solana-tiers';
 import { includesCircleProgram } from '@/lib/trace-cctp.server';
-import { bridges, rowOrders, base58ToHex } from '@/lib/bridges';
+import { bridges, rowOrders } from '@/lib/bridges';
+import { decodeMemo } from '@/lib/trace-memo';
 import { walletDeltas } from '@/lib/trace-balances';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
@@ -25,12 +26,12 @@ const collectInstructions = (node, out = []) => {
     for (const item of node) collectInstructions(item, out);
     return out;
   }
-  if (typeof node.programId === 'string') out.push(node);
+  if (typeof node.programId === 'string' || node.program === 'spl-memo') out.push(node);
   if (node.innerInstructions) collectInstructions(node.innerInstructions, out);
   if (node.instructions) collectInstructions(node.instructions, out);
   return out;
 };
-const instructionsOf = t => collectInstructions([t.instructions, t.innerInstructions, t.meta?.innerInstructions]);
+const instructionsOf = t => collectInstructions([t.instructions ?? t.transaction?.message?.instructions, t.innerInstructions, t.meta?.innerInstructions]);
 
 // Bridge instruction data is kept only for known bridge programs, so Relay's
 // order id and bridge detection both work from the saved row.
@@ -115,32 +116,16 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
   // Memo data arrives either as the text itself or as base58 bytes of the same
   // text, depending on the shape the API returns, so both are read. A memo can
   // sit in a transaction that moves no token at all.
-  const memoText = value => {
-    if (typeof value !== 'string' || !value) return '';
-    if (/^[\x20-\x7E]{1,200}$/.test(value)) return value.trim();
-    const hex = base58ToHex(value);
-    if (!hex) return '';
-    try {
-      const bytes = Uint8Array.from(hex.match(/../g).map(pair => parseInt(pair, 16)));
-      const text = new TextDecoder().decode(bytes);
-      return /^[\t\n\r\x20-\x7E]{1,200}$/.test(text) ? text.trim() : '';
-    } catch {
-      return '';
-    }
+  const memoOf = (instructions, t) => {
+    const texts = instructions.filter(ix => MEMO_PROGRAMS.has(ix.programId) || ix.program === 'spl-memo')
+      .map(ix => typeof ix.parsed === 'string' ? ix.parsed : decodeMemo(ix.data)).filter(Boolean);
+    return texts.join('\n') || (typeof t.memo === 'string' ? t.memo : null);
   };
-  const memoOf = t => {
-    const direct = memoText(t.memo);
-    if (direct) return direct.slice(0, 200);
-    for (const ix of instructionsOf(t)) {
-      if (!MEMO_PROGRAMS.has(ix.programId) && ix.program !== 'spl-memo') continue;
-      const text = memoText(ix.parsed) || memoText(ix.data);
-      if (text) return text.slice(0, 200);
-    }
-    return null;
+  const signedBySubject = t => {
+    const keys = t.transaction?.message?.accountKeys ?? t.accountKeys ?? [];
+    return t.feePayer === investigation.wallet || keys.some((key, i) =>
+      (key.pubkey ?? key) === investigation.wallet && (key.signer ?? (i < (t.transaction?.message?.header?.numRequiredSignatures ?? 1))));
   };
-  // The fee payer is the signer Helius reports, so a memo is the subject's own
-  // statement only when the subject paid for the transaction.
-  const signerOf = t => t.feePayer ?? t.transaction?.message?.accountKeys?.[0]?.pubkey ?? t.transaction?.message?.accountKeys?.[0] ?? null;
   const rows = raw.map(t => {
     const transfers = [];
     if (!t.transactionError) {
@@ -151,8 +136,9 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
     return {
       sig: t.signature,
       time: t.timestamp,
-      memo: memoOf(t),
-      bySubject: (signerOf(t) ?? data.address) === data.address,
+      memo: memoOf(instructions, t),
+      memoEncoding: 'utf8',
+      bySubject: signedBySubject(t),
       source: t.source,
       type: t.type,
       failed: !!t.transactionError,

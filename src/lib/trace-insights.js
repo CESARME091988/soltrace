@@ -327,7 +327,7 @@ export function buildTimeline(view, labelFor, solPrice) {
         signature: row.sig,
         // Only a memo the subject signed is the wallet's own statement; one
         // written by a counterparty is not attributed to it.
-        memo: row.bySubject === false ? null : row.memo ?? null,
+        memo: row.bySubject === true ? row.memo ?? null : null,
       });
     }
   }

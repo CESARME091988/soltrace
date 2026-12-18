@@ -29,6 +29,7 @@ import TraceHoldings from '@/components/trace/TraceHoldings';
 import TraceHistory from '@/components/trace/TraceHistory';
 import { destinationSummary } from '@/lib/bridge-destination';
 import { markChurn } from '@/lib/pass-through';
+import { withMemoText } from '@/lib/trace-memo';
 import TraceCounterparties from '@/components/trace/TraceCounterparties';
 import NetworkWorkbench from '@/components/trace/network/NetworkWorkbench';
 import TraceTransfers from '@/components/trace/TraceTransfers';
@@ -76,7 +77,8 @@ const sources = [
 ];
 
 export default function TraceReport(props) {
-  return <TraceReportContent key={props.view.root} {...props}/>;
+  const view = useMemo(() => ({ ...props.view, rows: props.view.rows.map(withMemoText) }), [props.view]);
+  return <TraceReportContent key={view.root} {...props} view={view}/>;
 }
 
 function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, onDestinations, value, pricedApi }) {
@@ -222,10 +224,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const largest = useMemo(() => largestFlows(entries.filter(entry => !entry.churn && !churnPeers.has(entry.counterparty))), [entries, churnPeers]);
   // Memos the subject signed itself. A memo in a transaction that moved no token
   // is still the wallet's own statement, so it is listed even with no leg.
-  const memos = useMemo(() => clean.rows
-    .filter(row => row.memo && !row.failed && row.bySubject !== false)
-    .map(row => ({ signature: row.sig, time: row.time, memo: row.memo }))
-    .sort((a, b) => b.time - a.time), [clean]);
+  const memos = useMemo(() => view.rows
+    .filter(row => row.memo && !row.failed)
+    .map(row => ({ signature: row.sig, time: row.time, memo: row.memo, bySubject: row.bySubject === true }))
+    .sort((a, b) => b.time - a.time), [view]);
   const gaps = useMemo(() => timelineGaps(entries, labelFor), [entries, labelFor]);
   const caseFile = caseQuery.data?.file ?? null;
   const events = caseQuery.data?.events ?? [];
@@ -314,12 +316,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     findings: full,
     caseFile: activeCase,
     labels,
-    insights: { bridged: linkedBridged, bridgedIn, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length, bridgeReconcile: priced?.bridge ?? null },
+    insights: { bridged: linkedBridged, bridgedIn, deposits, timeline: entries, memos, largest, events, poisoning: poisoned.attempts.length, bridgeReconcile: priced?.bridge ?? null },
     destinations,
     balances: balances.data,
     crossChain: { hops: linkedBridged, wallets: crossChainState.wallets },
     valueMoved: priced?.summary ?? null,
-  }), [clean, full, activeCase, labels, linkedBridged, bridgedIn, deposits, entries, largest, events, destinations, balances.data, poisoned, crossChainState.wallets, priced]);
+  }), [clean, full, activeCase, labels, linkedBridged, bridgedIn, deposits, entries, memos, largest, events, destinations, balances.data, poisoned, crossChainState.wallets, priced]);
 
   async function handleSave(patch) {
     setSaving(true);
@@ -540,7 +542,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'priced',
       title: 'Priced transfers',
       note: 'Every transfer with its USD value at the time it moved. Exact is a price point within the hour, nearest is the closest published point, unpriced has no price data for that time.',
-      body: <div className="doc-body"><PricedTransfersTable investigationId={investigationId} pricedApi={pricedApi} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
+      body: <div className="doc-body"><PricedTransfersTable churnKeys={churn.keys} investigationId={investigationId} pricedApi={pricedApi} groupFilter={valueFilter} onClearGroup={() => setValueFilter(null)} onFocusWallet={focusMoneyFlow} wallet={view.root} zone={zone}/></div>,
     }] : []),
     {
       id: 'timeline',
@@ -553,7 +555,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Transfers',
       note: 'Select a row to highlight its map connection, or open Solscan to inspect the transaction. Select a wallet on the map to filter this table.',
       body: <div className="doc-body">
-        <TraceTransfers key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTransfer={selectTransfer} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} solPrice={solPrice.data ?? null} zone={zone}/>
+        <TraceTransfers churnKeys={churn.keys} key={day ?? 'all'} peers={tablePeers} address={peer} filament={filament} onFilament={pickFilament} onTransfer={selectTransfer} onTrace={onTrace} onClear={clear} labelFor={labelFor} poisoning={poisoned} priceFor={priceFor} solPrice={solPrice.data ?? null} zone={zone}/>
         {partial && !busy && !readOnly && <div className="trace-meter">
           <p>Review these results before deciding whether to fetch more pages.</p>
           <button className="action" type="button" disabled={wait || !canResume} onClick={onResume}>{wait ? 'Waiting for rate limit…' : 'Continue trace'}</button>
@@ -753,7 +755,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     pending: pricingPending, churnPeers,
   }), [entries, linkedHops, priced, totals, balances.data, zone, partial, pricingPending, churnPeers]);
   const moments = useMemo(() => keyMoments({ entries, bridged: linkedHops, zone, churnPeers, memos }), [entries, linkedHops, zone, churnPeers, memos]);
-  const leads = useMemo(() => openLeads({ bridged: linkedHops, entries, priced, deposits }), [linkedHops, entries, priced, deposits]);
+  const leads = useMemo(() => openLeads({ bridged: linkedHops, entries, priced, deposits, tokenSymbols }), [linkedHops, entries, priced, deposits, tokenSymbols]);
   const steps = useMemo(() => nextSteps({ bridged: linkedHops, entries, priced, deposits, concentration }), [linkedHops, entries, priced, deposits, concentration]);
   const flow = useMemo(() => buildCaseFlow({ root: view.root, entries, bridged: linkedHops, deposits, labelFor, priced, churnPeers }), [view.root, entries, linkedHops, deposits, labelFor, priced, churnPeers]);
   const unresolvedHops = useMemo(() => linkedHops.filter(hop => hop.direction !== 'in' && !hop.crossChain?.dest), [linkedHops]);
@@ -844,7 +846,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       </Chapter>
 
       <Chapter id="who-it-touched" number="03" title="Who it touched"
-        summary={`${overview.ranking.all.length} direct counterparties appear in the pages read, ranked by net movement with in and out shown separately.${overview.ranking.churn.length ? ` ${overview.ranking.churn.length} pass-through ${overview.ranking.churn.length === 1 ? 'counterparty is' : 'counterparties are'} listed apart, because the value came straight back.` : ''}`}
+        summary={`${overview.ranking.all.length} direct counterparties are ranked by net movement with in and out shown separately.${overview.ranking.churn.length ? ` ${overview.ranking.churn.length} pass-through ${overview.ranking.churn.length === 1 ? 'counterparty is' : 'counterparties are'} listed separately for likely flash loan or churn activity.` : ''}`}
         trace={concentration ? `Two counterparties carry ${concentration.share}% of the observed ${concentration.token} outflow: identify them before drawing a route.` : null}
         evidence={body('transfers')}
         evidenceLabel="Show every transfer">

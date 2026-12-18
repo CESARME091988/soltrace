@@ -45,7 +45,7 @@ export default function CounterpartyBars({ rows, other, churn = null, scope, onW
         seconds: it is named here, out of the ranking, so nothing is hidden and
         nothing is counted as an exit. */}
     {churn && churn.length > 0 && <details className="ov-peer-churn">
-      <summary>Pass-through churn · {count(churn.length)} counterpart{churn.length === 1 ? 'y' : 'ies'} excluded</summary>
+      <summary>Flash loan / churn · {count(churn.length)} counterpart{churn.length === 1 ? 'y' : 'ies'} excluded</summary>
       <ul>
         {churn.map(row => <li key={row.address}>
           <button type="button" onClick={() => onWallet(row.address)} title="Select this counterparty in TRACE">{row.label ?? short(row.address)}</button>

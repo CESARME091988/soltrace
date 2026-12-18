@@ -67,7 +67,7 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
   // its values are transfer arrays, so the adapter is the only place that turns
   // them into counts: the renderer never does arithmetic on an array or invents an
   // identity from an index.
-  const graph = useMemo(() => buildNetworkGraph({ root: view?.root, peers: metrics.peers }), [view?.root, metrics]);
+  const graph = useMemo(() => buildNetworkGraph({ root: view?.root, peers: metrics.peers, analyzed: metrics.transactions }), [view?.root, metrics]);
   // Reconciled historical valuation. A counterparty array is admitted only with the
   // scope that produced it and only when the stored run is current, so a stale or
   // foreign payload can never put a dollar figure beside a wallet. Nothing here
@@ -111,7 +111,8 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
     if (!pages) return ['Nothing read yet. The first page is one wallet’s history, newest first.'];
     const lines = [`${plural(pages, 'page', 'pages')} read: ${plural(metrics.transactions, 'transaction', 'transactions')} involving ${plural(metrics.counterparties, 'direct counterparty', 'direct counterparties')}.`];
     if (metrics.repeated) lines.push(`${plural(metrics.repeated, 'counterparty appears', 'counterparties appear')} in more than one transfer, which is where a pattern starts to show.`);
-    if (metrics.bridgePrograms) lines.push(`${plural(metrics.bridgePrograms, 'transaction invokes', 'transactions invoke')} a bridge program. An initiation is not proof of arrival on the other chain.`);
+    if (metrics.bridgeResolved) lines.push(`${plural(metrics.bridgeResolved, 'destination', 'destinations')} resolved.`);
+    else if (metrics.bridgePrograms) lines.push(`${plural(metrics.bridgePrograms, 'transaction invokes', 'transactions invoke')} a bridge program. An initiation is not proof of arrival on the other chain.`);
     return lines;
   }, [complete, pages, metrics, brief]);
 
@@ -240,7 +241,7 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
             </dl>
             <p className="ai-read">
               {pages
-                ? `These are the ${plural(metrics.transactions, 'transaction', 'transactions')} in the ${plural(pages, 'page', 'pages')} read. Select a wallet in the network to see the evidence behind it.`
+                ? `${plural(metrics.transactions, 'transaction', 'transactions')} analyzed across ${plural(pages, 'page', 'pages')}. Select a wallet in the network to see the evidence behind it.`
                 : 'The network fills as pages are read. Select a wallet to see the evidence behind it.'}
             </p>
             <p className="ai-note">Limitation: only the pages read are described. A counterparty with no further movement in those pages is not evidence that nothing happened elsewhere.</p>
