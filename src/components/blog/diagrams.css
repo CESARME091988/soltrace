@@ -1,0 +1,72 @@
+/* Diagrams for the engineering article. Layout primitives, so they reflow. */
+
+/* ── architecture ─────────────────────────────────────────── */
+.arch { display: grid; gap: 9px; }
+.arch-lane { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.arch-node {
+  flex: 1 1 188px;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--st-border);
+  border-radius: 10px;
+  background: rgba(11, 17, 32, 0.72);
+}
+.arch-node b { display: block; margin-bottom: 4px; font-size: 0.78rem; font-weight: 600; color: #eaf2fa; letter-spacing: 0.01em; }
+.arch-node span { display: block; font-size: 0.72rem; line-height: 1.5; color: #9fb0c4; }
+.arch-lane--price .arch-node { border-color: rgba(153, 69, 255, 0.34); }
+.arch-lane--price .arch-node b { color: #cbb0ff; }
+.arch-node--wide { flex: 1 1 100%; }
+.arch-node--key { border-color: rgba(20, 232, 181, 0.45); background: rgba(20, 232, 181, 0.075); }
+.arch-node--key b { color: #7bf7d6; }
+.arch-arrow { align-self: center; font-size: 13px; line-height: 1; color: #55647a; }
+.arch-aside {
+  margin: 1px 0 0;
+  padding: 9px 12px;
+  border: 1px dashed rgba(38, 52, 73, 1);
+  border-radius: 10px;
+  font-size: 0.71rem;
+  line-height: 1.55;
+  color: #93a4b8;
+}
+.arch-aside b { margin-right: 6px; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: #7f93a8; }
+.arch-join { text-align: center; font-size: 13px; line-height: 1; color: rgba(20, 232, 181, 0.65); }
+
+@media (max-width: 640px) {
+  .arch-lane { flex-direction: column; }
+  .arch-arrow { transform: rotate(90deg); align-self: center; }
+}
+
+/* ── round-trip allocation ────────────────────────────────── */
+.alloc { padding: 13px 14px; border: 1px solid var(--st-border); border-radius: 12px; background: rgba(8, 12, 22, 0.6); }
+.alloc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.alloc-chip {
+  padding: 5px 9px;
+  border: 1px solid rgba(20, 232, 181, 0.45);
+  border-radius: 999px;
+  background: rgba(20, 232, 181, 0.1);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #6ff6d3;
+}
+.alloc-hint { font-size: 0.69rem; color: #8fa0b5; }
+.alloc-groups { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.alloc-groups li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--st-border);
+  border-radius: 9px;
+  background: rgba(11, 17, 32, 0.6);
+}
+.alloc-groups b { font-size: 0.75rem; font-weight: 600; color: #e6eef8; }
+.alloc-groups span { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.04em; color: #8fa0b5; }
+.alloc-groups li[data-state='funded'] { border-color: rgba(20, 232, 181, 0.5); background: rgba(20, 232, 181, 0.07); }
+.alloc-groups li[data-state='funded'] span { color: #6ff6d3; }
+.alloc-groups li[data-state='open'] { border-style: dashed; opacity: 0.85; }
+.alloc-foot { margin: 10px 0 0; font-size: 0.71rem; line-height: 1.55; color: #93a4b8; }
