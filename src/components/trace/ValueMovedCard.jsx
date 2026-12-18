@@ -114,8 +114,8 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
   const autoKey = useRef(null);
   useEffect(() => {
     if (!investigationId || loading || disabled || running) return;
-    if (summary || autoKey.current === investigationId || autoPriced.has(investigationId)) return;
-    autoPriced.add(investigationId);
+    if (summary || autoKey.current === investigationId) return;
+    if (!claimPricingRun(investigationId)) return;
     autoKey.current = investigationId;
     run();
     // run is redefined on every render; the guards above are what keep this to once.
