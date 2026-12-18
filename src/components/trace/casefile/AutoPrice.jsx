@@ -1,55 +1,47 @@
 import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { priceInvestigation } from '@/lib/value-moved';
-import { claimPricingRun } from '@/lib/pricing-once';
+import { claimPricingRun, releasePricingRun } from '@/lib/pricing-once';
 
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-// The case file prices a finished trace by itself, so the verdict never opens on
-// an unpriced wallet waiting for a click. The run is chunked server-side; this
-// calls the next batch until the run reports done or pauses, then asks the report
-// to read the stored figures again. It renders one line, nothing else.
-export default function AutoPrice({ investigationId, priced, enabled = true, onDone, onRunning }) {
+export default function AutoPrice({ investigationId, onDone, onRunning }) {
   const price = useServerFn(priceInvestigation);
-  const [state, setState] = useState('idle');
-  const started = useRef(false);
-  const done = useRef(onDone);
-  done.current = onDone;
-
-  useEffect(() => { onRunning?.(state === 'running'); }, [state, onRunning]);
-
+  const callbacks = useRef(null);
+  callbacks.current = { price, onDone };
+  const [message, setMessage] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!investigationId || !enabled || priced || started.current) return undefined;
-    if (!claimPricingRun(investigationId)) return undefined;
-    started.current = true;
-    let cancelled = false;
-    (async () => {
-      setState('running');
-      let runId;
-      let failures = 0;
-      for (;;) {
-        if (cancelled) break;
-        let result;
-        try {
-          result = await price({ data: { investigationId, ...(runId ? { runId } : {}) } });
-        } catch {
-          failures += 1;
-          if (failures >= 3) break;
-          await wait(1000);
-          continue;
-        }
-        failures = 0;
-        if (result?.error === 'not_found') break;
-        if (result?.runId) runId = result.runId;
-        if (result?.done || result?.paused) { await done.current?.(); break; }
-        await wait(Math.max(1000, (result?.retryAfter ?? 0) * 1000));
+    if (!claimPricingRun(investigationId)) return;
+    onRunning(true);
+    let cancelled = false, timer, runId, previous, failures = 0, stalled = 0;
+    function stop(reason) {
+      if (cancelled) return;
+      setMessage(reason);
+      onRunning(false);
+    }
+    async function batch() {
+      let result;
+      try {
+        result = await callbacks.current.price({ data: { investigationId, ...(runId ? { runId } : {}) } });
+      } catch {
+        if (cancelled) return;
+        if (++failures >= 3) return stop('Historical pricing could not finish.');
+        timer = setTimeout(batch, 1000);
+        return;
       }
-      if (!cancelled) setState('done');
-    })();
-    return () => { cancelled = true; };
-  }, [investigationId, enabled, priced, price]);
-
-  return state === 'running'
-    ? <p className="cf-price-note" role="status">Pricing every transfer at the price it moved at. The verdict updates when the run finishes.</p>
-    : null;
+      if (cancelled) return;
+      failures = 0;
+      runId = result?.runId ?? runId;
+      if (result?.done) {
+        if (!await callbacks.current.onDone()) stop('The latest prices could not be loaded.');
+        return;
+      }
+      stalled = result?.remaining >= previous ? stalled + 1 : 0;
+      previous = result?.remaining;
+      if (result?.paused || result?.error || stalled >= 3) return stop(result?.message || 'Historical pricing paused.');
+      timer = setTimeout(batch, Math.max(1000, (result?.retryAfter ?? 0) * 1000));
+    }
+    timer = setTimeout(batch, 0);
+    return () => { cancelled = true; clearTimeout(timer); releasePricingRun(investigationId); };
+  }, [investigationId, attempt, onRunning]);
+  return <p className="cf-price-note" role="status">{message || 'Looking up historical transfer prices. The verdict will update automatically.'} {message && <button type="button" className="underline" onClick={() => { setMessage(''); setAttempt(n => n + 1); }}>Retry pricing</button>}</p>;
 }

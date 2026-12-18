@@ -143,7 +143,7 @@ export function buildVerdict({
       note: exits.length ? `${plural(resolved.length, 'destination', 'destinations')} identified` : 'none detected',
     },
     { id: 'balance', label: 'Current balance', value: balance ?? '—', note: 'read from mainnet now' },
-  ].map(fact => ({ ...fact, pending: fact.pending || (pending && !fact.value) }));
+  ].map(fact => ({ ...fact, pending: pending && (fact.id === 'outbound' || (fact.id === 'churn' && churn.length > 0)) }));
 
   return { paragraph: sentences.join(' '), facts, exits, resolved, unresolved, churnUsd, classifiedUsd, whereText };
 }

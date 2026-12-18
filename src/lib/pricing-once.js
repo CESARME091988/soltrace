@@ -3,6 +3,10 @@
 // request. A stored summary stops a second run either way.
 const claimed = new Set();
 
+export function releasePricingRun(investigationId) {
+  claimed.delete(investigationId);
+}
+
 export function claimPricingRun(investigationId) {
   if (!investigationId || claimed.has(investigationId)) return false;
   claimed.add(investigationId);

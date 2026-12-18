@@ -97,7 +97,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     if (!investigationId) return;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const result = await valueQuery.refetch();
-      if (result.data?.summary || result.data?.error === 'not_found') return;
+      if (result.data?.summary) return true;
+      if (result.data?.error === 'not_found') return false;
       await new Promise(resolve => setTimeout(resolve, 900));
     }
   };
@@ -743,8 +744,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // verdict, the six opening moments, the open leads and the flow model.
   const [flowNode, setFlowNode] = useState(null);
   // A figure that is still being priced is shown as a skeleton, never as zero.
-  const [autoPricing, setAutoPricing] = useState(false);
-  const pricingPending = !!investigationId && !priced?.summary && (autoPricing || (ownsValue && valueQuery.isPending));
+  const [autoPricing, setAutoPricing] = useState(true);
+  const readyToPrice = !!investigationId && ownsValue && !readOnly && !busy && view.pages > 0 && valueQuery.isFetchedAfterMount && valueQuery.isSuccess && !priced?.summary;
+  const pricingPending = !!investigationId && ownsValue && !priced?.summary && (valueQuery.isFetching || (readyToPrice && autoPricing));
   const totals = priced?.analytics?.totals ?? null;
   const verdict = useMemo(() => buildVerdict({
     entries, bridged: linkedHops, priced, totals, balances: balances.data, zone, partial,
@@ -800,7 +802,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       </>}/>
     <TraceNarrator context={guideContext} live={liveLine}/>
     <Verdict paragraph={verdict.paragraph} facts={verdict.facts} sources={sources} partial={partial} pending={pricingPending}/>
-    <AutoPrice investigationId={investigationId} priced={!!priced?.summary} enabled={!readOnly} onDone={refreshPriced} onRunning={setAutoPricing}/>
+    {readyToPrice && <AutoPrice key={investigationId} investigationId={investigationId} onDone={refreshPriced} onRunning={setAutoPricing}/>}
     <div className="cf-tabs" role="group" aria-label="Time zone">
       {ZONE_OPTIONS.map(([value, label]) => <button key={value} type="button" aria-selected={zone === value} onClick={() => { setZone(value); setDay(null); }}>{label}</button>)}
     </div>
