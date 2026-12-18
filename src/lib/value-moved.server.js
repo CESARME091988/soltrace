@@ -859,6 +859,10 @@ export async function readValueMoved(base44, investigationId, ownerId) {
     wallet,
     exitFinder(address => labels.get(address) ?? null, address => bridgeNameByProgram.get(address) ?? null, bridge.byLocator),
   );
+  for (const row of prepared.rows) {
+    const chip = chips[transferLocator(row)];
+    if (chip && prepared.churn.has(transferIdentity(row))) chip.churn = true;
+  }
   const counterparties = summarizeCounterparties(prepared.rows, wallet, { churn: prepared.churn });
   // The stored blob is a snapshot of the run that wrote it. Its dollar fields are
   // recomputed from the stored transfer records on every read, so reopening an

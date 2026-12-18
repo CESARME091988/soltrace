@@ -32,6 +32,7 @@ export default function CounterpartyBars({ rows, other, scope, onWallet, onEvide
             <span>In {money(row.inUsd)} · Out {money(row.outUsd)}</span>
             <span>{row.share === null ? 'no comparable total' : `${row.share}% of ${basis} net movement`}</span>
             <span>{count(row.inCount)} in · {count(row.outCount)} out</span>
+            {row.churn && <span title="Likely round trip, not proof of a flash loan">Pass-through / flash-loan churn</span>}
             {row.direction === 'both' && <span>value moved each way</span>}
             {row.tokens[0] && <span className="mono">{row.tokens[0].amount} {row.tokens[0].symbol}</span>}
           </span>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Download, FileText, Image as ImageIcon, Link2 } from 'lucide-react';
+import { downloadText, reportMarkdown } from '@/lib/case-report';
 
 export default function TraceCaseExport({ report, snapshot, publicLink }) {
   const [busy, setBusy] = useState('');
@@ -27,7 +28,11 @@ export default function TraceCaseExport({ report, snapshot, publicLink }) {
 
   const png = () => withReport(async lib => lib.downloadDataUrl(lib.summaryCardDataUrl(report), `${base}-card.png`), 'png');
 
-  const markdown = () => withReport(async lib => lib.downloadText(lib.reportMarkdown(report), `${base}.md`), 'md');
+  const markdown = () => {
+    setError('');
+    try { downloadText(reportMarkdown(report), `${base}.md`); }
+    catch { setError('The Markdown export could not be built. Try again.'); }
+  };
 
   return <div className="case-export">
     <div className="case-export-actions">

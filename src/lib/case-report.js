@@ -11,16 +11,16 @@ export const FOOTER = 'Traced with SolTrace — sol-trace.app';
 
 const amount = (units, decimals, token) => `${formatUnits(units, decimals)} ${tokenName(token)}`;
 
-function flowIndex(rows) {
+function flowIndex(rows, subject) {
   const map = new Map();
   for (const row of rows) {
     if (row.failed) continue;
     for (const f of row.transfers) {
-      if (f.a === f.b) continue;
-      if (!map.has(f.b)) map.set(f.b, { in: [], out: [] });
-      if (!map.has(f.a)) map.set(f.a, { in: [], out: [] });
-      map.get(f.b).in.push(f);
-      map.get(f.a).out.push(f);
+      if (f.a === f.b || (f.a !== subject && f.b !== subject)) continue;
+      const inbound = f.b === subject;
+      const peer = inbound ? f.a : f.b;
+      if (!map.has(peer)) map.set(peer, { in: [], out: [] });
+      map.get(peer)[inbound ? 'in' : 'out'].push(f);
     }
   }
   return map;
@@ -54,7 +54,7 @@ const hopRow = (item, destinations) => ({
 });
 
 export function buildCaseReport({ view, findings, caseFile, labels, insights, destinations, balances, crossChain, valueMoved }) {
-  const flows = flowIndex(view.rows);
+  const flows = flowIndex(view.rows, view.root);
   const volume = new Map();
   for (const entry of insights.timeline) volume.set(entry.counterparty, (volume.get(entry.counterparty) ?? 0) + (entry.usd ?? 0));
   const wallet = (address, role, note) => {
@@ -113,7 +113,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
     summary: caseFile?.summary?.trim() || autoSummary(view, findings, insights),
     stats: {
       pages: view.pages,
-      transactions: view.rows.length,
+      transactions: insights.transactionsAnalyzed ?? new Set(view.rows.map(row => row.sig).filter(Boolean)).size,
       inbound: findings.incoming,
       outbound: findings.outgoing,
       depth: view.depth,
@@ -122,6 +122,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       notes: (caseFile?.notes ?? []).length,
     },
     keyWallets: [...pinned, ...counterparts],
+    memos: insights.memos ?? [],
     topFlows: insights.largest.map(entry => ({
       time: entry.time,
       direction: entry.inbound ? 'In' : 'Out',
@@ -130,7 +131,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       counterparty: entry.counterparty,
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
-      memo: entry.memo ?? '',
+
     })),
     bridges: insights.bridged.map(item => hopRow(item, destinations)),
     bridgesIn: (insights.bridgedIn ?? []).map(item => hopRow(item, destinations)),
@@ -159,7 +160,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       counterparty: entry.counterparty,
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
-      memo: entry.memo ?? '',
+
     })),
     destinationWallets,
     evmMovement,
@@ -184,7 +185,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
 }
 
 function autoSummary(view, findings, insights) {
-  const parts = [`${view.rows.length} finalized transactions across ${view.pages} pages for ${view.root}.`];
+  const parts = [`Transactions analyzed: ${insights.transactionsAnalyzed ?? new Set(view.rows.map(row => row.sig).filter(Boolean)).size} across ${view.pages} pages for ${view.root}.`];
   if (findings.first !== Infinity) parts.push(`Observed activity runs ${utc(findings.first)} to ${utc(findings.last)}.`);
   parts.push(`${findings.incoming} inbound and ${findings.outgoing} outbound direct transfers with ${findings.peers.size} counterparties.`);
   if (insights.bridged.length) parts.push(`${insights.bridged.length} bridge transfer(s) leave Solana: ${bridgeCounts(insights.bridged).map(([name, count]) => `${count} via ${name}`).join(', ')}.`);
@@ -204,7 +205,7 @@ export function reportMarkdown(report) {
   lines.push(`**Case number:** ${report.caseNumber}  `);
   lines.push(`**Wallet:** \`${report.wallet}\`  `);
   lines.push(`**Generated:** ${new Date(report.generatedAt).toISOString()}  `);
-  lines.push(`**Scope:** ${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial' : ''}  `);
+  lines.push(`**Scope:** ${report.stats.pages} pages · ${report.stats.transactions} transactions analyzed · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial' : ''}  `);
   lines.push(`**Address poisoning:** ${report.stats.poisoning} lookalike dust attempt${report.stats.poisoning === 1 ? '' : 's'} hidden from the transfers table.  `);
   if (report.window) lines.push(`**${report.window}**  `);
   lines.push('');
@@ -224,7 +225,7 @@ export function reportMarkdown(report) {
     lines.push(`- **${wallet.name}**${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} · out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · \`${wallet.address}\``);
   }
   lines.push('', '## Top flows', '');
-  for (const flow of report.topFlows) lines.push(`- ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · \`${flow.counterparty}\`${flow.label ? ` · ${flow.label}` : ''}${flow.memo ? ` · memo "${flow.memo}"` : ''} · \`${flow.signature}\``);
+  for (const flow of report.topFlows) lines.push(`- ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · \`${flow.counterparty}\`${flow.label ? ` · ${flow.label}` : ''} · \`${flow.signature}\``);
   lines.push('', '## Bridges out', '');
   if (!report.bridges.length) lines.push('- No bridge transfers found.');
   for (const bridge of report.bridges) lines.push(`- ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} (${bridge.destinations})${bridge.status ? ` · ${bridge.status}` : ''}${bridge.unavailable ? ' · destination details unavailable' : ''} · \`${bridge.signature}\``);
@@ -256,7 +257,8 @@ export function reportMarkdown(report) {
   if (!report.deposits.length) lines.push('- None found.');
   for (const deposit of report.deposits) lines.push(`- \`${deposit.address}\` · ${deposit.confidence} confidence · ${deposit.reason}`);
   lines.push('', '## Timeline', '');
-  for (const entry of report.timeline) lines.push(`- ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · \`${entry.counterparty}\`${entry.label ? ` · ${entry.label}` : ''}${entry.memo ? ` · memo "${entry.memo}"` : ''}`);
+  for (const memo of report.memos ?? []) lines.push(`- ${memo.subject ? 'Subject memo' : 'On-chain memo'} · ${stamp(memo.time)} · \`${memo.signature}\``, '', ...memo.text.split('\n').map(text => `    ${text}`), '');
+  for (const entry of report.timeline) lines.push(`- ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · \`${entry.counterparty}\`${entry.label ? ` · ${entry.label}` : ''}`);
   for (const event of report.events) lines.push(`- ${event.at} · ${event.chain} (manual) · ${event.usd ? `${event.usd} · ` : ''}${event.note}`);
   if (report.notes.length) {
     lines.push('', '## Notes', '');
@@ -312,7 +314,7 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   doc.setTextColor(20, 20, 20);
 
   line(report.wallet, 9, 'normal', 12);
-  line(`${report.stats.pages} pages · ${report.stats.transactions} transactions · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial trace' : ''}`, 9, 'normal', 12);
+  line(`${report.stats.pages} pages · ${report.stats.transactions} transactions analyzed · ${report.stats.inbound} in / ${report.stats.outbound} out transfers · depth ${report.stats.depth}${report.stats.partial ? ' · partial trace' : ''}`, 9, 'normal', 12);
   line(`Address poisoning: ${report.stats.poisoning} lookalike dust attempt${report.stats.poisoning === 1 ? '' : 's'} hidden from the transfers table.`, 9, 'normal', 18);
 
   const heading = text => { y += 6; line(text, 13, 'bold', 18); };
@@ -335,7 +337,7 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   for (const wallet of report.keyWallets) line(`• ${wallet.name}${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} / out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · ${wallet.address}`, 9, 'normal', 12);
 
   heading('Top flows');
-  for (const flow of report.topFlows) line(`• ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · ${flow.counterparty}${flow.label ? ` · ${flow.label}` : ''}${flow.memo ? ` · memo ${flow.memo}` : ''}`, 9, 'normal', 12);
+  for (const flow of report.topFlows) line(`• ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · ${flow.counterparty}${flow.label ? ` · ${flow.label}` : ''}`, 9, 'normal', 12);
 
   heading('Bridges out');
   if (!report.bridges.length) line('No bridge transfers found.', 9);
@@ -373,7 +375,8 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   for (const deposit of report.deposits) line(`• ${deposit.address} · ${deposit.confidence} confidence · ${deposit.reason}`, 9, 'normal', 12);
 
   heading('Timeline');
-  for (const entry of report.timeline.slice(0, 30)) line(`• ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · ${entry.counterparty}${entry.label ? ` · ${entry.label}` : ''}${entry.memo ? ` · memo ${entry.memo}` : ''}`, 9, 'normal', 12);
+  for (const memo of report.memos ?? []) line(`${memo.subject ? 'Subject memo' : 'On-chain memo'} · ${stamp(memo.time)} · ${memo.signature}\n${memo.text}`, 9, 'normal', 12);
+  for (const entry of report.timeline.slice(0, 30)) line(`• ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · ${entry.counterparty}${entry.label ? ` · ${entry.label}` : ''}`, 9, 'normal', 12);
   for (const event of report.events) line(`• ${event.at} · ${event.chain} (manual) · ${event.note}`, 9, 'normal', 12);
 
   if (report.notes.length) {

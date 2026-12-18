@@ -25,7 +25,7 @@ export function kpiPrimary(metrics, priced) {
   const evaluatedText = price.items.find(item => item.id === 'evaluated')?.text ?? null;
   const overallText = price.items.find(item => item.id === 'overall')?.text ?? null;
   const gross = totals ? totals.grossUsd : summary?.totalUsd;
-  const net = totals ? totals.netMovedUsd : null;
+  const net = totals ? totals.netDrainedUsd : null;
   // Churn is value that passed through and came back. The gross figure names how
   // much of it the churn accounts for, and the net figure is stated as excluding
   // it, so the headline is never inflated by a round trip.

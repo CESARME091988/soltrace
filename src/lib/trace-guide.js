@@ -73,7 +73,7 @@ export function buildInsight(ctx) {
   if (ctx.priced) {
     facts.push(`Pricing covers ${plural(ctx.priced.pricedCount, 'transfer', 'transfers')} with a historical price and leaves ${plural(ctx.priced.unpricedCount, 'transfer', 'transfers')} unpriced${ctx.priced.tracePages ? `, from the ${plural(ctx.priced.tracePages, 'page', 'pages')} traced when pricing ran` : ''}.`);
   }
-  if (ctx.bridgeCount) facts.push(`${plural(ctx.bridgeCount, 'bridge transfer', 'bridge transfers')} were detected from the programs the transactions invoked. A bridge transfer does not prove receipt on the destination chain.`);
+  if (ctx.bridgeCount) facts.push(`${plural(ctx.bridgeCount, 'bridge transfer', 'bridge transfers')} detected${ctx.bridges ? `; ${ctx.bridges.resolved} with a destination identified` : ''}. A bridge transfer does not prove receipt on the destination chain.`);
   // The reconciled population: one row per request, so a request settled over
   // several legs is one settlement and a refunded request is never counted as one.
   if (ctx.priced?.bridgeRequests) facts.push(`${plural(ctx.priced.bridgeRequests, 'bridge request was', 'bridge requests were')} reconciled: ${ctx.priced.bridgeVerifiedSettlements ?? 0} with verified destination settlement, ${ctx.priced.bridgeRefundedRequests ?? 0} refunded, and the exit figure is net of those refunds.`);

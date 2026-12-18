@@ -8,7 +8,7 @@ const percent = (count, total) => `${Math.round(count / total * 100)}%`;
 
 // range is the shared first-seen, last-seen and day count from the same transfer
 // list the transfer history reads, so the two cards always agree.
-export default function TraceFindings({ findings: f, partial, range = null, zone = 'utc' }) {
+export default function TraceFindings({ findings: f, transactionsAnalyzed = f.transactions, partial, range = null, zone = 'utc' }) {
   const count = f.incoming + f.outgoing;
   const net = f.solIn - f.solOut;
   const headline = !count ? 'No direct transfers were identified in the retrieved activity.'
@@ -16,7 +16,9 @@ export default function TraceFindings({ findings: f, partial, range = null, zone
       : `The wallet ${f.incoming > f.outgoing ? 'received' : 'sent'} more often than it ${f.incoming > f.outgoing ? 'sent' : 'received'}.`;
   return <section aria-labelledby="wallet-findings-title" className="space-y-3">
     <div><small>OBSERVED PATTERNS</small><h2 id="wallet-findings-title">Wallet activity analysis</h2></div>
-    <p><strong>{headline}</strong> Based on {n(f.transactions)} retrieved transactions involving the traced wallet{partial ? ', with more history still pending' : ''}.</p>
+    <p><strong>Transactions analyzed: {n(transactionsAnalyzed)}</strong>{partial ? ' (partial trace)' : ''}</p>
+    {f.transfersFound !== transactionsAnalyzed && <p className="text-xs text-muted-foreground">{n(f.transfersFound)} with direct transfers</p>}
+    <p>{headline}</p>
     {count > 0 && <div className="grid gap-3 sm:grid-cols-2">
       <div className="border p-4"><h3 className="font-semibold">Transfer direction and assets</h3>
         <p>{n(f.incoming)} incoming and {n(f.outgoing)} outgoing transfers across {n(f.assets)} distinct assets. Direct transfers appeared in {n(f.transfersFound)} transactions; a transaction can contain multiple transfers.</p>

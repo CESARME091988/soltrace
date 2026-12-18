@@ -5,7 +5,7 @@ import { toNumber } from '@/lib/cross-chain-analysis';
 
 // Summary strip above the exit list, plus the single muted-transfers line that
 // expands to the rule and the address each muted item imitates.
-export default function CrossChainSummary({ hops, wallets, pending }) {
+export default function CrossChainSummary({ hops, bridgeSummary, wallets, pending }) {
   const [open, setOpen] = useState(false);
   const exits = useMemo(() => hops.filter(hop => hop.crossChain), [hops]);
   const resolved = exits.filter(hop => hop.crossChain.dest);
@@ -38,14 +38,14 @@ export default function CrossChainSummary({ hops, wallets, pending }) {
     });
   }, [resolved]);
 
-  if (!exits.length && !pending) return null;
+  if (!exits.length && !pending && !bridgeSummary?.detected) return null;
   return <div className="xc-summary">
     <div className="xc-summary-row">
       {/* A detected bridge request is not an exit. The request count, the count
           with a destination identified, and the resolved count are three
           different things and are named as such. */}
-      <span><strong>{exits.length}</strong> bridge request{exits.length === 1 ? '' : 's'} detected</span>
-      <span><strong>{resolved.length}</strong> with a destination identified</span>
+      <span><strong>{bridgeSummary?.detected ?? exits.length}</strong> bridge requests detected</span>
+      <span><strong>{bridgeSummary?.resolved ?? resolved.length}</strong> with a destination identified</span>
       <span><strong>{walletCount.size}</strong> destination wallet{walletCount.size === 1 ? '' : 's'}</span>
       {chains.length > 0 && <span>{chains.join(' · ')}</span>}
       {pending > 0 && <span className="xc-pending">Resolving {pending} destination{pending === 1 ? '' : 's'}…</span>}

@@ -156,7 +156,7 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
     // an inflow, printed unsigned, with the signed value kept for details.
     figure({
       id: basis.net,
-      label: net.label,
+      label: basis.id === 'churn-free' ? `${net.label} excl. churn` : net.label,
       money: { value: totals[basis.net], display: net.value, exact: `${net.signed} signed`, kind: 'usd' },
       tone: 'cyan',
       evidence: 'priced',
@@ -172,7 +172,7 @@ export function buildFinancialSummary({ totals = null, bridge = null, coverage =
       label: 'Volume and movement',
       note: 'Churn-inclusive volume and the round-trip evidence behind it.',
       figures: [
-        figure({ id: 'grossUsd', money: money(totals.grossUsd), tone: 'mint', evidence: 'priced', coverage: covered }),
+        figure({ id: 'grossUsd', label: `Gross volume${totals.churnUsd > 0 ? ` (incl. ${money(totals.churnUsd).display} churn)` : ''}`, money: money(totals.grossUsd), tone: 'mint', evidence: 'priced', coverage: covered }),
         figure({ id: 'churnUsd', money: money(totals.churnUsd), tone: 'muted', evidence: 'priced', coverage: covered }),
         figure({ id: 'verifiedFlashLoanUsd', money: money(totals.verifiedFlashLoanUsd), tone: 'cyan', evidence: 'priced', coverage: covered }),
       ],

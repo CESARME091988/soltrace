@@ -15,7 +15,7 @@ import '@/components/trace/network/workbench.css';
 // computed here: the population comes from the adapter, the value from the
 // reconciled pricing run, and the selection from the report that owns it.
 export default function NetworkWorkbench({
-  view, peers, bridged = [], labelFor, priced, lookalikes = [], selected, onSelect, onEvmWallet, onSection,
+  view, peers, bridged = [], labelFor, priced, lookalikes = [], selected, onSelect, onEvmWallet, onSection, transactionsAnalyzed, bridgeSummary,
 }) {
   const [limit, setLimit] = useState(15);
   const [labelMode, setLabelMode] = useState('smart');
@@ -180,6 +180,8 @@ export default function NetworkWorkbench({
     </div>
 
     <p className="nw-note">
+      {transactionsAnalyzed != null && `Transactions analyzed: ${transactionsAnalyzed}. `}
+      {bridgeSummary?.detected > 0 && `${bridgeSummary.resolved} bridge destinations identified. `}
       {model.fallbackSized > 0
         ? `${model.fallbackSized} ${model.fallbackSized === 1 ? 'wallet has' : 'wallets have'} no priced transfer, so ${model.fallbackSized === 1 ? 'it is' : 'they are'} sized by transfer count. `
         : ''}

@@ -5,6 +5,7 @@ import {
   directionOf, hopOf, transferIdentity, transferLocator, locatorResolved,
 } from '@/lib/transfer-identity';
 import { reconcileRows } from '@/lib/transfer-reconcile';
+import { markChurn } from '@/lib/pass-through';
 import { reconcileBridges, rowAssetKey } from '@/lib/bridge-reconciliation';
 
 const CHURN_SECONDS = 60;
@@ -191,7 +192,17 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
   // repaid to another is one round trip even though the addresses differ, and a
   // repayment split over several transfers still matches the loan it repays.
   const byTx = new Map();
+  const splitMatches = markChurn(legs.map(([key, row]) => ({ key, counterparty: row.direction === 'in' ? row.from_address : row.to_address, token: tokenKey(row), amount: Number(row.amount), time: row.block_time, signature: row.signature, inbound: row.direction === 'in', usd: usdOf(row) })));
+  for (const { legs: matched, source } of splitMatches.matches) {
+    const inbound = matched.find(leg => leg.inbound);
+    for (const leg of matched) {
+      churn.add(leg.key);
+      churnSource.set(leg.key, source);
+      if (!leg.inbound) pairs.push({ inKey: inbound.key, outKey: leg.key, source });
+    }
+  }
   for (const entry of legs) {
+    if (churn.has(entry[0])) continue;
     const key = `${entry[1].signature}|${tokenKey(entry[1])}`;
     const list = byTx.get(key);
     if (list) list.push(entry); else byTx.set(key, [entry]);
@@ -797,7 +808,7 @@ export function buildValueAnalytics({
       entry.count += 1;
       wallets.set(peer, entry);
     }
-    if (!largest || usd > largest.usd) {
+    if (!isChurn && (!largest || usd > largest.usd)) {
       largest = {
         usd: round(usd), symbol, time: row.block_time ?? 0,
         address: row.direction === 'out' ? row.to_address : row.from_address,

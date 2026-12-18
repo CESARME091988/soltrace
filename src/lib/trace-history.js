@@ -10,6 +10,7 @@ import { walletDeltas } from '@/lib/trace-balances';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
 import { windowTimestamps } from '@/lib/trace-window';
+import { extractMemos } from '@/lib/trace-memos';
 
 export const getTracePass = createServerFn().middleware([requireUser]).handler(({ context }) => activeTracePass(context));
 
@@ -111,16 +112,6 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
   // read and stored with the row. Traces saved before this change carry none.
   // Both SPL Memo program ids are in use on mainnet, and a memo can sit in a
   // transaction that moves no token at all.
-  const MEMO_PROGRAMS = new Set(['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']);
-  const memoOf = t => {
-    if (typeof t.memo === 'string' && t.memo.trim()) return t.memo.trim().slice(0, 200);
-    for (const ix of t.instructions ?? []) {
-      if (!MEMO_PROGRAMS.has(ix.programId) && ix.program !== 'spl-memo') continue;
-      const text = typeof ix.data === 'string' ? ix.data : typeof ix.parsed === 'string' ? ix.parsed : '';
-      if (text.trim()) return text.trim().slice(0, 200);
-    }
-    return null;
-  };
   const rows = raw.map(t => {
     const transfers = [];
     if (!t.transactionError) {
@@ -128,10 +119,11 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       for (const v of t.tokenTransfers || []) if (v.fromUserAccount && v.toUserAccount && v.mint && Number.isFinite(v.tokenAmount) && v.tokenAmount >= 0) transfers.push({ a: v.fromUserAccount, b: v.toUserAccount, token: v.mint, ...numeric(v.tokenAmount) });
     }
     const instructions = instructionsOf(t);
+    const memos = t.transactionError ? [] : extractMemos(instructions, t.feePayer);
     return {
       sig: t.signature,
       time: t.timestamp,
-      memo: memoOf(t),
+      ...(memos.length ? { memos } : {}),
       source: t.source,
       type: t.type,
       failed: !!t.transactionError,

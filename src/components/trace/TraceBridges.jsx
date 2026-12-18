@@ -5,6 +5,7 @@ import BridgeHopItem from '@/components/trace/BridgeHopItem';
 import BridgeVerifyForm from '@/components/trace/BridgeVerifyForm';
 import CrossChainSummary from '@/components/trace/CrossChainSummary';
 import { destinationIdentified } from '@/lib/bridge-destination';
+import { crossChainExits, exitKey } from '@/lib/cross-chain';
 
 // High-volume wallets list hundreds of hops; the newest page renders first so
 // the document never stalls building every row at once.
@@ -69,9 +70,11 @@ function HopTable({ title, hops, destinations, onDestination, onOpenWallet, onHi
   </>;
 }
 
-export default function TraceBridges({ hops = [], totals = [], destinations = {}, onDestination, enriching = false, olderPending = false, onResolveOlder, crossChain = {}, onOpenWallet, onHint, zone = 'utc' }) {
+export default function TraceBridges({ hops = [], bridgeSummary, totals = [], destinations = {}, onDestination, enriching = false, olderPending = false, onResolveOlder, crossChain = {}, onOpenWallet, onHint, zone = 'utc' }) {
   const outbound = hops.filter(hop => hop.direction !== 'in');
   const inbound = hops.filter(hop => hop.direction === 'in');
+  const supportedKeys = new Set(crossChainExits(outbound).map(exit => exit.key));
+  const verifiable = outbound.filter(hop => supportedKeys.has(exitKey(hop))).map(hop => ({ ...hop, verificationKey: exitKey(hop) }));
   if (!hops.length) return <p className="doc-line">No transfers to a known bridge program were found in the retrieved pages. Bridges are matched on the program invoked, so a bridge missing from the table is not shown here.</p>;
   return <>
     {totals.length > 0 && <div className="bridge-totals">
@@ -81,9 +84,9 @@ export default function TraceBridges({ hops = [], totals = [], destinations = {}
         <span>{total.count} transaction{total.count === 1 ? '' : 's'}</span>
       </article>)}
     </div>}
-    {outbound.length > 0 && <CrossChainSummary hops={outbound} wallets={crossChain.wallets} pending={crossChain.pending ?? 0}/>}
-    {outbound.length > 0 && onDestination && <BridgeVerifyForm hops={outbound} destinations={destinations} onDestination={onDestination} zone={zone}/>}
-    {outbound.length > 0 && <HopTable title="Bridges out" hops={outbound} destinations={destinations} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={crossChain.status ?? {}} zone={zone}/>}
+    {outbound.length > 0 && <CrossChainSummary hops={outbound} bridgeSummary={bridgeSummary} wallets={crossChain.wallets} pending={crossChain.pending ?? 0}/>}
+    {verifiable.length > 0 && onHint && <BridgeVerifyForm hops={verifiable} onVerify={onHint} status={crossChain.status} zone={zone}/>}
+    {outbound.length > 0 && <HopTable title="Bridges out" hops={outbound} destinations={destinations} onDestination={onDestination} onOpenWallet={onOpenWallet} status={crossChain.status ?? {}} zone={zone}/>}
     {inbound.length > 0 && <HopTable title="Bridges in" hops={inbound} destinations={{}} onDestination={onDestination} onOpenWallet={onOpenWallet} onHint={onHint} status={{}} zone={zone}/>}
     {(enriching || olderPending) && <div className="bridge-more">
       <p className="bridge-meta">{enriching ? 'Resolving destination details for the newest transfers.' : 'Older transfers have not been resolved yet.'}</p>

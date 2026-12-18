@@ -19,6 +19,7 @@ import DocEvidence from '@/components/workspace/DocEvidence';
 import TraceHoldings from '@/components/trace/TraceHoldings';
 import TraceHistory from '@/components/trace/TraceHistory';
 import { destinationSummary } from '@/lib/bridge-destination';
+import { traceMemos } from '@/lib/trace-memos';
 import { markChurn } from '@/lib/pass-through';
 import TraceCounterparties from '@/components/trace/TraceCounterparties';
 import NetworkWorkbench from '@/components/trace/network/NetworkWorkbench';
@@ -74,7 +75,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, value, pricedApi }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, onBridgeSummary, value, pricedApi }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
@@ -181,7 +182,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const linkedBridged = useMemo(() => outboundHops(linkedHops), [linkedHops]);
   // One bridge scope for every surface: what was detected, and how many
   // destinations the lookup actually resolved.
-  const bridgeSummary = useMemo(() => destinationSummary(linkedHops), [linkedHops]);
+  const bridgeSummary = useMemo(() => destinationSummary(linkedBridged), [linkedBridged]);
+  useEffect(() => { onBridgeSummary?.(bridgeSummary); }, [bridgeSummary, onBridgeSummary]);
+  const memos = useMemo(() => traceMemos(view), [view]);
+  const transactionsAnalyzed = useMemo(() => new Set(view.rows.map(row => row.sig).filter(Boolean)).size, [view.rows]);
   const crossChainTimeline = useMemo(
     () => crossChainTimelineEntries(linkedBridged, crossChainState.wallets),
     [linkedBridged, crossChainState.wallets],
@@ -212,12 +216,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const forwarding = useMemo(() => new Map(Object.entries(forwardingQuery.data?.rows ?? {})), [forwardingQuery.data]);
   const deposits = useMemo(() => likelyDeposits(clean, labelFor, forwarding, solPrice.data ?? null), [clean, labelFor, forwarding, solPrice.data]);
   const entries = useMemo(() => {
-    const list = buildTimeline(clean, labelFor, solPrice.data ?? null);
-    // A pass-through leg moves value through the wallet without keeping any of
-    // it, so it is tagged and kept out of the largest-movement ranking and brief.
-    const churn = markChurn(list);
+    const list = buildTimeline(clean, labelFor, solPrice.data ?? null).map(entry => {
+      const chip = priceFor?.(entry);
+      return chip ? { ...entry, usd: chip.c === 'unpriced' ? null : chip.v, churn: !!chip.churn } : entry;
+    });
+    const churn = markChurn(list.filter(entry => !priceFor?.(entry)));
     return list.map(entry => (churn.keys.has(entry.key) ? { ...entry, churn: true } : entry));
-  }, [clean, labelFor, solPrice.data]);
+  }, [clean, labelFor, solPrice.data, priceFor]);
   const largest = useMemo(() => largestFlows(entries.filter(entry => !entry.churn)), [entries]);
   const gaps = useMemo(() => timelineGaps(entries, labelFor), [entries, labelFor]);
   const caseFile = caseQuery.data?.file ?? null;
@@ -320,12 +325,12 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     findings: full,
     caseFile: activeCase,
     labels,
-    insights: { bridged: linkedBridged, bridgedIn, deposits, timeline: entries, largest, events, poisoning: poisoned.attempts.length, bridgeReconcile: priced?.bridge ?? null },
+    insights: { bridged: linkedBridged, bridgedIn, deposits, timeline: entries, largest, events, memos, transactionsAnalyzed, poisoning: poisoned.attempts.length, bridgeReconcile: priced?.bridge ?? null },
     destinations,
     balances: balances.data,
     crossChain: { hops: linkedBridged, wallets: crossChainState.wallets },
     valueMoved: priced?.summary ?? null,
-  }), [clean, full, activeCase, labels, linkedBridged, bridgedIn, deposits, entries, largest, events, destinations, balances.data, poisoned, crossChainState.wallets, priced]);
+  }), [clean, full, activeCase, labels, linkedBridged, bridgedIn, deposits, entries, largest, events, memos, transactionsAnalyzed, destinations, balances.data, poisoned, crossChainState.wallets, priced]);
 
   async function handleSave(patch) {
     setSaving(true);
@@ -442,7 +447,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     const subjectTransactions = new Set(entries.map(entry => entry.signature)).size;
     const { signals, unknown } = overviewSignals({
       value, counterparties, scope: ranking.scope, gaps, poisoning: poisoned.attempts.length, deposits,
-      bridged: linkedBridged, repeated: full.repeated, concentration, largest: largest[0] ?? null,
+      bridged: linkedBridged, bridgeSummary, repeated: full.repeated, concentration, largest: largest[0] ?? null,
       dayCount: activity.length,
     });
     const sentences = overviewSentences({
@@ -450,7 +455,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       // The brief speaks about the complete direct counterparty population, not
       // the rows the compact ranking chose to print.
       population: ranking.all.length,
-      metrics: { subjectTransactions },
+      metrics: { transactions: transactionsAnalyzed, subjectTransactions },
     });
     const evidence = [];
     if (priced?.summary) evidence.push({ label: 'Value evidence', module: 'value' });
@@ -466,7 +471,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       pending: valueQuery.isPending,
     });
     return { value, counterparties, ranking, scope: ranking.scope, activity, signals, unknown, sentences, evidence, coverage };
-  }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, full, concentration, largest, view.pages, valueQuery.isPending]);
+  }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, bridgeSummary, full, concentration, largest, transactionsAnalyzed, view.pages, valueQuery.isPending]);
 
   // What the reader picked in the Overview, so TRACE explains that selection
   // instead of repeating the module's own text.
@@ -480,13 +485,13 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // holds, never a financial figure.
   const observedFacts = useMemo(() => ({
     pages: view.pages ?? 0,
-    transactions: new Set(entries.map(entry => entry.signature)).size,
+    transactions: transactionsAnalyzed,
     legs: entries.length,
     counterparties: full.peers.size,
     assetCount: new Set(entries.map(entry => entry.token)).size,
     assets: [...new Set(entries.map(entry => tokenName(entry.token)))].slice(0, 6),
     bridges: bridgeSummary,
-  }), [view.pages, entries, full, bridgeSummary]);
+  }), [view.pages, transactionsAnalyzed, entries, full, bridgeSummary]);
 
   const sections = [
     ...(investigationId || priced?.summary ? [{
@@ -505,7 +510,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         <OverviewDashboard data={{ ...overview, day }} busy={busy} onWallet={pickAddress} onEvidence={focusWallet} onModule={focusSection} onDay={next => { setDay(next); clear(); }}/>
         <details className="ov-more">
           <summary>Full findings and chronology</summary>
-          <TraceFindings findings={findings} partial={partial} range={range} zone={zone}/>
+          <TraceFindings findings={findings} transactionsAnalyzed={transactionsAnalyzed} partial={partial} range={range} zone={zone}/>
           <WalletChronology peers={findings.peers} root={view.root} zone={zone} range={range}/>
         </details>
       </div>,
@@ -520,18 +525,18 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     ...(historyDays.length ? [{
       id: 'history',
       title: 'History',
-      note: `Finalized direct transfers to or from the searched wallet, grouped by ${zoneLabel(zone)} day.${poisoned.attempts.length ? ` Excludes ${poisoned.attempts.length} lookalike dust ${poisoned.attempts.length === 1 ? 'transfer' : 'transfers'}.` : ''}`,
+      note: `Unique finalized transactions involving the searched wallet, grouped by ${zoneLabel(zone)} day.${poisoned.attempts.length ? ` Excludes ${poisoned.attempts.length} lookalike dust ${poisoned.attempts.length === 1 ? 'transfer' : 'transfers'}.` : ''}`,
       body: <div className="doc-body"><TraceHistory days={historyDays} activeDays={scope.activeDays} peak={historyPeak} zone={zone} selected={day} onSelect={next => { setDay(next); clear(); }}/></div>,
     }] : []),
     ...(clean.rows.length && graphAllowed !== false ? [{
       id: 'counterparties',
       title: 'Counterparties',
-      note: 'Searched wallet at the center, direct counterparties in the first ring, bridges in violet. Green filaments are inflows, red are outflows.',
+      note: modules ? 'Green filaments are inflows; red are outflows.' : `Transactions analyzed: ${transactionsAnalyzed}${bridgeSummary.detected ? ` · ${bridgeSummary.resolved} bridge destinations identified` : ''}. Green filaments are inflows; red are outflows.`,
       // The workspace module draws with the same canvas, layout and camera as the
       // active investigation, with the full investigation controls beside it. The
       // printable report keeps its own inline map.
       body: modules
-        ? <NetworkWorkbench view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} priced={priced} lookalikes={poisoned.lookalikes} selected={peer} onSelect={pickAddress} onEvmWallet={evmWallet.openWallet} onSection={focusSection}/>
+        ? <NetworkWorkbench view={scoped} transactionsAnalyzed={transactionsAnalyzed} bridgeSummary={bridgeSummary} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} priced={priced} lookalikes={poisoned.lookalikes} selected={peer} onSelect={pickAddress} onEvmWallet={evmWallet.openWallet} onSection={focusSection}/>
         : <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>,
     }] : []),
     // In the workspace the Money Flow module owns the priced evidence table, in
@@ -547,7 +552,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'timeline',
       title: 'Timeline',
       note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
-      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root} zone={zone}/></div>,
+      body: <div className="doc-body"><TraceTimeline entries={entries} memos={memos} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root} zone={zone}/></div>,
     },
     {
       id: 'transfers',
@@ -565,7 +570,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'bridges',
       title: 'Bridged out',
       note: 'Bridge transfers detected from the programs a transaction invoked. Destination details come from the bridge lookup where one is public; the address is confirmed on the bridge explorer.',
-      body: <div className="doc-body"><TraceBridges hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint} zone={zone}/></div>,
+      body: <div className="doc-body"><TraceBridges hops={linkedHops} bridgeSummary={bridgeSummary} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint} zone={zone}/></div>,
     },
     ...(investigationId && !readOnly ? [{
       id: 'case',
@@ -744,7 +749,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const fullView = mode === 'full';
   const figures = [
     `${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`,
-    scope.note,
+    `Transactions analyzed: ${transactionsAnalyzed}`,
     traceDepthLabel(view.depth),
     `${bridged.length} bridged out`,
   ];

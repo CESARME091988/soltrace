@@ -39,8 +39,9 @@ const round2 = value => Math.round(value * 100) / 100;
 export function buildNetworkGraph({ root, peers, labelFor = () => null, depthOf, priced = null } = {}) {
   const priceByAddress = new Map((priced ?? []).map(row => [row.address, row]));
   const nodes = peerEntries(peers).map(([address, peer]) => {
-    const inRefs = legs(peer.in, 'in');
-    const outRefs = legs(peer.out, 'out');
+    const positive = ref => /^\d+$/.test(String(ref.units)) && BigInt(ref.units) > 0n;
+    const inRefs = legs(peer.in, 'in').filter(positive);
+    const outRefs = legs(peer.out, 'out').filter(positive);
     const signatures = new Set([...inRefs, ...outRefs].map(ref => ref.signature).filter(Boolean));
     const label = labelFor(address) ?? null;
     const price = priceByAddress.get(address) ?? null;

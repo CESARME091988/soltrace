@@ -42,6 +42,8 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   // Pricing is published by the report once, and read by both presentations, so
   // the environment and the strip can never disagree about it.
   const [priced, setPriced] = useState(null);
+  const [bridgeSummary, setBridgeSummary] = useState(null);
+  const publishBridges = useCallback(next => setBridgeSummary(previous => sameContext(previous, next) ? previous : next), []);
   const wasBusy = useRef(busy);
   const ref = useRef(null);
   const stageRef = useRef(null);
@@ -85,8 +87,9 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   const metrics = useMemo(() => {
     const poisoned = poisoning(view);
     const clean = poisoned.hidden?.size ? withoutRows(view, poisoned.hidden) : view;
-    return { ...traceMetrics(clean, { bridged: bridgeRecords }), excluded: poisoned.attempts.length };
-  }, [view, bridgeRecords]);
+    return { ...traceMetrics(clean, { bridged: bridgeRecords }), transactions: new Set(view?.rows.map(row => row.sig).filter(Boolean) ?? []).size, excluded: poisoned.attempts.length,
+      bridgeResolved: bridgeSummary?.resolved ?? null, bridgeUnresolved: bridgeSummary?.unresolved ?? null };
+  }, [view, bridgeRecords, bridgeSummary]);
 
   // The cinematic and the network share one normalized graph, built from the same
   // cleaned scope the figures use, so no two surfaces can disagree about which
@@ -121,6 +124,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     pdfAllowed: tier === 'full',
     tier,
     onResume: resume,
+    onBridgeSummary: publishBridges,
     onTrace,
   };
   const startAnother = () => navigate({ to: '/trace' });
@@ -149,7 +153,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
       </div>
     </div>
     {showGrid && <div className="trace-grid-fixed">
-      <EnterGrid wallet={view.root} graph={network}
+      <EnterGrid wallet={view.root} graph={network} transactionsAnalyzed={metrics.transactions}
         complete={!!view && !busy && !view.stopped && !(view.remaining > 0) && (view.pages ?? 0) > 0}
         onFinish={() => { setGridDone(true); setGridMounted(false); }}
         onOpenResults={() => { setGridDone(true); setGridMounted(false); setStage('workspace'); }}/>

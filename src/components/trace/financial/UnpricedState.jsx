@@ -5,7 +5,7 @@ import { countText } from '@/lib/money-figure';
 // assets, relationships and bridge evidence, and that is what it shows.
 export default function UnpricedState({ observed, onPrice, disabled, running, onSection }) {
   const facts = [
-    ['Transactions', observed?.transactions],
+    ['Transactions analyzed', observed?.transactions],
     ['Transfer legs', observed?.legs],
     ['Counterparties', observed?.counterparties],
     ['Assets', observed?.assetCount],

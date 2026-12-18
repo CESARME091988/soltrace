@@ -32,7 +32,7 @@ export const isLive = presentation => presentation === PRESENTATION.INITIALIZING
 export function completionIntro(metrics) {
   const { pages = 0, transactions = 0, counterparties = 0, assets = 0 } = metrics ?? {};
   if (!pages) return 'I have no page to work from yet.';
-  const opening = `I’ve finished examining the available history: ${transactions} ${transactions === 1 ? 'transaction' : 'transactions'} across ${pages} retrieved ${pages === 1 ? 'page' : 'pages'}.`;
+  const opening = `Transactions analyzed: ${transactions} across ${pages} retrieved ${pages === 1 ? 'page' : 'pages'}.`;
   const middle = counterparties
     ? `${counterparties} ${counterparties === 1 ? 'counterparty exchanged' : 'counterparties exchanged'} transfers with this wallet directly, in ${assets} ${assets === 1 ? 'asset' : 'assets'}.`
     : 'No direct counterparty appears in the pages read, so there is no relationship to follow yet.';
@@ -48,8 +48,9 @@ export function completionBriefing({ metrics = {}, priced = null } = {}) {
   const lines = [];
   if (m.repeated) lines.push(`${m.repeated} ${m.repeated === 1 ? 'counterparty appears' : 'counterparties appear'} in more than one transfer, which is where a pattern starts to show.`);
   if (m.bridgeTransfers) {
-    const resolved = m.bridgeResolved ?? 0;
-    lines.push(`${m.bridgeTransfers} bridge ${m.bridgeTransfers === 1 ? 'transfer was' : 'transfers were'} detected; ${resolved} ${resolved === 1 ? 'destination was' : 'destinations were'} resolved. An initiation is not proof of arrival on the other chain.`);
+    const resolved = m.bridgeResolved;
+    const destinations = resolved == null ? 'open Bridges to check destinations' : `${resolved} ${resolved === 1 ? 'destination was' : 'destinations were'} identified`;
+    lines.push(`${m.bridgeTransfers} bridge ${m.bridgeTransfers === 1 ? 'transfer was' : 'transfers were'} detected; ${destinations}. An initiation is not proof of arrival on the other chain.`);
   }
   if (priced?.totals || priced?.summary) lines.push('Historical pricing covers these transfers, so the value figures are the ones the money module prints.');
   const actions = [

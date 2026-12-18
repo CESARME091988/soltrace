@@ -4,7 +4,9 @@ import { toast } from 'sonner';
 import Address from '@/components/Address';
 import LabelBadge from '@/components/trace/LabelBadge';
 import { categoryOptions } from '@/lib/entity-labels';
-import { formatUsd, amountText, isDust } from '@/lib/trace-insights';
+import { formatUsd, amountText } from '@/lib/trace-insights';
+import { isReportDust } from '@/lib/report-dust';
+import TraceMemoEvent from '@/components/trace/TraceMemoEvent';
 import { short, tokenName } from '@/lib/trace-model';
 import { hopChain, hopAddress } from '@/lib/bridge-hops';
 import { explorerTxUrl } from '@/lib/cross-chain-config';
@@ -24,7 +26,7 @@ const emptyEvent = { chain: 'ethereum', at: '', amount_usd: '', token: '', addre
 // A trace can hold thousands of flows; the document stays readable by paging the list.
 const PAGE_SIZE = 50;
 
-export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy, chips = null, root = '', zone = 'utc' }) {
+export default function TraceTimeline({ entries, gaps, largest, events, memos = [], bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy, chips = null, root = '', zone = 'utc' }) {
   const [chain, setChain] = useState('all');
   const [minUsd, setMinUsd] = useState('');
   const [token, setToken] = useState('all');
@@ -53,7 +55,6 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
 
   const filtered = useMemo(() => entries.filter(entry => {
     if (focusWallet && entry.counterparty !== focusWallet) return false;
-    if (!showDust && isDust(entry)) return false;
     if (minUsd && (entry.usd == null || entry.usd < Number(minUsd))) return false;
     if (token !== 'all' && entry.token !== token) return false;
     if (category !== 'all' && labelFor(entry.counterparty)?.category !== category) return false;
@@ -61,8 +62,18 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     if (from && day < from) return false;
     if (to && day > to) return false;
     return true;
-  }), [entries, focusWallet, showDust, minUsd, token, category, from, to, labelFor, zone]);
-  const dustCount = useMemo(() => entries.filter(entry => isDust(entry)).length, [entries]);
+  }), [entries, focusWallet, minUsd, token, category, from, to, labelFor, zone]);
+  const dusty = useMemo(() => new Set(filtered.filter(entry => {
+    const chip = chips?.[transferLocator({ signature: entry.signature, hopIndex: entry.legIndex })];
+    return isReportDust({ ...entry, usd: chip ? (chip.c === 'unpriced' ? null : chip.v) : entry.usd });
+  }).map(entry => entry.key)), [filtered, chips]);
+  const dustCount = chain === 'evm' ? 0 : dusty.size;
+  const matchingMemos = memos.filter(memo => {
+    const day = dayOf(memo.time, zone);
+    return chain !== 'evm' && !minUsd && token === 'all' && category === 'all'
+      && (!focusWallet || memo.authors.includes(focusWallet)) && (!from || day >= from) && (!to || day <= to);
+  });
+  const pinnedMemos = matchingMemos.filter(memo => memo.subject);
 
   const manual = useMemo(() => events.filter(event => {
     if (focusWallet && event.address !== focusWallet) return false;
@@ -92,14 +103,15 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     return true;
   }), [crossChainEntries, from, to, zone]);
 
-  const rows = useMemo(() => [
-    ...(chain === 'evm' ? [] : filtered.map(entry => ({ kind: 'chain', time: entry.time, entry }))),
+  const rows = [
+    ...(chain === 'evm' ? [] : filtered.filter(entry => showDust || !dusty.has(entry.key)).map(entry => ({ kind: 'chain', time: entry.time, entry }))),
+    ...matchingMemos.filter(memo => !memo.subject).map(memo => ({ kind: 'memo', time: memo.time, memo })),
     ...(chain === 'evm' ? [] : bridgeRows.map(hop => ({ kind: 'bridge', time: hop.time, hop }))),
     ...(chain === 'evm' ? [] : manual.map(event => ({ kind: 'manual', time: Math.floor(new Date(event.at).getTime() / 1000), event }))),
     ...(chain === 'solana' ? [] : evmRows.map(evm => ({ kind: 'evm', time: evm.time, evm }))),
-  ].sort((a, b) => b.time - a.time), [filtered, bridgeRows, manual, evmRows, chain]);
+  ].sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
 
-  useEffect(() => { setPage(0); }, [minUsd, token, category, from, to, chain]);
+  useEffect(() => { setPage(0); }, [minUsd, token, category, from, to, chain, showDust]);
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
@@ -160,19 +172,17 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     {gaps.length > 0 && <ul className="tl-gaps">{gaps.map(gap => <li key={gap.key}>{gap.text}</li>)}</ul>}
 
     <ol className="tl-list">
-      {displayed.map(row => row.kind === 'day' ? <li key={row.key} className="tl-day"><span>{row.day} · {zoneLabel(zone)}</span></li> : row.kind === 'chain' ? <li key={row.entry.key} className={largestKeys.has(row.entry.key) ? 'tl-row tl-largest' : 'tl-row'}>
+      {pinnedMemos.map(memo => <TraceMemoEvent key={memo.key} memo={memo} zone={zone}/>)}
+      {displayed.map(row => row.kind === 'memo' ? <TraceMemoEvent key={row.memo.key} memo={row.memo} zone={zone}/> : row.kind === 'day' ? <li key={row.key} className="tl-day"><span>{row.day} · {zoneLabel(zone)}</span></li> : row.kind === 'chain' ? <li key={row.entry.key} className={largestKeys.has(row.entry.key) ? 'tl-row tl-largest' : 'tl-row'}>
         <div className="tl-when"><time dateTime={new Date(row.entry.time * 1000).toISOString()}>{timeOf(row.entry.time, zone)}</time><span>{dayOf(row.entry.time, zone)}</span></div>
         <div className="tl-what">
           <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
           {/* Same quantity in and out within seconds: a likely pass-through, never
               counted as settlement or as the largest movement. */}
-          {row.entry.churn && <span className="tl-dir" title="Roughly the same quantity of this token moved in and out within seconds. Pass-through or flash-loan churn, classified as likely.">pass-through</span>}
+          {row.entry.churn && <span className="tl-dir" title="Likely round trip based on timing and token quantities; not proof of a flash loan.">Pass-through / flash-loan churn</span>}
           <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
           {chips && <PriceChip entry={chips[transferLocator({ signature: row.entry.signature, hopIndex: row.entry.legIndex })]}/>}
           <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
-          {/* The memo is the transaction's own text, captured when the page was
-              read. A trace saved before memos were captured simply has none. */}
-          {row.entry.memo && <q className="mono truncate max-w-[22ch] text-[11px] opacity-70" title={`Transaction memo: ${row.entry.memo}`}>{row.entry.memo}</q>}
           <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
         </div>
       </li> : row.kind === 'bridge' ? <li key={row.hop.key} className="tl-row tl-bridge">
@@ -217,7 +227,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
         <button type="button" className="st-btn-quiet" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Next <ChevronRight size={14} aria-hidden="true"/></button>
       </div>
     </div>}
-    {!rows.length && <p className="doc-line">No flows match these filters.</p>}
+    {!rows.length && !pinnedMemos.length && <p className="doc-line">No events match these filters.</p>}
 
     <div className="tl-add">
       {/* A read-only view has no case file to write to, so the event form is not offered. */}

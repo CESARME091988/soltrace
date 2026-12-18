@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import DocTransfers from '@/components/workspace/DocTransfers';
 import { short } from '@/lib/trace-model';
-import { isDust, poisonLine, transferUsd } from '@/lib/trace-insights';
+import { poisonLine, transferUsd } from '@/lib/trace-insights';
+import { isReportDust } from '@/lib/report-dust';
 
 export default function TraceTransfers({ peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
   const [showPoison, setShowPoison] = useState(false);
@@ -28,11 +29,13 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
             decimals: f.decimals,
             peer,
             warning: poisoning?.hidden.has(f.t.sig) ? 'Lookalike dust transfer (address poisoning). Hidden by default.' : undefined,
-            dust: isDust({ units: f.units, token: f.token, decimals: f.decimals }),
+
           };
           // The same price lookup the timeline uses, so a stablecoin row always
           // carries its dollar value.
-          row.usd = transferUsd(row, solPrice, priceFor?.(row));
+          const chip = priceFor?.(row);
+          row.usd = transferUsd(row, solPrice, chip);
+          row.dust = isReportDust({ ...row, usd: chip && chip.c !== 'unpriced' ? chip.v : null });
           list.push(row);
         }
       }
@@ -40,10 +43,9 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
     return list.filter(row => !address || row.peer === address).sort((a, b) => b.time - a.time);
   }, [peers, address, poisoning, priceFor, solPrice]);
 
-  const visible = rows.filter(row => (showPoison || !row.warning) && (showDust || !row.dust));
+  const visible = rows.filter(row => row.warning ? showPoison : showDust || !row.dust);
   const poisonHidden = rows.filter(row => row.warning).length;
   const dustHidden = rows.filter(row => row.dust && !row.warning).length;
-  const hidden = poisonHidden + dustHidden;
 
   return <DocTransfers rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, legIndex: row.legIndex, from: row.from, to: row.to, units: row.units, token: row.token, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
     tools={<>
@@ -52,7 +54,7 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
         {showPoison ? 'Hide poisoning attempts' : 'Show poisoning attempts'} ({poisoning.attempts.length} dust {poisoning.attempts.length === 1 ? 'transfer' : 'transfers'})
       </button>}
       {dustHidden > 0 && <button type="button" aria-pressed={showDust} onClick={() => setShowDust(value => !value)}>
-        {showDust ? 'Hide transfers under 0.001 SOL' : `Show transfers under 0.001 SOL (${dustHidden})`}
+        {showDust ? 'Hide dust' : `Show dust (${dustHidden})`}
       </button>}
       {address && <button type="button" onClick={onClear}>Clear filter</button>}
       {address && onTrace && <button type="button" onClick={() => onTrace(address)}>Trace this address</button>}
@@ -60,6 +62,6 @@ export default function TraceTransfers({ peers, address, filament, onFilament, o
     footer={(poisonHidden > 0 && !showPoison) || (dustHidden > 0 && !showDust) ? <p className="doc-line">
       {poisonHidden > 0 && !showPoison ? `${poisonLine(poisoning)}. They are address poisoning attempts, not real payments.` : ''}
       {poisonHidden > 0 && !showPoison && dustHidden > 0 && !showDust ? ' ' : ''}
-      {dustHidden > 0 && !showDust ? `${dustHidden} transfer${dustHidden === 1 ? '' : 's'} under 0.001 SOL ${dustHidden === 1 ? 'is' : 'are'} hidden.` : ''}
+      {dustHidden > 0 && !showDust ? `${dustHidden} transfer${dustHidden === 1 ? '' : 's'} below the dust threshold ${dustHidden === 1 ? 'is' : 'are'} hidden.` : ''}
     </p> : null}/>;
 }

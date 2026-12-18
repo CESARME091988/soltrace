@@ -185,7 +185,10 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
       count: 0, unpriced: 0, tokens: new Map(), first: entry.time, last: entry.time,
     };
     row.count += 1;
-    if (entry.inbound) row.inCount += 1; else row.outCount += 1;
+    if (baseUnits(entry.units) > 0n) {
+      if (entry.inbound) row.inCount += 1; else row.outCount += 1;
+    }
+    if (entry.churn) row.churn = true;
     if (typeof entry.usd === 'number') {
       if (entry.inbound) { row.pricedIn += 1; row.estIn += entry.usd; } else { row.pricedOut += 1; row.estOut += entry.usd; }
     } else row.unpriced += 1;
@@ -220,12 +223,8 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
       address: row.address,
       label: label?.entity ?? null,
       category: label?.category ?? null,
-      // BIDIRECTIONAL only when value actually moved both ways: a counterparty
-      // that merely appears in an incoming and an outgoing leg of no value is not
-      // bidirectional.
-      direction: pricedIn + pricedOut > 0
-        ? (pricedIn > 0 && pricedOut > 0 ? 'both' : pricedIn > 0 ? 'in' : 'out')
-        : directionOf(row),
+      direction: directionOf(row),
+      churn: !!row.churn,
       // What the priced value shows, and only when both sides can be compared.
       dominant: bothSidesPriced ? (outUsd > inUsd ? 'out' : outUsd < inUsd ? 'in' : null) : null,
       dominantBasis: bothSidesPriced ? 'priced' : null,
@@ -349,7 +348,7 @@ export function overviewActivity(entries, zone, limit = 60) {
 // ── signals ───────────────────────────────────────────────
 // Only observations the retrieved evidence supports. Each one names the module
 // that holds its evidence, so a reader can check it instead of trusting it.
-export function overviewSignals({ value, counterparties, scope, gaps, poisoning, deposits, bridged, repeated, concentration, largest, dayCount }) {
+export function overviewSignals({ value, counterparties, scope, gaps, poisoning, deposits, bridged, bridgeSummary, repeated, concentration, largest, dayCount }) {
   const signals = [];
   const top = counterparties?.[0];
   if (top && top.share !== null && top.share >= 25) {
@@ -365,9 +364,9 @@ export function overviewSignals({ value, counterparties, scope, gaps, poisoning,
   if (concentration) {
     signals.push({ id: 'token', tone: 'focus', text: `Two counterparties carry ${concentration.share}% of the observed ${concentration.token} outflow.`, module: 'value' });
   }
-  const unresolved = (bridged ?? []).filter(hop => hop.enrichment !== 'resolved' && hop.enrichment !== 'likely').length;
+  const unresolved = bridgeSummary?.unresolved ?? (bridged ?? []).filter(hop => hop.enrichment !== 'resolved' && hop.enrichment !== 'likely').length;
   if (bridged?.length) {
-    signals.push({ id: 'bridges', tone: 'focus', text: `${bridged.length} bridge transfer${bridged.length === 1 ? '' : 's'} detected; ${unresolved} destination${unresolved === 1 ? ' is' : 's are'} unresolved.`, module: 'bridges' });
+    signals.push({ id: 'bridges', tone: 'focus', text: `${bridged.length} bridge transfer${bridged.length === 1 ? '' : 's'} detected; ${bridgeSummary?.resolved ?? bridged.length - unresolved} with a destination identified.`, module: 'bridges' });
   }
   if (value?.exchanges) {
     signals.push({ id: 'exchange', tone: 'focus', text: `Priced transfers into exchange addresses total ${money(value.exchanges)}.`, module: 'value' });
@@ -408,8 +407,9 @@ function money(value) {
 export function overviewSentences({ value, counterparties, population, metrics, pages, largest, unknown }) {
   const lines = [];
   const peers = Number.isFinite(population) ? population : (counterparties?.length ?? 0);
-  if (metrics?.subjectTransactions) {
-    lines.push(`${count(metrics.subjectTransactions)} transaction${metrics.subjectTransactions === 1 ? '' : 's'} across ${count(pages)} retrieved page${pages === 1 ? '' : 's'} involve this wallet and ${count(peers)} direct counterpart${peers === 1 ? 'y' : 'ies'}.`);
+  const transactions = metrics?.transactions ?? metrics?.subjectTransactions;
+  if (transactions) {
+    lines.push(`Transactions analyzed: ${count(transactions)} across ${count(pages)} retrieved page${pages === 1 ? '' : 's'}. The trace found ${count(peers)} direct counterpart${peers === 1 ? 'y' : 'ies'}.`);
   }
   if (value?.received !== null && value?.sent !== null) {
     lines.push(`Priced transfers received ${money(value.received)} and sent ${money(value.sent)}, a net ${value.net >= 0 ? 'outflow' : 'inflow'} of ${money(Math.abs(value.net))} at the time each transfer moved, with matched round trips excluded.`);

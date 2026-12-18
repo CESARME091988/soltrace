@@ -299,7 +299,7 @@ function mount(canvas, read, onScene, onDone) {
   };
 }
 
-export default function EnterGrid({ wallet, graph, complete = false, onFinish, onOpenResults }) {
+export default function EnterGrid({ wallet, graph, transactionsAnalyzed, complete = false, onFinish, onOpenResults }) {
   const canvas = useRef(null);
   const control = useRef(null);
   const [scene, setScene] = useState(() => sceneFor(0));
@@ -347,7 +347,7 @@ export default function EnterGrid({ wallet, graph, complete = false, onFinish, o
       </p>
       <p className="eg-counts">
         <b>{counts.discovered}</b> {counts.discovered === 1 ? 'counterparty' : 'counterparties'}<br/>
-        <b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'} retrieved
+        <b>{transactionsAnalyzed ?? counts.transactions}</b> transactions analyzed
         {counts.aggregated > 0 && <><br/>{counts.aggregated} grouped while the network settles</>}
       </p>
     </div>

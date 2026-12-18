@@ -16,7 +16,8 @@ export default function useCrossChain(hops, reference = []) {
   const [status, setStatus] = useState({});
   const [hints, setHints] = useState({});
   const queue = useMemo(() => crossChainExits(hops, hints), [hops, hints]);
-  const signature = queue.map(item => `${item.key}:${item.hint ?? ''}`).join(',');
+  const hintKey = item => `${item.hint ?? ''}:${item.hintChain ?? ''}`;
+  const signature = queue.map(item => `${item.key}:${hintKey(item)}`).join(',');
   // Resolved exits are remembered by their pasted address, so verifying one
   // Relay exit resolves that exit alone instead of the whole queue again.
   const done = useRef({});
@@ -28,7 +29,7 @@ export default function useCrossChain(hops, reference = []) {
   useEffect(() => {
     if (run.current.key === signature) return;
     run.current.key = signature;
-    const work = run.current.queue.filter(item => done.current[item.key] !== (item.hint ?? ''));
+    const work = run.current.queue.filter(item => done.current[item.key] !== hintKey(item));
     if (!work.length) {
       setPending(0);
       return;
@@ -52,7 +53,7 @@ export default function useCrossChain(hops, reference = []) {
           ...current,
           ...Object.fromEntries(batch.map(item => [item.key, result?.exits?.[item.key] ? 'done' : 'error'])),
         }));
-        for (const item of batch) if (result?.exits?.[item.key]) done.current[item.key] = item.hint ?? '';
+        for (const item of batch) if (result?.exits?.[item.key]) done.current[item.key] = hintKey(item);
         setPending(count => Math.max(0, count - batch.length));
       }
     })();

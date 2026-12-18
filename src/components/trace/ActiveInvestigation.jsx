@@ -124,7 +124,7 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
   const state = capture.state === 'capturing' ? (wait ? 'wait' : 'running') : capture.state;
 
   const facts = [
-    ['Transactions', metrics.subjectTransactions ?? metrics.transactions],
+    ['Transactions analyzed', metrics.transactions, metrics.subjectTransactions !== metrics.transactions ? `${metrics.subjectTransactions} with direct transfers` : null],
     ['Direct counterparties', metrics.counterparties],
     ['Assets', metrics.assets],
   ];
@@ -177,6 +177,7 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
         {minimized
           ? <p className="ai-visual-off">Animation minimized. The figures on the right stay live.</p>
           : <LiveNetwork graph={network} running={busy} selected={selected} onSelect={setSelected}/>}
+        {!busy && pages > 0 && <p className="doc-line">Transactions analyzed: {metrics.transactions}{metrics.bridgeResolved != null && metrics.bridgeTransfers > 0 ? ` · ${metrics.bridgeResolved} bridge destinations identified` : ''}</p>}
       </div>
 
       <aside className="ai-panel" data-open={panelOpen || undefined} aria-label="TRACE intelligence">
@@ -231,9 +232,10 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
             </div>
           </div> : <div className="ai-summary">
             <dl className="ai-kpis">
-              {facts.map(([label, value]) => <div key={label} className="ai-kpi">
+              {facts.map(([label, value, note]) => <div key={label} className="ai-kpi">
                 <dt>{label}</dt>
                 <dd className="mono">{value}</dd>
+                {note && <dd className="text-xs text-muted-foreground">{note}</dd>}
               </div>)}
             </dl>
             <p className="ai-read">

@@ -69,7 +69,7 @@ export default function CrossChainExitDetail({ hop, onOpenWallet, onHint, status
       <p className="xc-meta">{extra.fallback || (extra.destChainName ? `${extra.destChainName} · no EVM follow-up` : 'Destination details unavailable.')}</p>
       {extra.relay && <>
         <a className="xc-link" href={`https://relay.link/transaction/${hop.signature}`} target="_blank" rel="noreferrer">View on Relay Explorer <ExternalLink size={11} aria-hidden="true"/></a>
-        <RelayDestination hop={hop} onVerify={onHint} status={status}/>
+        {onHint && <RelayDestination hop={hop} onVerify={onHint} status={status}/>}
       </>}
     </>}
   </div>;
