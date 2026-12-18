@@ -65,8 +65,8 @@ export default function MoneyFlowHero({ model, network, onNode, activeId }) {
                 fill={churn ? 'rgba(100,116,139,0.10)' : unresolved ? 'rgba(245,185,66,0.07)' : 'rgba(19,29,45,0.85)'}
                 stroke={activeId === node.id ? '#14e8b5' : churn ? 'rgba(100,116,139,0.5)' : unresolved ? 'rgba(245,185,66,0.5)' : 'rgba(38,52,73,1)'}
                 strokeDasharray={unresolved ? '5 4' : undefined}/>
-              <text x={spot.x + 12} y={spot.y + 22} fill={churn ? '#94a3b8' : '#eef5fb'} fontSize="12.5">{clip(node.label, 21)}</text>
-              <text x={spot.x + 12} y={spot.y + 40} fill={churn ? '#64748b' : '#8fa0b5'} fontSize="10.5">{clip(node.sub, 26)}</text>
+              <text x={spot.x + 12} y={spot.y + 22} fill="var(--st-text)" fontSize="12.5">{clip(node.label, 21)}</text>
+              <text x={spot.x + 12} y={spot.y + 40} fill="var(--st-text-3)" fontSize="10.5">{clip(node.sub, 26)}</text>
             </g>;
           })}
         </svg>

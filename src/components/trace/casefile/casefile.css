@@ -3,6 +3,14 @@
 
 .cf {
   --cf-measure: 66ch;
+  --st-text-2: #cbd5e1;
+  --st-text-3: #b6c5d8;
+  --st-violet: #c7a8ff;
+  --ws-ink: var(--st-text);
+  --ws-ink-2: var(--st-text-2);
+  --ws-ink-3: var(--st-text-3);
+  --ws-panel: var(--st-surface);
+  --ws-bg: var(--st-bg-2);
   --cf-line: rgba(38, 52, 73, 0.9);
   position: relative;
   width: min(1200px, 100%);
@@ -10,6 +18,39 @@
   padding: clamp(16px, 3vw, 34px) clamp(16px, 3vw, 30px) clamp(80px, 10vw, 140px);
   color: var(--st-text);
 }
+
+/* Pair each action's text with its own surface, independent of legacy report themes. */
+#trace-report.cf .action {
+  background: var(--st-emerald);
+  color: var(--ws-mint-ink, #04140f);
+  border: 1px solid var(--st-emerald);
+  align-items: center;
+}
+#trace-report.cf .doc-identity-actions .action {
+  color: var(--st-emerald);
+  background: var(--st-bg-2);
+  border-color: color-mix(in srgb, var(--st-emerald) 45%, var(--st-border));
+}
+#trace-report.cf .doc-identity-actions .action:hover:not(:disabled) {
+  color: var(--st-text);
+  border-color: var(--st-emerald);
+  background: var(--st-elevated);
+}
+#trace-report.cf :is(.action, .st-btn-quiet, .doc-tools button):disabled {
+  opacity: 1;
+  color: var(--st-text-3);
+  background: var(--st-elevated);
+  border-color: var(--st-border);
+  cursor: not-allowed;
+}
+#trace-report.cf .doc-identity-title { white-space: normal; overflow-wrap: anywhere; }
+#trace-report.cf :is(.doc-tag, .doc-count, .doc-bars-axis, .cf-facts small, .cf-facts em, .cf-hero-legend, .cf-moments time, .cf-nav-links a:not([data-active='true'])) { color: var(--st-text-3); }
+#trace-report.cf :is(input:not([type='checkbox']):not([type='radio']), textarea, select, option) { color: var(--st-text); background-color: var(--st-bg-2); }
+#trace-report.cf :is(input, textarea)::placeholder { color: var(--st-text-3); opacity: 1; }
+#trace-report.cf .doc-table th { color: var(--st-text-2); background: var(--st-surface); }
+#trace-report.cf .doc-table td { color: var(--st-text); border-color: var(--st-border); }
+#trace-report.cf .doc-table tbody tr:hover { background: var(--st-elevated); }
+#trace-report.cf .doc-table a { color: var(--st-emerald); }
 
 /* ── sticky chapter navigation ─────────────────────────────── */
 .cf-nav {
