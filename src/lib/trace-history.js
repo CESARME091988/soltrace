@@ -6,7 +6,6 @@ import { activeTracePass } from '@/lib/trace-pass.server';
 import { tiers } from '@/lib/solana-tiers';
 import { includesCircleProgram } from '@/lib/trace-cctp.server';
 import { bridges, rowOrders } from '@/lib/bridges';
-import { decodeMemo } from '@/lib/trace-memo';
 import { walletDeltas } from '@/lib/trace-balances';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
@@ -26,12 +25,12 @@ const collectInstructions = (node, out = []) => {
     for (const item of node) collectInstructions(item, out);
     return out;
   }
-  if (typeof node.programId === 'string' || node.program === 'spl-memo') out.push(node);
+  if (typeof node.programId === 'string') out.push(node);
   if (node.innerInstructions) collectInstructions(node.innerInstructions, out);
   if (node.instructions) collectInstructions(node.instructions, out);
   return out;
 };
-const instructionsOf = t => collectInstructions([t.instructions ?? t.transaction?.message?.instructions, t.innerInstructions, t.meta?.innerInstructions]);
+const instructionsOf = t => collectInstructions([t.instructions, t.innerInstructions, t.meta?.innerInstructions]);
 
 // Bridge instruction data is kept only for known bridge programs, so Relay's
 // order id and bridge detection both work from the saved row.
@@ -113,18 +112,14 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
   // Both SPL Memo program ids are in use on mainnet, and a memo can sit in a
   // transaction that moves no token at all.
   const MEMO_PROGRAMS = new Set(['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']);
-  // Memo data arrives either as the text itself or as base58 bytes of the same
-  // text, depending on the shape the API returns, so both are read. A memo can
-  // sit in a transaction that moves no token at all.
-  const memoOf = (instructions, t) => {
-    const texts = instructions.filter(ix => MEMO_PROGRAMS.has(ix.programId) || ix.program === 'spl-memo')
-      .map(ix => typeof ix.parsed === 'string' ? ix.parsed : decodeMemo(ix.data)).filter(Boolean);
-    return texts.join('\n') || (typeof t.memo === 'string' ? t.memo : null);
-  };
-  const signedBySubject = t => {
-    const keys = t.transaction?.message?.accountKeys ?? t.accountKeys ?? [];
-    return t.feePayer === investigation.wallet || keys.some((key, i) =>
-      (key.pubkey ?? key) === investigation.wallet && (key.signer ?? (i < (t.transaction?.message?.header?.numRequiredSignatures ?? 1))));
+  const memoOf = t => {
+    if (typeof t.memo === 'string' && t.memo.trim()) return t.memo.trim().slice(0, 200);
+    for (const ix of t.instructions ?? []) {
+      if (!MEMO_PROGRAMS.has(ix.programId) && ix.program !== 'spl-memo') continue;
+      const text = typeof ix.data === 'string' ? ix.data : typeof ix.parsed === 'string' ? ix.parsed : '';
+      if (text.trim()) return text.trim().slice(0, 200);
+    }
+    return null;
   };
   const rows = raw.map(t => {
     const transfers = [];
@@ -136,9 +131,7 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
     return {
       sig: t.signature,
       time: t.timestamp,
-      memo: memoOf(instructions, t),
-      memoEncoding: 'utf8',
-      bySubject: signedBySubject(t),
+      memo: memoOf(t),
       source: t.source,
       type: t.type,
       failed: !!t.transactionError,

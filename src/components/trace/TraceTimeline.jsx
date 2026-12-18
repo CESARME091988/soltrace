@@ -24,7 +24,7 @@ const emptyEvent = { chain: 'ethereum', at: '', amount_usd: '', token: '', addre
 // A trace can hold thousands of flows; the document stays readable by paging the list.
 const PAGE_SIZE = 50;
 
-export default function TraceTimeline({ entries, gaps, largest, events, memos = [], bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy, chips = null, root = '', zone = 'utc' }) {
+export default function TraceTimeline({ entries, gaps, largest, events, bridges = [], crossChainEntries = [], onAddEvent, onDeleteEvent, labelFor, busy, chips = null, root = '', zone = 'utc' }) {
   const [chain, setChain] = useState('all');
   const [minUsd, setMinUsd] = useState('');
   const [token, setToken] = useState('all');
@@ -92,24 +92,12 @@ export default function TraceTimeline({ entries, gaps, largest, events, memos = 
     return true;
   }), [crossChainEntries, from, to, zone]);
 
-  // Memos the subject signed itself. A memo can sit in a transaction that moved
-  // no token at all, so it is its own row rather than a note on a transfer.
-  const memoRows = useMemo(() => memos.filter(memo => {
-    if (focusWallet) return false;
-    if (minUsd || token !== 'all' || category !== 'all') return false;
-    const day = dayOf(memo.time, zone);
-    if (from && day < from) return false;
-    if (to && day > to) return false;
-    return true;
-  }), [memos, focusWallet, minUsd, token, category, from, to, zone]);
-
   const rows = useMemo(() => [
     ...(chain === 'evm' ? [] : filtered.map(entry => ({ kind: 'chain', time: entry.time, entry }))),
     ...(chain === 'evm' ? [] : bridgeRows.map(hop => ({ kind: 'bridge', time: hop.time, hop }))),
     ...(chain === 'evm' ? [] : manual.map(event => ({ kind: 'manual', time: Math.floor(new Date(event.at).getTime() / 1000), event }))),
-    ...(chain === 'evm' ? [] : memoRows.map(memo => ({ kind: 'memo', time: memo.time, memo }))),
     ...(chain === 'solana' ? [] : evmRows.map(evm => ({ kind: 'evm', time: evm.time, evm }))),
-  ].sort((a, b) => b.time - a.time), [filtered, bridgeRows, manual, memoRows, evmRows, chain]);
+  ].sort((a, b) => b.time - a.time), [filtered, bridgeRows, manual, evmRows, chain]);
 
   useEffect(() => { setPage(0); }, [minUsd, token, category, from, to, chain]);
 
@@ -178,11 +166,13 @@ export default function TraceTimeline({ entries, gaps, largest, events, memos = 
           <span className={`tl-dir tl-dir--${row.entry.inbound ? 'in' : 'out'}`}>{row.entry.inbound ? 'In' : 'Out'}</span>
           {/* Same quantity in and out within seconds: a likely pass-through, never
               counted as settlement or as the largest movement. */}
-          {row.entry.churn && <span className="tl-dir" title="Likely pass-through, not a verified loan">Flash loan / churn</span>}
-          <span className="tl-amount mono">{amountText(row.entry.units, row.entry.decimals, row.entry.token)}{!chips?.[transferLocator(row.entry)] && row.entry.usd != null ? ` | ${formatUsd(row.entry.usd)}` : ''}</span>
+          {row.entry.churn && <span className="tl-dir" title="Roughly the same quantity of this token moved in and out within seconds. Pass-through or flash-loan churn, classified as likely.">pass-through</span>}
+          <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
           {chips && <PriceChip entry={chips[transferLocator({ signature: row.entry.signature, hopIndex: row.entry.legIndex })]}/>}
           <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
-          {/* Memos appear once per signature, including transactions with no transfer. */}
+          {/* The memo is the transaction's own text, captured when the page was
+              read. A trace saved before memos were captured simply has none. */}
+          {row.entry.memo && <q className="mono truncate max-w-[22ch] text-[11px] opacity-70" title={`Transaction memo: ${row.entry.memo}`}>{row.entry.memo}</q>}
           <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
         </div>
       </li> : row.kind === 'bridge' ? <li key={row.hop.key} className="tl-row tl-bridge">
@@ -207,13 +197,6 @@ export default function TraceTimeline({ entries, gaps, largest, events, memos = 
           {row.evm.label && <span className="tl-chain">{row.evm.label}</span>}
           {row.evm.address && <span className="mono tl-peer">{short(row.evm.address)}</span>}
           {row.evm.hash && <a className="tl-link" href={explorerTxUrl(row.evm.chainId, row.evm.hash)} target="_blank" rel="noreferrer">{short(row.evm.hash)} ↗</a>}
-        </div>
-      </li> : row.kind === 'memo' ? <li key={`memo-${row.memo.signature}`} className="tl-row tl-manual">
-        <div className="tl-when"><time dateTime={new Date(row.memo.time * 1000).toISOString()}>{timeOf(row.memo.time, zone)}</time><span>{dayOf(row.memo.time, zone)}</span></div>
-        <div className="tl-what">
-          <strong className="tl-dir text-primary">{row.memo.bySubject ? 'Subject memo' : 'Memo'}</strong>
-          <span className="tl-note">“{row.memo.memo}”</span>
-          <a className="tl-link" href={`https://solscan.io/tx/${row.memo.signature}`} target="_blank" rel="noreferrer">{short(row.memo.signature)} ↗</a>
         </div>
       </li> : <li key={row.event.id} className="tl-row tl-manual">
         <div className="tl-when"><time dateTime={row.event.at}>{timeOf(row.time, zone)}</time><span>{dayOf(row.time, zone)}</span></div>

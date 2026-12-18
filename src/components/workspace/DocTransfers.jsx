@@ -25,7 +25,7 @@ function AmountCell({ row, priceFor, zone, plain = false }) {
   return <td className="mono">{amount}{chip ? <PriceChip entry={chip} zone={zone}/> : null}</td>;
 }
 
-export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, showUsd = false, zone = 'utc', replayTime }) {
+export default function DocTransfers({ rows, selected, onSelect, empty = 'No transfers in this trace.', tools, footer, defaults = { in: true, out: true }, labelFor, priceFor, showUsd = false, zone = 'utc' }) {
   // The public case file lists USD as its own column; elsewhere the value sits
   // beside the amount as a chip.
   const cols = showUsd ? [...columns.slice(0, 5), ['usd', 'USD'], ...columns.slice(5)] : columns;
@@ -52,13 +52,13 @@ export default function DocTransfers({ rows, selected, onSelect, empty = 'No tra
           <caption className="sr-only">Transfers</caption>
           <thead><tr>{cols.map(([field,label]) => <th key={field} scope="col" aria-sort={sort.field === field ? (sort.order === 1 ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => reorder(field)} aria-label={`Sort by ${label}`}>{label} {sort.field === field ? (sort.order === 1 ? '↑' : '↓') : '↕'}</button></th>)}</tr></thead>
           <tbody>
-            {list.map(row => <tr key={row.key} data-replay-future={(replayTime != null && row.time > replayTime) || undefined} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
+            {list.map(row => <tr key={row.key} data-selected={selected === row.id || undefined} aria-selected={onSelect ? selected === row.id : undefined} tabIndex={onSelect ? 0 : undefined}
               onClick={onSelect ? () => onSelect(row) : undefined}
               onKeyDown={onSelect ? event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onSelect(row); } } : undefined}>
               <td>{row.warning && <span className="row-warn" title={row.warning} aria-label={row.warning}>⚠</span>}{row.time ? <time dateTime={new Date(row.time * 1000).toISOString()}>{timeText(row.time, zone)}</time> : 'Time unavailable'}</td>
               <td className="mono" title={row.from}>{short(row.from)}{labelFor?.(row.from) ? <LabelBadge label={labelFor(row.from)}/> : knownTag(row.from) && <span className="known-tag">{knownTag(row.from)}</span>}</td>
               <td className="mono" title={row.to}>{short(row.to)}{labelFor?.(row.to) ? <LabelBadge label={labelFor(row.to)}/> : knownTag(row.to) && <span className="known-tag">{knownTag(row.to)}</span>}</td>
-              <td>{tokenName(row.token)}{row.churn && <span className="vm-badge vm-badge--churn" title="Likely pass-through, not a verified loan">Flash loan / churn</span>}</td>
+              <td>{tokenName(row.token)}</td>
               <AmountCell row={row} priceFor={priceFor} zone={zone} plain={showUsd}/>
               {showUsd && <td className="mono">{formatUsd(row.usd)}</td>}
               <td>{row.signature ? <a href={`https://solscan.io/tx/${encodeURIComponent(row.signature)}`} target="_blank" rel="noreferrer" className="underline" title={row.signature} aria-label={`Open transaction ${row.signature} on Solscan`} onClick={event => event.stopPropagation()}>Solscan ↗</a> : 'Unavailable'}</td>

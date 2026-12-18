@@ -12,7 +12,7 @@ const valueText = row => (row.valued ? `${row.netUsd >= 0 ? '+' : '\u2212'}${mon
 // Ranked direct counterparties. The share is a share of the priced value this
 // wallet moved, and a token amount is printed in its own unit only. Direction is
 // the evidence's own (who sent to whom), never inferred from a dollar figure.
-export default function CounterpartyBars({ rows, other, churn = null, scope, onWallet, onEvidence, onViewAll }) {
+export default function CounterpartyBars({ rows, other, scope, onWallet, onEvidence, onViewAll }) {
   const basis = scope?.basis === 'historical' ? 'historical' : scope?.basis === 'estimate' ? 'estimated' : 'priced';
   return <section className="ov-panel ov-peers" aria-label="Counterparty concentration">
     <header>
@@ -41,18 +41,6 @@ export default function CounterpartyBars({ rows, other, churn = null, scope, onW
         </button>
       </li>)}
     </ol>
-    {/* A pass-through counterparty sent value in and took it back out within
-        seconds: it is named here, out of the ranking, so nothing is hidden and
-        nothing is counted as an exit. */}
-    {churn && churn.length > 0 && <details className="ov-peer-churn">
-      <summary>Flash loan / churn · {count(churn.length)} counterpart{churn.length === 1 ? 'y' : 'ies'} excluded</summary>
-      <ul>
-        {churn.map(row => <li key={row.address}>
-          <button type="button" onClick={() => onWallet(row.address)} title="Select this counterparty in TRACE">{row.label ?? short(row.address)}</button>
-          <span>{count(row.inCount)} in · {count(row.outCount)} out</span>
-        </li>)}
-      </ul>
-    </details>}
     {other && <button type="button" className="ov-peer ov-peer-other" onClick={onViewAll} title="Show every counterparty">
       <span className="ov-peer-top">
         <span className="ov-peer-name">Other {count(other.peers)} counterpart{other.peers === 1 ? 'y' : 'ies'}</span>

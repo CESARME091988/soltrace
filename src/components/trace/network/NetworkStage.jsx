@@ -254,7 +254,7 @@ export default function NetworkStage({ graph, running = false, selected: control
           {' · '}<b>{view.counts.displayed}</b> displayed
           {view.counts.aggregated > 0 && <span data-tone="warn"> · {view.counts.aggregated} grouped</span>}
         </>}
-        {' · '}<b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'} analyzed
+        {' · '}<b>{counts.transactions}</b> {counts.transactions === 1 ? 'transaction' : 'transactions'}
         {promoted && <span data-tone="note"> · selected wallet shown from its group</span>}
         {openCluster && <span data-tone="note"> · group open: {openMembers} wallets</span>}
       </p>

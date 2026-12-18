@@ -29,7 +29,7 @@ const FOOTERS = {
 // `pricedApi` reads the same rows through a published copy, so a viewer sees the
 // table the owner sees without access to the owner's investigation record. It is
 // passed in rather than imported, so this table stays free of publication code.
-export default function PricedTransfersTable({ churnKeys, investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc', defaultHideChurn = false, replayTime }) {
+export default function PricedTransfersTable({ investigationId, pricedApi, groupFilter, onClearGroup, onFocusWallet, wallet, zone = 'utc', defaultHideChurn = false }) {
   const list = useServerFn(pricedApi?.list ?? listPricedTransfers);
   const exportCsv = useServerFn(pricedApi?.exportCsv ?? exportValueMovedCsv);
   const scope = pricedApi?.scope ?? { investigationId };
@@ -140,13 +140,13 @@ export default function PricedTransfersTable({ churnKeys, investigationId, price
               <caption className="sr-only">Priced transfers</caption>
               <thead><tr>
                 <th scope="col">Time</th>
-                <th scope="col">Asset</th>
-                                 <th scope="col">Amount</th>
-                                 <th scope="col">Price at block time</th>
-                                 <th scope="col">USD value</th>
-                                 <th scope="col">Churn tag</th>
-                                 <th scope="col">Source</th>
-                                 <th scope="col">Confidence</th>
+                <th scope="col">Token</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Price</th>
+                <th scope="col">USD value</th>
+                <th scope="col">Source</th>
+                <th scope="col">Confidence</th>
+                <th scope="col">Churn</th>
                 <th scope="col">From</th>
                 <th scope="col">To</th>
                 <th scope="col">Transaction</th>
@@ -156,16 +156,16 @@ export default function PricedTransfersTable({ churnKeys, investigationId, price
                   // The row opens the money flow on the wallet on the other side
                   // of the transfer, the same way a top wallet card does.
                   const peer = row.from_address === wallet ? row.to_address : row.from_address;
-                  return <tr key={row.id} data-replay-future={(replayTime != null && row.block_time > replayTime) || undefined} className="vm-row" onClick={() => peer && onFocusWallet?.(peer)}
+                  return <tr key={row.id} className="vm-row" onClick={() => peer && onFocusWallet?.(peer)}
                     title={peer ? `Focus ${peer} in the money flow` : undefined}>
                   <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{timeText(row.block_time, zone)}</time> : 'Time unavailable'}</td>
                   <td>{row.symbol || tokenName(row.mint)}</td>
                   <td className="mono">{amountText(row)}</td>
-                  <td className="mono" title={PRICE_SOURCE_LABELS[row.source] ?? undefined}>{formatUsd(priceOf(row))}</td>
+                  <td className="mono">{formatUsd(priceOf(row))}</td>
                   <td className="mono">{formatUsd(valueOf(row))}</td>
-                  <td>{row.churn || churnKeys?.has(`${row.signature}:${row.hop_index}`) ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>
                   <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
+                  <td>{row.churn ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>
                   <td className="mono" title={`${row.from_address || ''} · focus on graph`}>
                     <button type="button" className="vm-addr" onClick={event => { event.stopPropagation(); onFocusWallet?.(row.from_address); }}>{short(row.from_address || '')}</button>
                   </td>
@@ -187,6 +187,6 @@ export default function PricedTransfersTable({ churnKeys, investigationId, price
       </span>
     </div>
 
-    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time. Flash loan / churn indicates likely pass-through activity, including same-asset inflows and outflows that balance within about 2% in one transaction, even across different wallets. It does not prove a loan. Churn legs stay out of the exit totals.</p>
+    <p className="vm-attribution"><a href={PRICE_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer">{PRICE_ATTRIBUTION.label}</a> · exact = price point within the hour, nearest = closest published point, unpriced = no price data for that time. Flash loan / churn = an out leg and its return of the same token and amount in the same transaction, or back from the same counterparty within 60 seconds. Churn legs stay out of the exit totals.</p>
   </section>;
 }

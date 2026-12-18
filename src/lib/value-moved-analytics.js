@@ -5,7 +5,6 @@ import {
   directionOf, hopOf, transferIdentity, transferLocator, locatorResolved,
 } from '@/lib/transfer-identity';
 import { reconcileRows } from '@/lib/transfer-reconcile';
-import { balancedTransaction } from '@/lib/pass-through';
 import { reconcileBridges, rowAssetKey } from '@/lib/bridge-reconciliation';
 
 const CHURN_SECONDS = 60;
@@ -264,18 +263,6 @@ export function prepareRows(rows, wallet, exitOf = () => false) {
         }
       }
     }
-  }
-
-  // Split funding and repayments can balance as a whole even when no single
-  // pair matches. Do not invent pairings or pull protected exits into a match.
-  for (const group of byTx.values()) {
-    let received = 0, sent = 0;
-    if (!group.every(([, row]) => row.signature && Number(row.amount) > 0 && Number.isFinite(Number(row.amount)))) continue;
-    for (const [, row] of group) {
-      if (row.direction === 'in') received += Number(row.amount); else sent += Number(row.amount);
-    }
-    if (!balancedTransaction(received, sent)) continue;
-    for (const [key] of group) { churn.add(key); churnSource.set(key, 'transaction'); }
   }
 
   // One burst: an inflow and an outflow of a token of the same size within a

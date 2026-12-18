@@ -3,7 +3,7 @@ import DocTransfers from '@/components/workspace/DocTransfers';
 import { short } from '@/lib/trace-model';
 import { isDust, poisonLine, transferUsd } from '@/lib/trace-insights';
 
-export default function TraceTransfers({ churnKeys, peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc', replayTime }) {
+export default function TraceTransfers({ peers, address, filament, onFilament, onTransfer, onTrace, onClear, labelFor, poisoning, priceFor, solPrice = null, zone = 'utc' }) {
   const [showPoison, setShowPoison] = useState(false);
   // A transfer under 0.001 SOL moves no meaningful value, so it stays hidden
   // until a reader asks for it. It is never counted as a payment.
@@ -32,21 +32,20 @@ export default function TraceTransfers({ churnKeys, peers, address, filament, on
           };
           // The same price lookup the timeline uses, so a stablecoin row always
           // carries its dollar value.
-          row.churn = churnKeys?.has(row.key);
           row.usd = transferUsd(row, solPrice, priceFor?.(row));
           list.push(row);
         }
       }
     }
     return list.filter(row => !address || row.peer === address).sort((a, b) => b.time - a.time);
-  }, [peers, address, poisoning, priceFor, solPrice, churnKeys]);
+  }, [peers, address, poisoning, priceFor, solPrice]);
 
   const visible = rows.filter(row => (showPoison || !row.warning) && (showDust || !row.dust));
   const poisonHidden = rows.filter(row => row.warning).length;
   const dustHidden = rows.filter(row => row.dust && !row.warning).length;
   const hidden = poisonHidden + dustHidden;
 
-  return <DocTransfers replayTime={replayTime} rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, legIndex: row.legIndex, from: row.from, to: row.to, units: row.units, token: row.token, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
+  return <DocTransfers rows={visible} selected={filament} onSelect={row => { onFilament(row.id); onTransfer?.({ signature: row.signature, legIndex: row.legIndex, from: row.from, to: row.to, units: row.units, token: row.token, direction: row.direction, peer: row.peer }); }} empty="No direct transfers in this trace." labelFor={labelFor} priceFor={priceFor} zone={zone}
     tools={<>
       {address && <span className="doc-count">Filtered to <span className="mono">{short(address)}</span></span>}
       {poisoning?.attempts.length > 0 && <button type="button" aria-pressed={showPoison} onClick={() => setShowPoison(value => !value)}>

@@ -13,7 +13,7 @@ const csvCell = value => {
 export const PRICED_CSV_HEADER = 'utc_time,signature,hop,token_symbol,token_name,mint,amount,price_usd,value_usd,price_source,confidence,note,from,to,direction,churn,identity,units,bridge_request,bridge_state,bridge_direction_evidence';
 
 export function buildPricedCsv({
-  rows, churn, churnInfo, totals, final, reconcile = null, bridge = null, memos = null,
+  rows, churn, churnInfo, totals, final, reconcile = null, bridge = null,
 }) {
   // Which request a leg carries, from the reconciliation's own leg index. A row
   // the engine did not attach to a request keeps an empty bridge column, so a
@@ -122,9 +122,6 @@ export function buildPricedCsv({
       `bridge_settled_usd,${bridge.metrics.outboundSettledUsd}`,
     ] : []),
   ];
-  // Include memo-only transactions without adding fake transfer legs. The fixed
-  // label keeps on-chain text from becoming an executable spreadsheet formula.
-  for (const [signature, text] of memos ?? []) summary.push(`memo_${signature},${csvCell(text.replace(/\r?\n|\r/g, '\\n'))}`);
   return { csv: [PRICED_CSV_HEADER, ...lines, '', ...summary].join('\n'), count: rows.length };
 }
 

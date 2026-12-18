@@ -36,7 +36,7 @@ const legs = (list, direction) => (list ?? []).map(flow => ({
 
 const round2 = value => Math.round(value * 100) / 100;
 
-export function buildNetworkGraph({ root, peers, analyzed, labelFor = () => null, depthOf, priced = null } = {}) {
+export function buildNetworkGraph({ root, peers, labelFor = () => null, depthOf, priced = null } = {}) {
   const priceByAddress = new Map((priced ?? []).map(row => [row.address, row]));
   const nodes = peerEntries(peers).map(([address, peer]) => {
     const inRefs = legs(peer.in, 'in');
@@ -84,7 +84,7 @@ export function buildNetworkGraph({ root, peers, analyzed, labelFor = () => null
     counts: {
       discovered: nodes.length,
       edges: edges.length,
-      transactions: analyzed ?? transactions,
+      transactions,
       inbound: nodes.reduce((sum, node) => sum + node.inCount, 0),
       outbound: nodes.reduce((sum, node) => sum + node.outCount, 0),
       bidirectional: nodes.filter(node => node.direction === 'both').length,

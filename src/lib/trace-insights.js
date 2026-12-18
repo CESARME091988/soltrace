@@ -325,9 +325,7 @@ export function buildTimeline(view, labelFor, solPrice) {
         label: labelFor(counterparty),
         usd: transferUsdConfirmed(f, solPrice),
         signature: row.sig,
-        // Only a memo the subject signed is the wallet's own statement; one
-        // written by a counterparty is not attributed to it.
-        memo: row.bySubject === true ? row.memo ?? null : null,
+        memo: row.memo ?? null,
       });
     }
   }

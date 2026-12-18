@@ -174,7 +174,7 @@ function directionOf(row) {
 // `priced` is the priced engine's own per-address summary; when it is present it
 // is the only source of dollar figures, and its totals are the denominator. An
 // empty array is not a pricing run, and neither is a missing one.
-export function counterpartyRanking({ entries = [], labelFor, priced = null, scope = null, stale = false, pending = false, limit = 6, churnPeers = null } = {}) {
+export function counterpartyRanking({ entries = [], labelFor, priced = null, scope = null, stale = false, pending = false, limit = 6 } = {}) {
   const historical = new Map((priced ?? []).map(entry => [entry.address, entry]));
   const byPeer = new Map();
   for (const entry of entries ?? []) {
@@ -254,24 +254,16 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
   // Net movement is the ranking's unit. Inbound and outbound are never added
   // together: a counterparty that moved $1M each way ranks by its $0 net, not by
   // a $2M gross figure neither side ever moved.
-  // Pass-through churn counterparties are held out of the ranking: their value
-  // left and came back within seconds, so ranking them beside real exits would
-  // overstate what the wallet actually did. They keep their own list, shown
-  // under one collapsed row.
-  const churnSet = churnPeers instanceof Set ? churnPeers : new Set(churnPeers ?? []);
-  const churnRows = churnSet.size ? rows.filter(row => churnSet.has(row.address)) : [];
-  const kept = churnRows.length ? rows.filter(row => !churnSet.has(row.address)) : rows;
-
-  const denominator = round2(kept.reduce((sum, row) => sum + row.absNet, 0));
-  const pricedLegs = kept.reduce((sum, row) => sum + row.priced, 0);
-  const unpricedLegs = kept.reduce((sum, row) => sum + row.unpriced, 0);
-  for (const row of kept) {
+  const denominator = round2(rows.reduce((sum, row) => sum + row.absNet, 0));
+  const pricedLegs = rows.reduce((sum, row) => sum + row.priced, 0);
+  const unpricedLegs = rows.reduce((sum, row) => sum + row.unpriced, 0);
+  for (const row of rows) {
     row.share = denominator > 0 && row.valued && row.absNet > 0 ? Math.round((row.absNet / denominator) * 100) : null;
   }
-  kept.sort((a, b) => b.absNet - a.absNet || b.count - a.count);
+  rows.sort((a, b) => b.absNet - a.absNet || b.count - a.count);
   // The complete eligible population, so a reader can select any counterparty,
   // not only the ones the compact Overview prints.
-  const all = kept;
+  const all = rows;
   const top = all.slice(0, limit);
   // Everything below the cut, summed from its own dollar values rather than by
   // subtracting rounded percentages, so Other reconciles with the total.
@@ -300,8 +292,6 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
     rows: top,
     all,
     other,
-    // Held out of the ranking, never out of the report.
-    churn: churnRows,
     scope: {
       basis,
       rejected,
@@ -318,7 +308,6 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
       // and `remaining`, never `total`.
       total: all.length,
       peers: all.length,
-      churnPeers: churnRows.length,
       remaining: Math.max(0, all.length - top.length),
       pricedPeers: all.filter(row => row.valued).length,
       unpricedPeers: all.filter(row => !row.valued).length,
