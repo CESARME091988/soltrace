@@ -11,11 +11,19 @@ import TraceFindings from '@/components/trace/TraceFindings';
 import TraceWindowNote from '@/components/trace/TraceWindowNote';
 import WalletChronology from '@/components/trace/WalletChronology';
 import { observedRange, traceScope } from '@/lib/trace-scope';
-import { dayKey, zoneLabel, ZONE_OPTIONS } from '@/lib/trace-time';
-import { traceDepthLabel, tokenName } from '@/lib/trace-model';
-import DocBand from '@/components/workspace/DocBand';
+import { dayKey, zoneLabel, clockText, ZONE_OPTIONS } from '@/lib/trace-time';
+import { traceDepthLabel, tokenName, short } from '@/lib/trace-model';
+import { buildVerdict, keyMoments, openLeads, nextSteps } from '@/lib/case-verdict';
+import { buildCaseFlow } from '@/lib/case-flow';
+import Verdict from '@/components/trace/casefile/Verdict';
+import MoneyFlowHero from '@/components/trace/casefile/MoneyFlowHero';
+import FlowDrawer from '@/components/trace/casefile/FlowDrawer';
+import Chapter from '@/components/trace/casefile/Chapter';
+import ChapterNav from '@/components/trace/casefile/ChapterNav';
+import CounterpartyBars from '@/components/trace/overview/CounterpartyBars';
+import BridgeVerifyForm from '@/components/trace/BridgeVerifyForm';
+import '@/components/trace/casefile/casefile.css';
 import DocIdentity from '@/components/workspace/DocIdentity';
-import DocEvidence from '@/components/workspace/DocEvidence';
 import TraceHoldings from '@/components/trace/TraceHoldings';
 import TraceHistory from '@/components/trace/TraceHistory';
 import { destinationSummary } from '@/lib/bridge-destination';
@@ -28,7 +36,7 @@ import TraceBridges from '@/components/trace/TraceBridges';
 import TraceTimeline from '@/components/trace/TraceTimeline';
 import CasePanel from '@/components/trace/CasePanel';
 import TraceCaseExport from '@/components/trace/TraceCaseExport';
-import { bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps, tradedMints, usdValue } from '@/lib/trace-insights';
+import { bridgeTotals, likelyDeposits, poisoning, withoutRows, buildTimeline, largestFlows, timelineGaps, tradedMints, usdValue, formatUsd, amountText } from '@/lib/trace-insights';
 import { bridgeHops, applyEnrichment, outboundHops, inboundHops } from '@/lib/bridge-hops';
 import useBridgeEnrichment from '@/hooks/useBridgeEnrichment';
 import { counterpartyForwarding } from '@/lib/trace-forwarding';
@@ -48,13 +56,9 @@ import EvmWalletDrawer from '@/components/trace/EvmWalletDrawer';
 import { useGrokBot } from '@/components/grok/GrokBotProvider';
 import { buildGrokContext } from '@/lib/grok-context';
 import { useFeedback } from '@/components/feedback/FeedbackProvider';
-import InvestigationMap from '@/components/trace/InvestigationMap';
-import SectionView from '@/components/trace/SectionView';
-import { Bot, List, Network } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import TraceNarrator from '@/components/trace-guide/TraceNarrator';
-import TraceBriefing from '@/components/trace/TraceBriefing';
 import TraceTransactionPanel from '@/components/trace/TraceTransactionPanel';
-import { buildBriefing } from '@/lib/trace-briefing';
 import { selectTransfer as selectTransferLeg } from '@/lib/transfer-select';
 import useLiveNarration from '@/hooks/useLiveNarration';
 import OverviewDashboard from '@/components/trace/overview/OverviewDashboard';
@@ -116,12 +120,6 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   const [saving, setSaving] = useState(false);
   const [destinations, setDestinations] = useState({});
   const [caseDraft, setCaseDraft] = useState(null);
-  // How the document is presented: the section map (default), one open section,
-  // or the whole investigation scrolling as one page.
-  const [mode, setMode] = useState('map');
-  const [openId, setOpenId] = useState(null);
-  const [lastOpened, setLastOpened] = useState(null);
-  const [expanded, setExpanded] = useState(() => new Set(['summary']));
   // A destination picked in the value sankey filters the priced transfers table.
   const [valueFilter, setValueFilter] = useState(null);
   // A wallet picked in the priced table focuses the money flow graph.
@@ -273,20 +271,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     concentration,
   }), [view, busy, wait, full, entries, linkedBridged, deposits, priced, hops, bridgeLookup.pending, concentration]);
   const liveLine = useLiveNarration(live);
-  // The briefing presents itself once capture stops; it needs no request. It is
-  // isolated: a failure here leaves the whole report below untouched.
-  const briefing = useMemo(() => {
-    if (busy || view.pages === 0) return null;
-    try {
-      return buildBriefing({
-        // largestFlows returns the ranked list; the brief speaks about one transfer.
-        view, findings: full, entries, largest: largest[0] ?? null, deposits, bridged: linkedBridged, priced, poisoned, labelFor,
-        range: fullRange, zone, partial, concentration,
-      });
-    } catch {
-      return null;
-    }
-  }, [busy, view, full, entries, largest, deposits, linkedBridged, priced, poisoned, labelFor, fullRange, zone, partial, concentration]);
+
   // A selected transfer inside one transaction, with the context it replaced so
   // returning restores exactly what was open before.
   const [transfer, setTransfer] = useState(null);
@@ -389,13 +374,16 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   useEffect(() => { grokBot.refresh(grokContext); }, [grokContext, grokBot]);
   // Opening a section from anywhere else in the document, without losing the
   // full-page view when that is the one in use.
-  const focusSection = id => {
-    // In the workspace the section may not be mounted at all: ask for the module
-    // that holds it instead of scrolling to nothing.
-    if (modules) { window.dispatchEvent(new CustomEvent('soltrace:open-module', { detail: { section: id } })); return; }
-    if (mode === 'full') document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else openSection(id);
+  // TRACE and the tables still ask for sections by their old names; each one now
+  // lives inside a chapter, so a section request is a scroll to that chapter.
+  const CHAPTER_OF = {
+    value: 'where-it-went', priced: 'where-it-went', bridges: 'where-it-went',
+    counterparties: 'who-it-touched', transfers: 'who-it-touched',
+    signals: 'still-unknown',
+    summary: 'what-happened', holdings: 'what-happened', history: 'what-happened', timeline: 'what-happened',
+    case: 'case', report: 'case',
   };
+  const focusSection = id => document.getElementById(CHAPTER_OF[id] ?? id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const focusWallet = address => {
     setPeer(address);
     setFilament(null);
@@ -494,7 +482,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       title: 'Money flow',
       note: 'Historical USD value at the time each transfer moved, with the price source and confidence of each data point.',
       body: <div className="doc-body"><ValueMovedCard investigationId={investigationId} value={priced} loading={ownsValue && valueQuery.isPending} readError={ownsValue && valueQuery.isError} onRefresh={refreshPriced} disabled={!!readOnly} onFilterDestination={filterDestination} focusRequest={moneyFocus} onTrace={onTrace} onPinWallet={investigationId && !readOnly ? pinWallet : undefined} observed={observedFacts} onSection={focusSection}
-        networkGraph={clean.rows.length && graphAllowed !== false ? <TraceCounterparties key={`value-${day ?? 'all'}`} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/> : null}/></div>,
+        /></div>,
     }] : []),
     {
       id: 'summary',
@@ -727,27 +715,37 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     };
     window.addEventListener('soltrace:trace-guide', onGuide);
     return () => window.removeEventListener('soltrace:trace-guide', onGuide);
-  }, [mode]);
+  }, []);
 
-  const toggleSection = id => setExpanded(current => {
-    const next = new Set(current);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
-  // Opening a section expands its node, so returning to the map shows where you left off.
-  const openSection = id => {
-    setOpenId(id);
-    setLastOpened(id);
-    setExpanded(current => new Set(current).add(id));
-  };
-  const activeSection = openId ? sections.find(section => section.id === openId) ?? null : null;
-  const fullView = mode === 'full';
   const figures = [
     `${view.pages} ${view.pages === 1 ? 'page' : 'pages'}`,
     scope.note,
     traceDepthLabel(view.depth),
     `${bridged.length} bridged out`,
   ];
+
+  // The case file reads from the same derived figures the tables print: the
+  // verdict, the six opening moments, the open leads and the flow model.
+  const [flowNode, setFlowNode] = useState(null);
+  const verdict = useMemo(() => buildVerdict({ entries, bridged: linkedHops, priced, balances: balances.data, zone, partial }), [entries, linkedHops, priced, balances.data, zone, partial]);
+  const moments = useMemo(() => keyMoments({ entries, bridged: linkedHops, zone }), [entries, linkedHops, zone]);
+  const leads = useMemo(() => openLeads({ bridged: linkedHops, entries, priced, deposits }), [linkedHops, entries, priced, deposits]);
+  const steps = useMemo(() => nextSteps({ bridged: linkedHops, entries, priced, deposits, concentration }), [linkedHops, entries, priced, deposits, concentration]);
+  const flow = useMemo(() => buildCaseFlow({ root: view.root, entries, bridged: linkedHops, deposits, labelFor, priced }), [view.root, entries, linkedHops, deposits, labelFor, priced]);
+  const unresolvedHops = useMemo(() => linkedHops.filter(hop => hop.direction !== 'in' && !hop.crossChain?.dest), [linkedHops]);
+  const exitsOrdered = useMemo(() => verdict.exits.slice().sort((a, b) => Number(!!b.crossChain?.dest) - Number(!!a.crossChain?.dest)), [verdict]);
+  const body = id => sections.find(section => section.id === id)?.body ?? null;
+  const chapters = [
+    { id: 'what-happened', title: 'What happened' },
+    { id: 'where-it-went', title: 'Where it went' },
+    { id: 'who-it-touched', title: 'Who it touched' },
+    { id: 'still-unknown', title: "What's still unknown" },
+    { id: 'next-steps', title: 'Next steps' },
+    { id: 'case', title: 'Case file' },
+  ];
+  const network = clean.rows.length && graphAllowed !== false
+    ? <TraceCounterparties key={day ?? 'all'} view={scoped} peers={findings.peers} bridged={linkedHops} labelFor={labelFor} address={peer} filament={filament} onAddress={pickAddress} onFilament={pickFilament} onEvmWallet={evmWallet.openWallet} priced={priced} lookalikes={poisoned.lookalikes} zone={zone}/>
+    : null;
 
   // Module view: the same sections the document prints, one module at a time,
   // inside the workspace centre. Nothing here recomputes anything.
@@ -768,50 +766,108 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     </div>;
   }
 
-  return <section ref={reportRef} id="trace-report" tabIndex={-1} className="investigation-document" aria-label="Trace document">
+  return <section ref={reportRef} id="trace-report" tabIndex={-1} className="cf" aria-label="Investigation case file">
+    <ChapterNav items={chapters} onExport={() => document.getElementById('case')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}/>
     <DocIdentity title={name || (partial ? 'Wallet trace · partial' : 'Wallet trace')} address={view.root} chain="Solana" label={rootLabel?.entity ?? 'No label'}
       figures={figures}
-      note={partial ? 'Partial results: every band below reflects the pages retrieved so far.' : null}
+      note={partial ? 'Partial capture: every chapter reflects the pages retrieved so far.' : null}
       actions={<>
         <button type="button" className="action inline-flex items-center gap-2" onClick={() => grokBot.open(grokContext)}><Bot size={16} aria-hidden="true"/> Send to Grok Bot</button>
         {!readOnly && <ShareReport key={view.root} view={view} tier={tier} investigationId={investigationId} busy={busy}/>}
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
-    <TraceNarrator context={guideContext} live={liveLine} />
-    {transfer && <TraceTransactionPanel wallet={view.root} transaction={transfer.row} legs={transfer.legs} leg={selectedLeg} ambiguous={transfer.ambiguous} chip={legChip} labelFor={labelFor} bridged={linkedBridged} zone={zone} onClose={closeTransfer} onSelectLeg={id => setTransfer(current => ({ ...current, legId: id, ambiguous: false }))} onFocusWallet={focusWallet} onSection={focusSection} onTrace={onTrace} onPin={investigationId && !readOnly ? pinWallet : undefined}/>}
-    {briefing && <TraceBriefing briefing={briefing} onSection={focusSection} onWallet={focusWallet}/>}
-    <div className="trace-view-switch" role="group" aria-label="Investigation view">
-      <button type="button" data-active={!fullView} onClick={() => { setMode('map'); setOpenId(null); }}>
-        <Network size={14} aria-hidden="true"/> Map
-      </button>
-      <button type="button" data-active={fullView} onClick={() => { setMode('full'); setOpenId(null); }}>
-        <List size={14} aria-hidden="true"/> Full investigation
-      </button>
-      <span className="trace-view-zone" role="group" aria-label="Time zone">
-        {ZONE_OPTIONS.map(([value, label]) => <button key={value} type="button" data-active={zone === value} onClick={() => { setZone(value); setDay(null); }}>{label}</button>)}
-      </span>
+    <TraceNarrator context={guideContext} live={liveLine}/>
+    <Verdict paragraph={verdict.paragraph} facts={verdict.facts} sources={sources} partial={partial}/>
+    <div className="cf-tabs" role="group" aria-label="Time zone">
+      {ZONE_OPTIONS.map(([value, label]) => <button key={value} type="button" aria-selected={zone === value} onClick={() => { setZone(value); setDay(null); }}>{label}</button>)}
     </div>
-    {fullView ? <>
-      <nav className="doc-sections" aria-label="Investigation sections">
-        {sections.map(section => <a key={section.id} href={`#${section.id}`}>{section.title}</a>)}
-        <a href="#evidence">Evidence</a>
-      </nav>
-      {sections.map((section, index) => <DocBand key={section.id} id={section.id} index={String(index + 1).padStart(2, '0')} title={section.title} note={day && ['counterparties','transfers','history'].includes(section.id) ? `${day} ${zoneLabel(zone)} · ${section.note}` : section.note}>{section.body}</DocBand>)}
-      <DocEvidence id="evidence" sources={sources}/>
-    </> : activeSection
-      ? <SectionView sections={sections} section={activeSection} onBack={() => setOpenId(null)} onOpen={openSection}/>
-      : <InvestigationMap
-        title={name || (partial ? 'Wallet trace · partial' : 'Wallet trace')}
-        wallet={view.root}
-        figures={figures}
-        sections={sections}
-        expanded={expanded}
-        onToggle={toggleSection}
-        onOpen={openSection}
-        onExpandAll={() => setExpanded(new Set(sections.map(section => section.id)))}
-        onCollapseAll={() => setExpanded(new Set())}
-        lastOpened={lastOpened}
-      />}
+    <MoneyFlowHero model={flow} network={network} onNode={setFlowNode} activeId={flowNode?.id ?? null}/>
+    {flowNode && <FlowDrawer node={flowNode} zone={zone} onClose={() => setFlowNode(null)} onPin={investigationId && !readOnly ? address => pinWallet({ address }) : undefined}/>}
+    <div className="cf-chapters">
+      <Chapter id="what-happened" number="01" title="What happened"
+        summary={moments.length ? `The moments that set the shape of this trace, from the first funding to the last transfer read.` : 'No transfer has been read for this wallet yet.'}
+        trace={moments.length ? `These are the ${moments.length} moments worth opening with. Every flow sits behind the toggle below, in the order it settled.` : null}
+        evidence={<>{body('summary')}{body('holdings')}{body('history')}{body('timeline')}</>}
+        evidenceLabel="Show full timeline, holdings and history">
+        <ol className="cf-moments">
+          {moments.map(moment => <li key={moment.key}>
+            <time dateTime={new Date(moment.time * 1000).toISOString()}>{dayKey(moment.time, zone)}<br/>{clockText(moment.time, zone)}</time>
+            <div><b>{moment.kind}</b><p>{moment.text}</p></div>
+          </li>)}
+        </ol>
+        {!moments.length && <p className="cf-empty">The capture has not read a transfer yet.</p>}
+      </Chapter>
+
+      <Chapter id="where-it-went" number="02" title="Where it went"
+        summary={verdict.exits.length
+          ? `${verdict.exits.length} exits were detected from the programs the transactions invoked. ${verdict.resolved.length} carry an identified destination and ${verdict.unresolved} do not.`
+          : 'No bridge exit was detected in the pages read.'}
+        trace={verdict.churnUsd ? `${formatUsd(verdict.churnUsd)} of the movement is pass-through churn and is listed separately, never as an exit.` : null}
+        evidence={<>{body('bridges')}{body('value')}{body('priced')}</>}
+        evidenceLabel="Show every exit and the priced transfers">
+        {exitsOrdered.length ? <ol className="cf-moments">
+          {exitsOrdered.slice(0, 6).map(hop => {
+            const dest = hop.crossChain?.dest;
+            return <li key={hop.key}>
+              <time dateTime={new Date(hop.time * 1000).toISOString()}>{dayKey(hop.time, zone)}<br/>{clockText(hop.time, zone)}</time>
+              <div><b>{dest ? 'Traced destination' : 'Unresolved'}</b>
+                <p>{amountText(hop.units, hop.decimals, hop.token)} through {hop.bridgeName ?? hop.bridge?.name}{dest ? ` → ${dest.chainName} ${dest.addressShort ?? short(dest.address)}` : ', destination not identified'}.</p></div>
+            </li>;
+          })}
+        </ol> : <p className="cf-empty">No exit to list in these pages.</p>}
+        {exitsOrdered.length > 6 && <p className="cf-empty">Showing the 6 highest-priority of {exitsOrdered.length}. Every exit is in the table behind the toggle.</p>}
+      </Chapter>
+
+      <Chapter id="who-it-touched" number="03" title="Who it touched"
+        summary={`${overview.ranking.all.length} direct counterparties appear in the pages read, ranked by net movement with in and out shown separately.`}
+        trace={concentration ? `Two counterparties carry ${concentration.share}% of the observed ${concentration.token} outflow: identify them before drawing a route.` : null}
+        evidence={body('transfers')}
+        evidenceLabel="Show every transfer">
+        <CounterpartyBars rows={overview.ranking.rows} other={overview.ranking.other} scope={overview.ranking.scope}
+          onWallet={pickAddress} onEvidence={focusWallet} onViewAll={() => focusSection('counterparties')}/>
+      </Chapter>
+
+      <Chapter id="still-unknown" number="04" title="What's still unknown"
+        summary={leads.length ? `${leads.length} open leads remain: what the retrieved pages cannot answer yet, each stated as a check to run.` : 'Nothing is left open in these pages: every exit carries a destination and every transfer carries a price.'}
+        trace={leads.length ? 'A lead is not a finding. Each one names the evidence that is missing, never a conclusion.' : null}
+        evidence={body('signals')}
+        evidenceLabel="Show deposit and poisoning checks">
+        <ul className="cf-leads">
+          {leads.map(lead => {
+            const address = lead.deposits?.[0]?.address ?? lead.hops?.find(hop => hop.crossChain?.dest)?.crossChain.dest.address ?? null;
+            return <li key={lead.id}>
+              <div>
+                <h3>{lead.title}</h3>
+                <p>{lead.body}</p>
+                {lead.tokens && <p className="mono">{lead.tokens.map(item => `${item.count}× ${item.token}`).join(' · ')}</p>}
+                {lead.deposits && <p className="mono">{lead.deposits.slice(0, 3).map(deposit => short(deposit.address)).join(' · ')}</p>}
+              </div>
+              {address && investigationId && !readOnly && <button type="button" onClick={() => pinWallet({ address })}>Pin to case</button>}
+            </li>;
+          })}
+        </ul>
+        {!leads.length && <p className="cf-empty">No open lead in these pages.</p>}
+        {unresolvedHops.length > 0 && <BridgeVerifyForm hops={unresolvedHops} destinations={destinations}
+          onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))} zone={zone}/>}
+      </Chapter>
+
+      <Chapter id="next-steps" number="05" title="Next steps"
+        summary="The checks that would move this case forward, in the order they are worth running.">
+        <ol className="cf-steps">{steps.map(step => <li key={step}>{step}</li>)}</ol>
+      </Chapter>
+
+      <section className="cf-case" id="case" aria-labelledby="case-title">
+        <div className="cf-chapter-head">
+          <span className="cf-chapter-num">06</span>
+          <h2 id="case-title">Case file</h2>
+        </div>
+        <p className="cf-chapter-summary">Notes, pinned wallets and the exports. They are private to your account and travel with the case report.</p>
+        <div className="cf-chapter-body">
+          {body('case')}
+          {body('report')}
+        </div>
+      </section>
+    </div>
     <EvmWalletDrawer state={evmWallet} onClose={evmWallet.close}/>
   </section>;
 }
