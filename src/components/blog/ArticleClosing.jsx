@@ -33,20 +33,12 @@ export default function ArticleClosing() {
     <Section id="lessons-for-other-builders" n="07" title="What I'd tell another builder">
       <p>If I were starting again, these are the five things I'd keep in front of me.</p>
       <ul>
-        <li><b>Match the price to the moment, and show which source produced it.</b> A figure without its source and confidence is a guess wearing a dollar sign.</li>
-        <li><b>Name the population behind every number before I show the number.</b> Subject and transaction-wide totals are both useful and are not interchangeable.</li>
-        <li><b>Conserve quantities before I aggregate anything.</b> Allocate, consume, and break ties deterministically.</li>
+        <li><b>Match the price to the moment, and show which source produced it.</b> Store the source and the confidence on the row, write the gap into the note, and let a reader see which produced a figure. A figure without its source and confidence is a guess wearing a dollar sign.</li>
+        <li><b>Name the population behind every number before I show the number.</b> Subject and transaction-wide totals are both useful and are not interchangeable, so name the population next to the figure.</li>
+        <li><b>Conserve quantities before I aggregate anything.</b> Matching pairs one at a time lets the same quantity satisfy two claims. Allocate, consume, and break ties deterministically.</li>
         <li><b>Keep observed activity, classification and proof as separate claims.</b> A deposit is observed, a bridge exit is classified, a settlement is proven somewhere else.</li>
         <li><b>Make unknown data visible.</b> A disclosed unpriced leg tells the reader how far a total can be trusted; a plausible estimate does not.</li>
       </ul>
-      <p>The rest of what I learned, in more detail.</p>
-      <ol>
-        <li><b>Match the price to the moment, and expose the match.</b> Store the source and the confidence on the row, write the gap into the note, and let a reader see which produced a figure.</li>
-        <li><b>Define the population behind every number.</b> Subject and transaction-wide totals are both useful and are not interchangeable, so name the population next to the figure.</li>
-        <li><b>Conserve quantities before you aggregate.</b> Matching pairs one at a time lets the same quantity satisfy two claims. Allocate, consume, and break ties deterministically.</li>
-        <li><b>Separate observed activity, classification and proof.</b> A deposit is observed, a bridge exit is classified, a settlement is proven somewhere else.</li>
-        <li><b>Make unknown data visible.</b> A disclosed unpriced leg tells the reader how far a total can be trusted; a plausible estimate does not.</li>
-      </ol>
 
       <h3>Current limitations</h3>
       <ul>

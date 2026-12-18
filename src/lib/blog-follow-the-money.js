@@ -20,7 +20,7 @@ export const ARTICLE = {
   publishedLabel: 'December 18, 2026',
   // First publication, UTC. Not backdated: this is the timestamp the article was written to.
   published: '2026-12-18T00:25:23Z',
-  modified: '2026-12-18T00:25:23Z',
+  modified: '2026-12-18T01:39:00Z',
   readingMinutes: 14,
   // The 1200x630 social card, stored with the project (see public/blog/follow-the-money).
   image: 'https://sol-trace.app/blog/follow-the-money/soltrace-cover-1200x630.png',
@@ -50,23 +50,23 @@ export const ARTICLE_SHOTS = [
   {
     id: 'trace',
     label: 'The trace document',
-    caption: 'One wallet, one run: history, counterparties, bridges, and the priced legs behind every figure.',
-    src: '',
-    alt: 'The SOLTRACE trace document for a single Solana wallet.',
+    caption: 'The investigation summary for one Solana wallet: observed transfer direction and assets, counterparty concentration, timing and transaction activity.',
+    src: 'https://base44.app/api/apps/6b0c27a19f521d6095bea04b/files/mp/public/6b0c27a19f521d6095bea04b/196ed8f67aa8105c3fef96d72b2b82c9_d.png',
+    alt: 'SOLTRACE investigation summary for a Solana wallet, showing observed patterns, transfer direction and assets, counterparty concentration, timing and transaction activity.',
   },
   {
     id: 'money-flow',
     label: 'The money-flow graph',
-    caption: 'Direct flow on one movement basis, with the filters, camera and playback controls.',
-    src: '',
-    alt: 'The SOLTRACE money-flow graph showing transfers between a subject wallet and its counterparties.',
+    caption: 'The Counterparties map in Binance Breach Case File 001, showing the reported Solana fund flow from Binance 2 through the listed wallet toward USDC swaps, Circle CCTP and a separate detour.',
+    src: 'https://base44.app/api/apps/6b0c27a19f521d6095bea04b/files/mp/public/6b0c27a19f521d6095bea04b/adcf9883daf579681ff3c0e720749f46_c.png',
+    alt: 'SOLTRACE Counterparties map from Binance Breach Case File 001, with nodes for Binance 2, the listed wallet, USDC swaps, Circle CCTP and a separate detour, connected by labelled SOL and USDC flows.',
   },
   {
     id: 'case-file',
     label: 'A case file',
-    caption: 'A public case file: the trace, the evidence and the timeline on one page.',
-    src: '',
-    alt: 'A published SOLTRACE case file page.',
+    caption: 'Binance Breach Case File 001, a public case file with the reported chain exposure by chain and the reported incident timeline.',
+    src: 'https://base44.app/api/apps/6b0c27a19f521d6095bea04b/files/mp/public/6b0c27a19f521d6095bea04b/1af334648cbbcccd600e386a5f51dc7f_b.png',
+    alt: 'The public Binance Breach Case File 001 page on SOLTRACE, showing reported chain exposure for Ethereum, Bitcoin, Tron, XRP and Solana, and history cards from the reported incident timeline.',
   },
 ];
 

@@ -11,7 +11,7 @@ export default function BlogShots() {
 
     <div className="st-shots">
       {ARTICLE_SHOTS.map(shot => <figure className="st-shot" key={shot.id}>
-        <div className="st-shot-frame">
+        <div className={`st-shot-frame${shot.src ? ' st-shot-frame--filled' : ''}`}>
           {shot.src
             ? <Image src={shot.src} alt={shot.alt} className="st-shot-img" fittingType="fill" />
             : <span className="st-shot-empty">Screenshot slot</span>}
