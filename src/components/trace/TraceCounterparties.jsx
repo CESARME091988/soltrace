@@ -194,6 +194,9 @@ export default function TraceCounterparties({ view, peers, bridged = [], labelFo
   if (!graph.edges.length) return <p className="doc-line">No direct transfers were found to map.</p>;
   return <div className="doc-graph vm-graph">
     <div className="vm-graph-tools">
+      {/* How many counterparties this graph draws out of the ones read, so the
+          count on the canvas never reads as the whole population. */}
+      <span className="doc-count">{Math.min(visiblePeers.size, limit)} of {visiblePeers.size} counterparties drawn</span>
       <span className="vm-sort" role="group" aria-label="Counterparties shown">
         <button type="button" className="st-btn-quiet" aria-pressed={!showAll} onClick={() => setShowAll(false)}>Top {TOP}</button>
         <button type="button" className="st-btn-quiet" aria-pressed={showAll} onClick={() => setShowAll(true)}>Show all</button>

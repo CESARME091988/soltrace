@@ -130,6 +130,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       counterparty: entry.counterparty,
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
+      memo: entry.memo ?? '',
     })),
     bridges: insights.bridged.map(item => hopRow(item, destinations)),
     bridgesIn: (insights.bridgedIn ?? []).map(item => hopRow(item, destinations)),
@@ -158,6 +159,7 @@ export function buildCaseReport({ view, findings, caseFile, labels, insights, de
       counterparty: entry.counterparty,
       label: labels.get(entry.counterparty)?.entity ?? '',
       signature: entry.signature,
+      memo: entry.memo ?? '',
     })),
     destinationWallets,
     evmMovement,
@@ -222,7 +224,7 @@ export function reportMarkdown(report) {
     lines.push(`- **${wallet.name}**${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} · out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · \`${wallet.address}\``);
   }
   lines.push('', '## Top flows', '');
-  for (const flow of report.topFlows) lines.push(`- ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · \`${flow.counterparty}\`${flow.label ? ` · ${flow.label}` : ''} · \`${flow.signature}\``);
+  for (const flow of report.topFlows) lines.push(`- ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · \`${flow.counterparty}\`${flow.label ? ` · ${flow.label}` : ''}${flow.memo ? ` · memo "${flow.memo}"` : ''} · \`${flow.signature}\``);
   lines.push('', '## Bridges out', '');
   if (!report.bridges.length) lines.push('- No bridge transfers found.');
   for (const bridge of report.bridges) lines.push(`- ${bridge.bridge} · sent ${bridge.sent}${bridge.received ? ` · received ${bridge.received} after fees` : ''} · destination ${bridge.destination} (${bridge.destinations})${bridge.status ? ` · ${bridge.status}` : ''}${bridge.unavailable ? ' · destination details unavailable' : ''} · \`${bridge.signature}\``);
@@ -254,7 +256,7 @@ export function reportMarkdown(report) {
   if (!report.deposits.length) lines.push('- None found.');
   for (const deposit of report.deposits) lines.push(`- \`${deposit.address}\` · ${deposit.confidence} confidence · ${deposit.reason}`);
   lines.push('', '## Timeline', '');
-  for (const entry of report.timeline) lines.push(`- ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · \`${entry.counterparty}\`${entry.label ? ` · ${entry.label}` : ''}`);
+  for (const entry of report.timeline) lines.push(`- ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · \`${entry.counterparty}\`${entry.label ? ` · ${entry.label}` : ''}${entry.memo ? ` · memo "${entry.memo}"` : ''}`);
   for (const event of report.events) lines.push(`- ${event.at} · ${event.chain} (manual) · ${event.usd ? `${event.usd} · ` : ''}${event.note}`);
   if (report.notes.length) {
     lines.push('', '## Notes', '');
@@ -270,8 +272,13 @@ export function downloadText(text, filename) {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  link.rel = 'noopener';
+  // The anchor has to be in the document for the click to count as a download,
+  // and the URL must outlive the click: revoking it at once cancels the file.
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 export function buildReportPdf(jsPDF, report, imageDataUrl) {
@@ -328,7 +335,7 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   for (const wallet of report.keyWallets) line(`• ${wallet.name}${wallet.labelNote ? ` (${wallet.labelNote})` : ''} · ${wallet.role} · in ${wallet.inText} / out ${wallet.outText}${wallet.note ? ` · ${wallet.note}` : ''} · ${wallet.address}`, 9, 'normal', 12);
 
   heading('Top flows');
-  for (const flow of report.topFlows) line(`• ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · ${flow.counterparty}${flow.label ? ` · ${flow.label}` : ''}`, 9, 'normal', 12);
+  for (const flow of report.topFlows) line(`• ${stamp(flow.time)} · ${flow.direction} · ${flow.amount} (${flow.usd}) · ${flow.counterparty}${flow.label ? ` · ${flow.label}` : ''}${flow.memo ? ` · memo ${flow.memo}` : ''}`, 9, 'normal', 12);
 
   heading('Bridges out');
   if (!report.bridges.length) line('No bridge transfers found.', 9);
@@ -366,7 +373,7 @@ export function buildReportPdf(jsPDF, report, imageDataUrl) {
   for (const deposit of report.deposits) line(`• ${deposit.address} · ${deposit.confidence} confidence · ${deposit.reason}`, 9, 'normal', 12);
 
   heading('Timeline');
-  for (const entry of report.timeline.slice(0, 30)) line(`• ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · ${entry.counterparty}${entry.label ? ` · ${entry.label}` : ''}`, 9, 'normal', 12);
+  for (const entry of report.timeline.slice(0, 30)) line(`• ${stamp(entry.time)} · ${entry.direction} · ${entry.amount} (${entry.usd}) · ${entry.counterparty}${entry.label ? ` · ${entry.label}` : ''}${entry.memo ? ` · memo ${entry.memo}` : ''}`, 9, 'normal', 12);
   for (const event of report.events) line(`• ${event.at} · ${event.chain} (manual) · ${event.note}`, 9, 'normal', 12);
 
   if (report.notes.length) {

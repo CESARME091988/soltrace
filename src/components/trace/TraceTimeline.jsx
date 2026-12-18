@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import Address from '@/components/Address';
 import LabelBadge from '@/components/trace/LabelBadge';
 import { categoryOptions } from '@/lib/entity-labels';
-import { formatUsd, amountText } from '@/lib/trace-insights';
+import { formatUsd, amountText, isDust } from '@/lib/trace-insights';
 import { short, tokenName } from '@/lib/trace-model';
 import { hopChain, hopAddress } from '@/lib/bridge-hops';
 import { explorerTxUrl } from '@/lib/cross-chain-config';
@@ -37,6 +37,9 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
   // One counterparty, carried in from the money flow. The filter is a view of
   // the same entries, never a second reading of the chain.
   const [focusWallet, setFocusWallet] = useState('');
+  // Transfers under 0.001 SOL move no meaningful value, so they stay out of the
+  // list until a reader asks for them. Same threshold as the transfers table.
+  const [showDust, setShowDust] = useState(false);
 
   useEffect(() => onWalletFocus(request => {
     if (request?.module !== 'timeline' || !request.address) return;
@@ -50,6 +53,7 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
 
   const filtered = useMemo(() => entries.filter(entry => {
     if (focusWallet && entry.counterparty !== focusWallet) return false;
+    if (!showDust && isDust(entry)) return false;
     if (minUsd && (entry.usd == null || entry.usd < Number(minUsd))) return false;
     if (token !== 'all' && entry.token !== token) return false;
     if (category !== 'all' && labelFor(entry.counterparty)?.category !== category) return false;
@@ -57,7 +61,8 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
     if (from && day < from) return false;
     if (to && day > to) return false;
     return true;
-  }), [entries, focusWallet, minUsd, token, category, from, to, labelFor, zone]);
+  }), [entries, focusWallet, showDust, minUsd, token, category, from, to, labelFor, zone]);
+  const dustCount = useMemo(() => entries.filter(entry => isDust(entry)).length, [entries]);
 
   const manual = useMemo(() => events.filter(event => {
     if (focusWallet && event.address !== focusWallet) return false;
@@ -146,6 +151,9 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
       <label>Counterparty label <select value={category} onChange={event => setCategory(event.target.value)}><option value="all">Any label</option>{categoryOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
       <label>From ({zoneLabel(zone)}) <input type="date" value={from} onChange={event => setFrom(event.target.value)}/></label>
       <label>To ({zoneLabel(zone)}) <input type="date" value={to} onChange={event => setTo(event.target.value)}/></label>
+      {dustCount > 0 && <button type="button" className="st-btn-quiet" aria-pressed={showDust} onClick={() => setShowDust(value => !value)}>
+        {showDust ? 'Hide dust' : `Show dust (${dustCount})`}
+      </button>}
       <button type="button" className="st-btn-quiet" onClick={() => { setMinUsd(''); setToken('all'); setCategory('all'); setFrom(''); setTo(''); }}>Clear filters</button>
     </div>
 
