@@ -78,8 +78,9 @@ export default function BridgeHopItem({ hop, destination, onDestination, onOpenW
       <div className="bridge-destination">
         <label>
           <span>{addressLabel}</span>
-          <input value={destination} placeholder={relayUnresolved ? 'Paste an EVM destination address to verify and inspect its hops' : hop.destAddress || hop.parsedDestination ? 'Parsed from the bridge. Edit to note a different address.' : 'Not parsed in this saved trace. Re-run the trace, or paste it from the bridge explorer.'} spellCheck={false}
-            onChange={event => onDestination(hop.key, event.target.value.trim())}/>
+          {/* One verify form sits above the table now, so the row only reports
+              what is on record for this exit. */}
+          <span className="mono">{destination || 'not identified'}</span>
         </label>
         <button type="button" className="st-btn-quiet" disabled={!destination} onClick={() => copy(destination, 'Destination address copied.')}>
           <Copy size={13} aria-hidden="true"/> Copy destination

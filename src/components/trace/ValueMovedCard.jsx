@@ -21,6 +21,9 @@ import '@/components/trace/value-moved-visuals.css';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// One automatic pricing run per investigation, however many cards mount at once.
+const autoPriced = new Set();
+
 // Summary card for priced transfers. The run is chunked server-side; one click
 // keeps calling the next batch until every transfer is priced.
 export default function ValueMovedCard({ investigationId, value, loading, readError, onRefresh, disabled, onFilterDestination, networkGraph, focusRequest, onTrace, onPinWallet, observed, onSection }) {
@@ -107,6 +110,20 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
     }
   }
 
+  // Pricing starts by itself once a finished trace has nothing priced yet, so the
+  // dollar figures are never left empty waiting for a click. The module-level set
+  // stops two mounted cards from starting the same run twice.
+  const autoKey = useRef(null);
+  useEffect(() => {
+    if (!investigationId || loading || disabled || running) return;
+    if (summary || autoKey.current === investigationId || autoPriced.has(investigationId)) return;
+    autoPriced.add(investigationId);
+    autoKey.current = investigationId;
+    run();
+    // run is redefined on every render; the guards above are what keep this to once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [investigationId, loading, disabled, running, summary]);
+
   async function keep() {
     setKeeping(true);
     try {
@@ -135,7 +152,7 @@ export default function ValueMovedCard({ investigationId, value, loading, readEr
         actions, so the heading never repeats down the page. */}
     <div className="vm-head">
       <div className="vm-actions">
-        {!summary && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Pricing…' : 'Price transfers'}</button>}
+        {!summary && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Pricing transfers…' : 'Price transfers'}</button>}
         {summary && !stale && <button type="button" className="action" onClick={run} disabled={running || disabled}>{running ? 'Re-pricing…' : 'Re-price'}</button>}
         {running && <button type="button" className="vm-cancel" onClick={() => { cancelRef.current = true; }}>Cancel</button>}
         {summary && <button type="button" className="st-btn-quiet" onClick={download} disabled={running}>Export CSV</button>}

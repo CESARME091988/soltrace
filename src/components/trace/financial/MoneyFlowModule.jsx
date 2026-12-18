@@ -119,7 +119,7 @@ export default function MoneyFlowModule({
         </select>
         {investigationWindow && <span className="fd-chip" title="The investigation window this evidence covers">{investigationWindow}</span>}
         {onPrice && <button type="button" className="fd-chip" onClick={onPrice} disabled={running || disabled}>
-          {running ? 'Pricing\u2026' : totals ? 'Re-price' : 'Price transfers'}
+          {running ? 'Pricing transfers\u2026' : totals ? 'Re-price' : 'Price transfers'}
         </button>}
         <details className="fd-menu">
           <summary><Download size={12} aria-hidden="true"/> Export</summary>
