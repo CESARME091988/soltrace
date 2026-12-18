@@ -325,6 +325,7 @@ export function buildTimeline(view, labelFor, solPrice) {
         label: labelFor(counterparty),
         usd: transferUsdConfirmed(f, solPrice),
         signature: row.sig,
+        memo: row.memo ?? null,
       });
     }
   }

@@ -124,6 +124,7 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
     return {
       sig: t.signature,
       time: t.timestamp,
+      memo: memoOf(t),
       source: t.source,
       type: t.type,
       failed: !!t.transactionError,

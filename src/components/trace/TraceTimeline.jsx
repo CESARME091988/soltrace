@@ -159,6 +159,9 @@ export default function TraceTimeline({ entries, gaps, largest, events, bridges 
           <span className="tl-amount mono">{formatUsd(row.entry.usd)} · {amountText(row.entry.units, row.entry.decimals, row.entry.token)}</span>
           {chips && <PriceChip entry={chips[transferLocator({ signature: row.entry.signature, hopIndex: row.entry.legIndex })]}/>}
           <span className="tl-peer"><Address address={row.entry.counterparty}/><LabelBadge label={row.entry.label}/></span>
+          {/* The memo is the transaction's own text, captured when the page was
+              read. A trace saved before memos were captured simply has none. */}
+          {row.entry.memo && <q className="mono truncate max-w-[22ch] text-[11px] opacity-70" title={`Transaction memo: ${row.entry.memo}`}>{row.entry.memo}</q>}
           <a className="tl-link" href={`https://solscan.io/tx/${row.entry.signature}`} target="_blank" rel="noreferrer">{short(row.entry.signature)} ↗</a>
         </div>
       </li> : row.kind === 'bridge' ? <li key={row.hop.key} className="tl-row tl-bridge">
