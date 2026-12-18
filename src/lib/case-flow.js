@@ -1,4 +1,4 @@
-import { amountText, formatUsd } from '@/lib/trace-insights';
+import { amountText } from '@/lib/trace-insights';
 import { transferLocator } from '@/lib/transfer-identity';
 import { short, tokenName } from '@/lib/trace-model';
 
@@ -13,6 +13,9 @@ const rowsOf = entries => entries.map(entry => ({
   time: entry.time,
   amount: amountText(entry.units, entry.decimals, entry.token),
   usd: entry.usd,
+  price: entry.price,
+  token: entry.token,
+  quantity: Number(entry.units) / 10 ** entry.decimals,
   memo: entry.memo ?? '',
   counterparty: entry.counterparty,
   inbound: entry.inbound,
@@ -23,6 +26,9 @@ const hopRows = hops => hops.map(hop => ({
   time: hop.time,
   amount: amountText(hop.units, hop.decimals, hop.token),
   usd: hop.usd,
+  price: hop.price,
+  token: hop.token,
+  quantity: Number(hop.units) / 10 ** hop.decimals,
   memo: '',
   counterparty: hop.crossChain?.dest?.address ?? hop.destAddress ?? '',
   bridge: hop.bridgeName ?? hop.bridge?.name ?? '',
@@ -32,17 +38,29 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
   const pricedFlow = !!priced?.summary && !!priced.chips;
   const historical = leg => {
     const chip = priced?.chips?.[transferLocator(leg)];
-    return chip?.c !== 'unpriced' && Number.isFinite(chip?.v) ? chip.v : null;
+    return chip?.c !== 'unpriced' && chip?.s !== 'current' && Number.isFinite(chip?.v) ? chip : null;
   };
-  if (pricedFlow) entries = entries.map(entry => ({ ...entry, usd: historical(entry) }));
+  entries = entries.map(entry => {
+    const price = historical(entry);
+    return { ...entry, price, usd: price?.v ?? null };
+  });
   const churnSet = churnPeers instanceof Set ? churnPeers : new Set(churnPeers ?? []);
   const out = entries.filter(entry => !entry.inbound && !entry.churn && !churnSet.has(entry.counterparty));
   const inbound = entries.filter(entry => entry.inbound && !entry.churn && !churnSet.has(entry.counterparty));
   const churn = entries.filter(entry => entry.churn || churnSet.has(entry.counterparty));
-  const exits = bridged.filter(hop => hop.direction !== 'in').map(hop => ({
-    ...hop, usd: pricedFlow && !hop.ambiguous && hop.transferIndex != null
-      ? historical({ signature: hop.signature, legIndex: hop.transferIndex }) : null,
-  }));
+  const directByLeg = new Map(out.map(entry => [transferLocator(entry), entry]));
+  const excludedLegs = new Set(churn.map(transferLocator));
+  const matchedBridges = new Map();
+  const exits = bridged.filter(hop => hop.direction !== 'in').flatMap(hop => {
+    const locator = transferLocator({ signature: hop.signature, legIndex: hop.transferIndex });
+    const matched = !hop.ambiguous && hop.transferIndex != null;
+    if (matched && excludedLegs.has(locator)) return [];
+    const direct = matched ? directByLeg.get(locator) : null;
+    // Only exact, nonduplicated transfer identities can add USD to a bridge route.
+    if (direct && matchedBridges.has(locator)) return [];
+    if (direct) matchedBridges.set(locator, hop.bridgeName ?? hop.bridge?.name ?? 'Bridge');
+    return [{ ...hop, token: direct?.token ?? hop.token, units: direct?.units ?? hop.units, decimals: direct?.decimals ?? hop.decimals, price: direct?.price ?? null, usd: direct?.usd ?? null }];
+  });
   const nodes = [];
   const links = [];
 
@@ -70,13 +88,13 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
     nodes.push({ id: 'src:other', column: 0, state: 'traced', value: sum(list), count: list.length, label: `${rest.length} other funders`, sub: `${list.length} in`, rows: rowsOf(list) });
   }
 
-  const subject = { id: 'subject', column: 1, state: 'traced', value: sum(inbound) || sum(out), label: short(root), sub: 'subject wallet', rows: rowsOf([...inbound, ...out]) };
+  const subject = { id: 'subject', column: 1, state: 'traced', value: sum([...inbound, ...out]), label: short(root), sub: 'gross direct movement', rows: rowsOf([...inbound, ...out]) };
   nodes.push(subject);
 
   const tokens = new Set(out.map(entry => entry.token));
   nodes.push({
     id: 'swaps', column: 2, state: 'traced', value: sum(out), count: out.length,
-    label: 'Swaps', sub: `${tokens.size} asset${tokens.size === 1 ? '' : 's'}`, rows: rowsOf(out),
+    label: 'Outbound activity', sub: `${tokens.size} asset${tokens.size === 1 ? '' : 's'}`, rows: rowsOf(out),
   });
   if (churn.length) {
     nodes.push({ id: 'churn', column: 2, state: 'churn', value: sum(churn), count: churn.length, label: 'Pass-through churn', sub: 'excluded', rows: rowsOf(churn) });
@@ -85,7 +103,8 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
 
   // Exits: bridge programs, exchange deposits, then the wallets that took value.
   const depositSet = new Set(deposits.map(deposit => deposit.address));
-  const bridgeSignatures = new Set(exits.map(hop => hop.signature));
+  for (const entry of out) if (['cex_hot', 'cex_deposit'].includes(labelFor?.(entry.counterparty)?.category)) depositSet.add(entry.counterparty);
+  const isBridge = entry => matchedBridges.has(transferLocator(entry));
   const bridgeGroups = new Map();
   for (const hop of exits) {
     const name = hop.bridgeName ?? hop.bridge?.name ?? 'Bridge';
@@ -109,7 +128,7 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
 
   const depositGroups = new Map();
   for (const entry of out) {
-    if (!depositSet.has(entry.counterparty) || bridgeSignatures.has(entry.signature)) continue;
+    if (!depositSet.has(entry.counterparty) || isBridge(entry)) continue;
     const group = depositGroups.get(entry.counterparty) ?? [];
     group.push(entry);
     depositGroups.set(entry.counterparty, group);
@@ -119,23 +138,28 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
     nodes.push({
       id, column: 3, value: sum(list), count: list.length,
       label: labelFor?.(address)?.entity ?? 'Exchange deposit',
-      sub: `${formatUsd(sum(list))} · likely`, state: 'traced', rows: rowsOf(list),
+      sub: 'Exchange outflow', state: 'traced', rows: rowsOf(list),
     });
     links.push({ from: 'swaps', to: id, value: sum(list), state: 'traced' });
   }
 
   const walletGroups = new Map();
   for (const entry of out) {
-    if (depositSet.has(entry.counterparty) || bridgeSignatures.has(entry.signature)) continue;
+    if (depositSet.has(entry.counterparty) || isBridge(entry)) continue;
     const group = walletGroups.get(entry.counterparty) ?? [];
     group.push(entry);
     walletGroups.set(entry.counterparty, group);
   }
   const wallets = [...walletGroups.entries()]
     .map(([address, list]) => ({ address, list, usd: sum(list) }))
-    .sort((a, b) => b.usd - a.usd)
-    .slice(0, 3);
-  for (const wallet of wallets) {
+    .sort((a, b) => b.usd - a.usd);
+  const tail = wallets.slice(3).flatMap(wallet => wallet.list);
+  if (tail.length) {
+    const id = 'exit:wallet:other';
+    nodes.push({ id, column: 3, value: sum(tail), count: tail.length, label: 'Other wallets', sub: `${wallets.length - 3} wallets`, state: 'traced', rows: rowsOf(tail) });
+    links.push({ from: 'swaps', to: id, value: sum(tail), state: 'traced' });
+  }
+  for (const wallet of wallets.slice(0, 3)) {
     const id = `exit:wallet:${wallet.address}`;
     nodes.push({
       id, column: 3, value: wallet.usd, count: wallet.list.length,
@@ -166,7 +190,7 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
     });
     for (const exitId of from) {
       const legs = group.hops.filter(hop => `exit:${hop.bridgeName ?? hop.bridge?.name ?? 'Bridge'}` === exitId);
-      links.push({ from: exitId, to: id, value: sum(legs), count: legs.length, state: 'traced' });
+      links.push({ from: exitId, to: id, value: sum(legs), rows: hopRows(legs), count: legs.length, state: 'traced' });
     }
   }
   if (unresolved.length) {
@@ -176,7 +200,7 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
     });
     for (const name of new Set(unresolved.map(hop => hop.bridgeName ?? hop.bridge?.name ?? 'Bridge'))) {
       const legs = unresolved.filter(hop => (hop.bridgeName ?? hop.bridge?.name ?? 'Bridge') === name);
-      links.push({ from: `exit:${name}`, to: 'dest:unresolved', value: sum(legs), count: legs.length, state: 'unresolved' });
+      links.push({ from: `exit:${name}`, to: 'dest:unresolved', value: sum(legs), rows: hopRows(legs), count: legs.length, state: 'unresolved' });
     }
   }
 
@@ -188,5 +212,20 @@ export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [],
   const scale = Math.max(0.01, ...links.filter(link => link.state !== 'churn').map(magnitude));
   const weight = link => 1.2 + 12.8 * Math.sqrt(Math.min(1, magnitude(link) / scale));
 
-  return { nodes, links: links.map(link => ({ ...link, width: weight(link) })), pricedFlow, tokenSummary: [...tokens].map(tokenName) };
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const observed = entries.filter(entry => entry.time > 0);
+  const covered = observed.filter(entry => entry.price).length;
+  const gecko = observed.filter(entry => ['coin_history', 'pool_ohlcv'].includes(entry.price?.s)).length;
+  return {
+    nodes, pricedFlow, coverage: { total: observed.length, covered, gecko, stale: !!priced?.stale },
+    links: links.map(link => {
+      const from = byId.get(link.from);
+      const to = byId.get(link.to);
+      return { ...link, id: `${link.from}→${link.to}`, label: `${from.id === 'subject' ? 'Subject wallet' : from.label} → ${to.id === 'subject' ? 'Subject wallet' : to.label}`,
+        rows: link.rows ?? (to.id === 'subject' ? from.rows : to.rows), width: link.state === 'churn' ? 2 : weight(link) };
+    }),
+    outbound: rowsOf(out).filter(row => row.usd != null && row.time > 0),
+    routes: Object.fromEntries(out.map(entry => [entry.key, matchedBridges.get(transferLocator(entry)) ?? (depositSet.has(entry.counterparty) ? 'CEX' : 'Wallets')])),
+    tokenSummary: [...tokens].map(tokenName),
+  };
 }

@@ -140,13 +140,13 @@ export default function PricedTransfersTable({ churnKeys, investigationId, price
               <caption className="sr-only">Priced transfers</caption>
               <thead><tr>
                 <th scope="col">Time</th>
-                <th scope="col">Token</th>
-                <th scope="col">Amount</th>
-                <th scope="col">Price</th>
-                <th scope="col">USD value</th>
-                <th scope="col">Source</th>
-                <th scope="col">Confidence</th>
-                <th scope="col">Churn</th>
+                <th scope="col">Asset</th>
+                                 <th scope="col">Amount</th>
+                                 <th scope="col">Price at block time</th>
+                                 <th scope="col">USD value</th>
+                                 <th scope="col">Churn tag</th>
+                                 <th scope="col">Source</th>
+                                 <th scope="col">Confidence</th>
                 <th scope="col">From</th>
                 <th scope="col">To</th>
                 <th scope="col">Transaction</th>
@@ -161,11 +161,11 @@ export default function PricedTransfersTable({ churnKeys, investigationId, price
                   <td>{row.block_time ? <time dateTime={new Date(row.block_time * 1000).toISOString()}>{timeText(row.block_time, zone)}</time> : 'Time unavailable'}</td>
                   <td>{row.symbol || tokenName(row.mint)}</td>
                   <td className="mono">{amountText(row)}</td>
-                  <td className="mono">{formatUsd(priceOf(row))}</td>
+                  <td className="mono" title={PRICE_SOURCE_LABELS[row.source] ?? undefined}>{formatUsd(priceOf(row))}</td>
                   <td className="mono">{formatUsd(valueOf(row))}</td>
+                  <td>{row.churn || churnKeys?.has(`${row.signature}:${row.hop_index}`) ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>
                   <td>{PRICE_SOURCE_LABELS[row.source] ?? row.source ?? '—'}</td>
                   <td><span className={`vm-badge vm-badge--${row.confidence}`}>{row.confidence}</span>{row.note ? <span className="sr-only"> {row.note}</span> : null}</td>
-                  <td>{row.churn || churnKeys?.has(`${row.signature}:${row.hop_index}`) ? <span className="vm-badge vm-badge--churn">Flash loan / churn</span> : '—'}</td>
                   <td className="mono" title={`${row.from_address || ''} · focus on graph`}>
                     <button type="button" className="vm-addr" onClick={event => { event.stopPropagation(); onFocusWallet?.(row.from_address); }}>{short(row.from_address || '')}</button>
                   </td>

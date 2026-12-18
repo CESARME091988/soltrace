@@ -1,82 +1,36 @@
-import { useState } from 'react';
-import { Network, Route } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import FlowDiagram from '@/components/trace/casefile/FlowDiagram';
+import FlowPricePreview from '@/components/trace/casefile/FlowPricePreview';
+import FlowTimeStrip from '@/components/trace/casefile/FlowTimeStrip';
+import { PRICE_ATTRIBUTION } from '@/lib/value-moved-config';
+import '@/components/trace/casefile/priced-flow.css';
 
-// The hero: money read left to right. Thickness is value, a solid line is traced,
-// a dashed line is not, and churn is one greyed node that never joins the chain.
-const COLUMNS = [72, 286, 500, 714, 928];
-const NODE_W = 152;
-const NODE_H = 54;
-const ROW = 72;
-const TITLES = ['Sources', 'Subject wallet', 'Swaps', 'Exits', 'Destinations'];
+const percent = (part, total) => (100 * part / total).toLocaleString('en-US', { maximumFractionDigits: 1 });
 
-const clip = (text, max) => (text && text.length > max ? `${text.slice(0, max - 1)}…` : text ?? '');
-
-export default function MoneyFlowHero({ model, network, onNode, activeId }) {
-  const [view, setView] = useState('flow');
-  const nodes = model.nodes;
-  const height = Math.max(...COLUMNS.map((_, column) => nodes.filter(node => node.column === column).length), 1) * ROW + 46;
-  const positioned = new Map();
-  for (let column = 0; column < COLUMNS.length; column += 1) {
-    const list = nodes.filter(node => node.column === column);
-    const total = list.length * ROW;
-    list.forEach((node, index) => {
-      positioned.set(node.id, { x: COLUMNS[column], y: (height - total) / 2 + index * ROW + 12 });
-    });
+export default function MoneyFlowHero({ model, onNode, pending, solPrice }) {
+  const [peek, setPeek] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const [animate, setAnimate] = useState(false);
+  useEffect(() => { if (model.pricedFlow) setAnimate(true); }, [model.pricedFlow]);
+  const { total, covered, gecko, stale } = model.coverage;
+  const open = node => { setPeek(null); setSheet(null); onNode(node); };
+  function preview(link, event) {
+    const box = event.currentTarget.getBoundingClientRect();
+    setPeek({ link, point: { x: Math.max(12, Math.min(window.innerWidth - 344, box.right + 10)), y: Math.max(12, Math.min(window.innerHeight - 395, box.top)) } });
   }
-
-  return <section className="cf-hero" aria-labelledby="cf-hero-title">
-    <div className="cf-hero-head">
-      <h2 id="cf-hero-title">Follow the money</h2>
-      <p>Every line is a transfer read from a retrieved page, in the direction it settled. Select any node to read the transactions behind it.</p>
-    </div>
-    <div className="cf-tabs" role="tablist" aria-label="Money flow view">
-      <button type="button" role="tab" aria-selected={view === 'flow'} onClick={() => setView('flow')}><Route size={13} aria-hidden="true"/> Flow</button>
-      <button type="button" role="tab" aria-selected={view === 'network'} onClick={() => setView('network')}><Network size={13} aria-hidden="true"/> Network view</button>
-    </div>
-
-    {view === 'network' ? <div className="cf-hero-network">{network ?? <p className="cf-empty">The network view is not available for this trace.</p>}</div> : <>
-      <div className="cf-hero-scroll">
-        <svg className="cf-hero-svg" viewBox={`0 0 1090 ${height}`} role="img" aria-label="Sources, subject wallet, swaps, exits and destinations, with line thickness showing value">
-          {COLUMNS.map((x, index) => <text key={x} x={x} y={16} fill="#8fa0b5" fontSize="10" letterSpacing="1.6">{TITLES[index].toUpperCase()}</text>)}
-          {model.links.map(link => {
-            const from = positioned.get(link.from);
-            const to = positioned.get(link.to);
-            if (!from || !to) return null;
-            const x1 = from.x + NODE_W;
-            const y1 = from.y + NODE_H / 2;
-            const x2 = to.x;
-            const y2 = to.y + NODE_H / 2;
-            const mid = (x1 + x2) / 2;
-            const stroke = link.state === 'unresolved' ? '#f5b942' : link.state === 'churn' ? '#64748b' : '#14e8b5';
-            return <path key={`${link.from}-${link.to}`} d={`M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`} fill="none" stroke={stroke}
-              strokeWidth={link.width} strokeOpacity={link.state === 'churn' ? 0.35 : 0.55}
-              strokeDasharray={link.state === 'traced' ? undefined : '7 5'}/>;
-          })}
-          {nodes.map(node => {
-            const spot = positioned.get(node.id);
-            if (!spot) return null;
-            const churn = node.state === 'churn';
-            const unresolved = node.state === 'unresolved';
-            return <g key={node.id} className="cf-node-hit" tabIndex={0} role="button"
-              aria-label={`${node.label}. ${node.sub}. Open evidence.`}
-              onClick={() => onNode(node)}
-              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onNode(node); } }}>
-              <rect className="cf-node-box" x={spot.x} y={spot.y} width={NODE_W} height={NODE_H} rx="9"
-                fill={churn ? 'rgba(100,116,139,0.10)' : unresolved ? 'rgba(245,185,66,0.07)' : 'rgba(19,29,45,0.85)'}
-                stroke={activeId === node.id ? '#14e8b5' : churn ? 'rgba(100,116,139,0.5)' : unresolved ? 'rgba(245,185,66,0.5)' : 'rgba(38,52,73,1)'}
-                strokeDasharray={unresolved ? '5 4' : undefined}/>
-              <text x={spot.x + 12} y={spot.y + 22} fill="var(--st-text)" fontSize="12.5">{clip(node.label, 21)}</text>
-              <text x={spot.x + 12} y={spot.y + 40} fill="var(--st-text-3)" fontSize="10.5">{clip(node.sub, 26)}</text>
-            </g>;
-          })}
-        </svg>
+  return <section className="cf-hero cf-priced-hero" aria-labelledby="cf-hero-title" aria-busy={pending || undefined}>
+    <header className="cf-priced-head"><div><span className="cf-eyebrow">Historical USD at movement</span><h2 id="cf-hero-title">Follow the money</h2></div>
+      <div className="cf-pricing-badges">
+        <a className="cf-gecko-badge" href={PRICE_ATTRIBUTION.url} target="_blank" rel="noreferrer"><img src="https://framerusercontent.com/images/ZEEKZ6Q7KpIrkIzeeREeoZ5sXss.svg" alt="" width="68" height="15" draggable={false}/>{gecko > 0 ? 'Historical prices by CoinGecko' : 'CoinGecko historical pricing'}</a>
+        <span>{pending ? 'Loading historical prices…' : total && covered ? `${percent(covered, total)}% of transfers priced at block time${stale ? ' · saved pricing' : ''}` : 'Historical prices not available yet'}</span>
+        {covered > gecko && gecko > 0 && <small>{percent(gecko, total)}% using CoinGecko · other sources identified per leg</small>}
+        <details className="cf-pricing-method"><summary>How pricing works</summary><p>Each leg is valued at its own block time using the available historical price point. CoinGecko market history and pool candles are used where available; a fallback source is named on the leg. The published point can differ from the block time. Unpriced legs are not counted as zero, and today’s quote is only a comparison.</p></details>
       </div>
-      <div className="cf-hero-legend">
-        <span><i aria-hidden="true"/>traced</span>
-        <span><i className="dashed" aria-hidden="true"/>unresolved</span>
-        <span><i className="churn" aria-hidden="true"/>pass-through churn, excluded</span>
-        <span>{model.pricedFlow ? 'line thickness shows historical USD; unpriced paths use the thinnest line' : 'line thickness is transfer count, unpriced'}</span>
-      </div>
-    </>}
+    </header>
+    <FlowDiagram model={model} animate={animate} onNode={open} onLink={(link, event, mobile) => { if (mobile || event.pointerType === 'touch') { setPeek(null); setSheet(link); } else open(link); }} onPeek={preview} onLeave={() => setPeek(null)}/>
+    <div className="cf-hero-legend"><span><i aria-hidden="true"/>Traced</span><span><i className="dashed" aria-hidden="true"/>Unresolved</span><span><i className="churn" aria-hidden="true"/>Pass-through churn, excluded</span><span>{model.pricedFlow ? 'Thickness shows historical USD' : 'No historical USD thickness yet'}</span></div>
+    <FlowTimeStrip rows={model.outbound} routes={model.routes} onSelect={open}/>
+    {peek && !sheet && <FlowPricePreview link={peek.link} point={peek.point} solPrice={solPrice}/>}
+    {sheet && <FlowPricePreview key={sheet.id} link={sheet} solPrice={solPrice} onClose={() => setSheet(null)} onEvidence={() => open(sheet)}/>}
   </section>;
 }

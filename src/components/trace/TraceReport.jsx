@@ -793,6 +793,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   }
 
   return <section ref={reportRef} id="trace-report" tabIndex={-1} className="cf" aria-label="Investigation case file">
+    <Verdict paragraph={verdict.paragraph} facts={verdict.facts} sources={sources} partial={partial} pending={pricingPending}>
+      <MoneyFlowHero model={flow} onNode={setFlowNode} pending={pricingPending} solPrice={solPrice.data}/>
+    </Verdict>
+    {readyToPrice && <AutoPrice key={investigationId} investigationId={investigationId} onDone={refreshPriced} onRunning={setAutoPricing}/>}
     <ChapterNav items={chapters} onExport={() => document.getElementById('case')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}/>
     <DocIdentity title={name || (partial ? 'Wallet trace · partial' : 'Wallet trace')} address={view.root} chain="Solana" label={rootLabel?.entity ?? 'No label'}
       figures={figures}
@@ -803,13 +807,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
     <TraceNarrator context={guideContext} live={liveLine}/>
-    <Verdict paragraph={verdict.paragraph} facts={verdict.facts} sources={sources} partial={partial} pending={pricingPending}/>
-    {readyToPrice && <AutoPrice key={investigationId} investigationId={investigationId} onDone={refreshPriced} onRunning={setAutoPricing}/>}
     <div className="cf-tabs" role="group" aria-label="Time zone">
       {ZONE_OPTIONS.map(([value, label]) => <button key={value} type="button" aria-selected={zone === value} onClick={() => { setZone(value); setDay(null); }}>{label}</button>)}
     </div>
-    <MoneyFlowHero model={flow} network={network} onNode={setFlowNode} activeId={flowNode?.id ?? null}/>
-    {flowNode && <FlowDrawer node={flowNode} zone={zone} onClose={() => setFlowNode(null)} onPin={investigationId && !readOnly ? address => pinWallet({ address }) : undefined}/>}
+    {network && <details className="cf-reading"><summary>Network view</summary><div className="cf-hero-network">{network}</div></details>}
+    {flowNode && <FlowDrawer key={flowNode.id} node={flowNode} zone={zone} onClose={() => setFlowNode(null)} onPin={investigationId && !readOnly ? address => pinWallet({ address }) : undefined}/>}
     <div className="cf-chapters">
       <Chapter id="what-happened" number="01" title="What happened"
         summary={moments.length ? `The moments that set the shape of this trace, from the first funding to the last transfer read.` : 'No transfer has been read for this wallet yet.'}
@@ -831,7 +833,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
           : 'No bridge exit was detected in the pages read.'}
         trace={verdict.churnUsd ? `${formatUsd(verdict.churnUsd)} of the movement is pass-through churn and is listed separately, never as an exit.` : null}
         evidence={<>{body('bridges')}{body('priced')}</>}
-        evidenceLabel="Show every exit and the priced transfers">
+        evidenceLabel="Show evidence">
         {exitsOrdered.length ? <ol className="cf-moments">
           {exitsOrdered.slice(0, 6).map(hop => {
             const dest = hop.crossChain?.dest;
