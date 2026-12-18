@@ -4,6 +4,7 @@ import AppSwitcher from '@/components/app/AppSwitcher';
 import BrandMark from '@/components/app/BrandMark';
 import ProfileMenu from '@/components/app/ProfileMenu';
 import InvestigationNav from '@/components/trace/InvestigationNav';
+import HistoricalPriceBadge from '@/components/trace/financial/HistoricalPriceBadge';
 import { useAuth } from '@/lib/AuthContext';
 
 // Inside an investigation the bar is one 50px row: brand, the investigation
@@ -35,6 +36,7 @@ export default function GlobalTopBar({ module, workstation = false, tokenMenu = 
     </button>
 
     <div className="st-topbar-right">
+      {workstation && <HistoricalPriceBadge compact />}
       {tokenMenu}
       <button type="button" className="st-grok-btn" onClick={onOpenGrokBot} aria-label="Connect Grok Bot" title="Connect Grok Bot">
         <Bot size={15} aria-hidden="true" />

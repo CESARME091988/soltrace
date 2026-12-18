@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import TraceAddressField from '@/components/trace/TraceAddressField';
+import HistoricalPriceBadge from '@/components/trace/financial/HistoricalPriceBadge';
 import { createFileRoute } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/lib/AuthContext';
@@ -75,6 +76,7 @@ function TraceLookup({ address, testTier }) {
       <div className="tr-lookup-panel">
         <p className="trace-start-eyebrow">Wallet intelligence / Solana mainnet</p>
         <p className="trace-start-lede">I’ll read finalized pages from Helius and show what the transfers can and cannot establish.</p>
+        <div className="mb-3"><HistoricalPriceBadge /></div>
         <TraceAddressField value={draft} onChange={setDraft} onFocus={() => setFocus('wallet')}/>
         <div className="trace-start-body">
           <TraceAccess loading={isLoadingAuth || (!!user && access.isPending)} error={authError || access.isError} user={user} pass={pass} signIn={navigateToLogin} retry={() => authError ? refresh() : access.refetch()}/>

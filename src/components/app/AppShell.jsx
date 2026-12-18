@@ -5,6 +5,7 @@ import TokenBanner from '@/components/app/TokenBanner';
 import ModuleNavigation from '@/components/app/ModuleNavigation';
 import CommandPalette from '@/components/app/CommandPalette';
 import DocumentToolbar from '@/components/app/DocumentToolbar';
+import HistoricalPriceBadge from '@/components/trace/financial/HistoricalPriceBadge';
 import { moduleForPath } from '@/components/app/modules';
 import { useGrokBot } from '@/components/grok/GrokBotProvider';
 import { useFeedback } from '@/components/feedback/FeedbackProvider';
@@ -54,6 +55,7 @@ export default function AppShell({ children }) {
     {module && !workstation && <ModuleNavigation module={module} />}
     <main className={workstation ? 'st-main st-main--ws' : 'st-main'}>
       {documentView && !workstation && <DocumentToolbar />}
+      {!workstation && !/^\/trace\/?$/.test(pathname) && <div className="px-4 pt-3 sm:px-6"><HistoricalPriceBadge /></div>}
       <div className={workstation ? 'st-doc ws st-doc--ws' : 'st-doc ws'}>{children}</div>
     </main>
     <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
