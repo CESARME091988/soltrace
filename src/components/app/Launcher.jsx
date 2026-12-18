@@ -50,6 +50,15 @@ export default function Launcher() {
             </Link>)}
           </div>
         </section>
+
+        <Link to="/blog/follow-the-money" className="st-blog-teaser">
+          <span className="st-blog-teaser-body">
+            <span className="st-blog-teaser-eyebrow">Engineering note</span>
+            <span className="st-blog-teaser-title">Follow the Money</span>
+            <span className="st-blog-teaser-desc">How Solana transaction history becomes an investigation. Historical prices, onchain evidence, clearer investigations.</span>
+          </span>
+          <span className="st-blog-teaser-go">Read the article<span aria-hidden="true">→</span></span>
+        </Link>
       </div>
 
       <aside className="st-home-rail" aria-label="What is new in the trace document">
