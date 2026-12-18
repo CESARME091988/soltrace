@@ -16,7 +16,7 @@ export default function BlogToc() {
       <TocList />
     </nav>
     <details className="st-art-toc-mobile">
-      <summary>Contents</summary>
+      <summary>On this page</summary>
       <TocList />
     </details>
   </>;

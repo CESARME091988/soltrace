@@ -1,5 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { Section, Note } from '@/components/blog/BlogProse';
+import BlogGrok from '@/components/blog/BlogGrok';
+import VideoEmbed from '@/components/blog/VideoEmbed';
 
 const LINKS = [
   ['Start an investigation', '/trace', 'Free access · Sign-in required · No wallet connection.'],
@@ -26,8 +28,18 @@ export default function ArticleClosing() {
       </Note>
     </Section>
 
-    <Section id="lessons-for-other-builders" n="07" title="Lessons for other builders">
-      <p>If you price onchain activity, these are the decisions that paid off here.</p>
+    <BlogGrok />
+
+    <Section id="lessons-for-other-builders" n="07" title="What I'd tell another builder">
+      <p>If I were starting again, these are the five things I'd keep in front of me.</p>
+      <ul>
+        <li><b>Match the price to the moment, and show which source produced it.</b> A figure without its source and confidence is a guess wearing a dollar sign.</li>
+        <li><b>Name the population behind every number before I show the number.</b> Subject and transaction-wide totals are both useful and are not interchangeable.</li>
+        <li><b>Conserve quantities before I aggregate anything.</b> Allocate, consume, and break ties deterministically.</li>
+        <li><b>Keep observed activity, classification and proof as separate claims.</b> A deposit is observed, a bridge exit is classified, a settlement is proven somewhere else.</li>
+        <li><b>Make unknown data visible.</b> A disclosed unpriced leg tells the reader how far a total can be trusted; a plausible estimate does not.</li>
+      </ul>
+      <p>The rest of what I learned, in more detail.</p>
       <ol>
         <li><b>Match the price to the moment, and expose the match.</b> Store the source and the confidence on the row, write the gap into the note, and let a reader see which produced a figure.</li>
         <li><b>Define the population behind every number.</b> Subject and transaction-wide totals are both useful and are not interchangeable, so name the population next to the figure.</li>
@@ -51,6 +63,8 @@ export default function ArticleClosing() {
 
       <Link to="/trace" className="st-art-cta">Start an investigation</Link>
       <p className="st-art-cta-note">Free access · Sign-in required · No wallet connection.</p>
+
+      <VideoEmbed caption="A short walkthrough of the trace document and the Money Flow views." />
 
       <ul className="st-art-links">
         {LINKS.map(([label, href, text]) => <li key={label}>

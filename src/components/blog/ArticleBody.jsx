@@ -4,6 +4,7 @@ import BlogPipeline from '@/components/blog/BlogPipeline';
 import BlogArchitecture from '@/components/blog/BlogArchitecture';
 import BlogRoundTrip from '@/components/blog/BlogRoundTrip';
 import BlogSpine from '@/components/blog/BlogSpine';
+import BlogShots from '@/components/blog/BlogShots';
 
 const VIEWS = [
   ['Overview', 'Headline figures on one movement basis, the strongest relationships, and a strip that follows your selection.'],
@@ -16,7 +17,7 @@ export default function ArticleBody() {
   return <>
     <p className="st-art-pull">A wallet can show the same value moving repeatedly. Adding every transfer produces a number—but does it answer the question you meant to ask?</p>
 
-    <p className="st-art-lede">Paste a Solana address into an explorer and you get transactions: signatures, timestamps, amounts, counterparties. Everything is there and almost nothing is answered, because the list does not say which movements are the same money coming back, which are swaps, and which are payments to an address that will never send anything back.</p>
+    <p className="st-art-lede">Paste a Solana address into an explorer and you get transactions: signatures, timestamps, amounts, counterparties. Everything is there and almost nothing is answered, because the list does not say which movements are the same money coming back, which are swaps, and which are payments to an address that will never send anything back. Every dollar figure on the page is priced at the moment of the transfer through the CoinGecko API.</p>
 
     <p>SOLTRACE starts from a public Solana address and produces an investigation: what arrived, what left, what the trace can attribute to an exit, and what it could not follow.</p>
 
@@ -58,7 +59,9 @@ export default function ArticleBody() {
       </ArticleFigure>
     </Section>
 
-    <Section id="what-coingecko-contributes" n="02" title="What CoinGecko contributes">
+    <BlogShots />
+
+    <Section id="what-coingecko-contributes" n="02" title="What the CoinGecko API contributes">
       <p>Helius knows what happened: which programs ran, which token accounts moved, how much moved where. It does not know what those tokens were worth at that moment. That is the second input, and it comes from CoinGecko. Each leg is priced at its own block time, and the result is stored on the row: the price, the source, a confidence category, and a note when the match involved a gap.</p>
 
       <h3>How a leg gets a price</h3>

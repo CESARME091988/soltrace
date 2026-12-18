@@ -21,7 +21,7 @@ export const ARTICLE = {
   // First publication, UTC. Not backdated: this is the timestamp the article was written to.
   published: '2026-12-18T00:25:23Z',
   modified: '2026-12-18T00:25:23Z',
-  readingMinutes: 9,
+  readingMinutes: 14,
   // The 1200x630 social card, stored with the project (see public/blog/follow-the-money).
   image: 'https://sol-trace.app/blog/follow-the-money/soltrace-cover-1200x630.png',
   imageAlt: 'SOLTRACE cover artwork on a near-black field: a mint-green subject node with thin luminous connections to smaller emerald, cyan, violet and gold nodes, with one dashed grey path fading out.',
@@ -30,15 +30,51 @@ export const ARTICLE = {
 export const BLOG_INDEX_PATH = '/blog/follow-the-money';
 
 export const articleSections = [
+  ['why-i-built-soltrace', 'Why I built SOLTRACE'],
+  ['the-stack-and-why-i-chose-it', 'The stack, and why I chose it'],
   ['from-transaction-history-to-an-investigation', 'From transaction history to an investigation'],
-  ['what-coingecko-contributes', 'What CoinGecko contributes'],
+  ['what-coingecko-contributes', 'What the CoinGecko API contributes'],
   ['counting-round-trips-without-counting-them-twice', 'Counting round trips without counting them twice'],
   ['a-bridge-initiation-is-not-a-verified-settlement', 'A bridge initiation is not a verified settlement'],
+  ['real-investigations', 'Real investigations'],
   ['what-the-hylo-fixture-taught-us', 'What the HYLO fixture taught us'],
   ['engineering-for-incomplete-data', 'Engineering for incomplete data'],
-  ['lessons-for-other-builders', 'Lessons for other builders'],
+  ['soltrace-x-grok-bot', 'SOLTRACE x Grok Bot'],
+  ['lessons-for-other-builders', "What I'd tell another builder"],
   ['explore-soltrace', 'Explore SOLTRACE'],
 ];
+
+// Product screenshots. Drop the uploaded image URL into `src` and it replaces the
+// labelled slot; the caption stays as written.
+export const ARTICLE_SHOTS = [
+  {
+    id: 'trace',
+    label: 'The trace document',
+    caption: 'One wallet, one run: history, counterparties, bridges, and the priced legs behind every figure.',
+    src: '',
+    alt: 'The SOLTRACE trace document for a single Solana wallet.',
+  },
+  {
+    id: 'money-flow',
+    label: 'The money-flow graph',
+    caption: 'Direct flow on one movement basis, with the filters, camera and playback controls.',
+    src: '',
+    alt: 'The SOLTRACE money-flow graph showing transfers between a subject wallet and its counterparties.',
+  },
+  {
+    id: 'case-file',
+    label: 'A case file',
+    caption: 'A public case file: the trace, the evidence and the timeline on one page.',
+    src: '',
+    alt: 'A published SOLTRACE case file page.',
+  },
+];
+
+export const ARTICLE_VIDEO = {
+  id: 'vKX6-wGVyC4',
+  url: 'https://youtu.be/vKX6-wGVyC4',
+  title: 'SOLTRACE walkthrough: the trace document and Money Flow',
+};
 
 export const articleHead = () => ({
   meta: [

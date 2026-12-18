@@ -6,6 +6,21 @@ export default function BlogCaseStudy() {
   return <Section id="what-the-hylo-fixture-taught-us" n="05" title="What the HYLO fixture taught us">
     <p>One stored fixture is part of the regression suite and the only dataset quoted here. It is a <b>partial test fixture</b>: a sample of one wallet's history kept in the repository so the accounting rules can be re-run without the network or any user's data. It is not a new investigation or an incident reconstruction.</p>
 
+    <div className="st-art-headline">
+      <p className="st-art-headline-label">Classified outbound</p>
+      <p className="st-art-headline-value">{usd(6252253.67)}</p>
+      <p className="st-art-headline-note">What the trace can attribute to an exit under its own rules. This is the figure that lines up with the roughly $6M reported for this exploit; it is not a total loss estimate.</p>
+    </div>
+
+    <div className="st-art-cycled">
+      <p className="st-art-cycled-label">Gross volume cycled, not losses</p>
+      <dl>
+        <div><dt>Subject gross flow</dt><dd>{usd(1037963897.79)}</dd></div>
+        <div><dt>Not traced further</dt><dd>{usd(160318465.11)}</dd></div>
+      </dl>
+      <p className="st-art-cycled-note">Both figures count legs, not principal. Neither one is an incident loss.</p>
+    </div>
+
     <div className="st-art-repro">
       <h3>Reproduction record</h3>
       <dl>

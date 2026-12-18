@@ -64,11 +64,12 @@
 }
 .st-art-byline p { margin: 0; font-size: 0.9rem; color: #cbd6e3; }
 .st-art-byline b { color: #f1f5f9; font-weight: 600; }
-.st-art-meta { margin-top: 3px !important; font-family: var(--font-mono); font-size: 11px !important; letter-spacing: 0.04em; color: #8fa0b5 !important; }
+.st-art-meta { margin-top: 4px !important; font-family: var(--font-mono); font-size: 14px !important; letter-spacing: 0.02em; color: #b7c4d4 !important; }
 
 /* ── layout: toc + measure ────────────────────────────────── */
-.st-art-grid { display: grid; grid-template-columns: 214px minmax(0, 1fr); gap: clamp(22px, 4vw, 54px); align-items: start; padding-top: clamp(24px, 4vw, 42px); }
-.st-art-body { min-width: 0; max-width: var(--art-measure); }
+/* One column by default: the contents rail only exists from 1024px up. */
+.st-art-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; padding-top: clamp(20px, 3vw, 30px); }
+.st-art-body { min-width: 0; width: 100%; max-width: 720px; margin-inline: auto; }
 .st-art-toc { position: sticky; top: calc(var(--nav-h, 64px) + 20px); display: none; }
 .st-art-toc h2 {
   margin: 0 0 10px;
@@ -104,7 +105,9 @@
 .st-art-toc-mobile ol { margin: 0; padding: 0 14px 12px 14px; list-style: none; }
 .st-art-toc-mobile a { display: block; padding: 6px 0; font-size: 0.88rem; color: #c3cfdd; text-decoration: none; }
 .st-art-toc-mobile a:hover { color: var(--st-emerald); }
-@media (min-width: 1021px) {
+@media (min-width: 1024px) {
+  .st-art-grid { grid-template-columns: 214px minmax(0, 1fr); gap: clamp(22px, 4vw, 54px); padding-top: clamp(24px, 4vw, 42px); }
+  .st-art-body { max-width: var(--art-measure); margin-inline: 0; }
   .st-art-toc { display: block; }
   .st-art-toc-mobile { display: none; }
 }
@@ -123,11 +126,14 @@
   text-wrap: balance;
 }
 .st-art-body h3 { margin: 30px 0 10px; font-size: 1.06rem; font-weight: 600; letter-spacing: -0.005em; color: #eaf1f8; }
-.st-art-secnum {
-  margin: 0 0 4px;
+/* Scoped to beat the generic `.st-art-body p` rule, which would otherwise turn
+   the section label into a normal paragraph. */
+.st-art-body .st-art-secnum {
+  margin: 0 0 6px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.2em;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--st-emerald);
 }
@@ -228,9 +234,11 @@
 .st-art-links a:hover { border-color: rgba(20, 232, 181, 0.45); background: rgba(20, 232, 181, 0.06); }
 .st-art-links b { display: block; margin-bottom: 4px; font-size: 0.94rem; color: #eef5fb; }
 .st-art-links span { font-size: 0.8rem; line-height: 1.5; color: #97a8bc; }
-.st-art-cta { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 11px 16px; border-radius: 10px; background: var(--st-emerald); color: #06251d; font-weight: 600; font-size: 0.9rem; text-decoration: none; }
-.st-art-cta:hover { filter: brightness(1.06); color: #06251d; }
-.st-art-cta-note { margin: 10px 0 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.03em; color: #8fa0b5; }
+/* The button label must stay dark on the emerald fill: the generic link colour
+   in the body would otherwise paint it the same green as the background. */
+.st-art-body a.st-art-cta { display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 12px 18px; border-radius: 10px; background: var(--st-emerald); color: #0B0F14; font-weight: 700; font-size: 0.95rem; text-decoration: none; }
+.st-art-body a.st-art-cta:hover { background: #5cf5d0; color: #0B0F14; filter: none; }
+.st-art-body .st-art-cta-note { margin: 10px 0 0; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.03em; color: #93a4b8; }
 
 .st-art-disclaimer { margin: 34px 0 0; padding-top: 18px; border-top: 1px solid var(--st-border); font-size: 0.8rem !important; line-height: 1.66; color: #8296aa !important; }
 
@@ -241,25 +249,98 @@
   .st-article *, .st-article *::before, .st-article *::after { animation: none !important; transition: none !important; }
 }
 
-/* Tablet and phone: the contents rail collapses, so the measure gets the full
-   width instead of the 214px gutter the desktop grid reserves for it. */
-@media (max-width: 1020px) {
+/* Tablet: no reserved column, the measure stays centered and narrower. */
+@media (max-width: 1023px) {
   .st-article { width: min(760px, 100%); }
-  .st-art-grid { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: clamp(18px, 3vw, 26px); }
-  .st-art-body { max-width: min(100%, 70ch); margin-inline: auto; }
-  .st-art-toc-mobile { width: 100%; }
+  .st-art-toc { display: none !important; }
 }
 
-@media (max-width: 640px) {
-  .st-article { padding-left: 14px; padding-right: 14px; }
+/* Phone: full width, 20px gutters, and body text that never drops below 16px. */
+@media (max-width: 767px) {
+  .st-article { width: 100%; padding-left: 20px; padding-right: 20px; }
+  .st-art-toc { display: none !important; }
+  .st-art-body { max-width: 100%; margin-inline: 0; }
   .st-art-title { max-width: none; }
+  .st-art-body p,
+  .st-art-body li,
+  .st-art-note p,
+  .st-art-facts li,
+  .st-art-headline-note,
+  .st-art-stacknote,
+  .st-art-cycled-note { font-size: 1rem !important; line-height: 1.72 !important; }
   .st-art-body h2 { margin-top: 34px; }
-  .st-art-body p, .st-art-body li { line-height: 1.72; }
   .st-art-pull { padding-left: 14px; }
   .st-art-fig { padding: 12px 12px 10px; border-radius: 12px; }
   .st-art-table { min-width: 420px; }
+  .st-art-table--stack { min-width: 0; }
   .st-art-table th, .st-art-table td { padding: 8px; }
   .st-art-repro dl { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
   .st-art-repro dt { margin-top: 8px; }
-  .st-art-cta { width: 100%; justify-content: center; }
+  .st-art-body a.st-art-cta { width: 100%; justify-content: center; }
+}
+
+/* ── reading progress ─────────────────────────────────────── */
+.st-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 70; pointer-events: none; background: rgba(8, 11, 20, 0.4); }
+.st-progress span {
+  display: block;
+  height: 100%;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--st-emerald), #38bdf8);
+  box-shadow: 0 0 12px rgba(20, 232, 181, 0.5);
+  transition: transform 0.12s linear;
+}
+
+/* ── stack section ────────────────────────────────────────── */
+.st-art-table--stack { min-width: 0; }
+.st-art-table--stack td:first-child { font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.6; letter-spacing: 0.01em; color: #8ce9d3; }
+.st-art-pre { margin: 10px 0 0; padding: 10px 12px; max-width: 100%; overflow-x: auto; border: 1px solid rgba(38, 52, 73, 0.9); border-radius: 9px; background: rgba(6, 10, 18, 0.9); }
+.st-art-pre code { display: block; font-family: var(--font-mono); font-size: 11px; line-height: 1.75; color: #9fe6d2; white-space: pre; }
+.st-art-stacknote { padding: 11px 14px; border-left: 2px solid rgba(20, 232, 181, 0.5); border-radius: 0 9px 9px 0; background: rgba(20, 232, 181, 0.05); font-size: 0.9rem !important; line-height: 1.6 !important; color: #cfe3dd !important; }
+
+/* ── screenshot gallery ───────────────────────────────────── */
+.st-art-shots { scroll-margin-top: calc(var(--nav-h, 64px) + 24px); }
+.st-shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr)); gap: 12px; margin: 22px 0 6px; }
+.st-shot { margin: 0; border: 1px solid var(--st-border); border-radius: 12px; overflow: hidden; background: rgba(19, 29, 45, 0.6); }
+.st-shot-frame { position: relative; aspect-ratio: 16 / 10; display: grid; place-items: center; padding: 10px; background: rgba(6, 10, 18, 0.8); overflow: hidden; }
+.st-shot-img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; }
+.st-shot-empty { padding: 10px 14px; border: 1px dashed rgba(38, 52, 73, 1); border-radius: 8px; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #6f8398; }
+.st-shot figcaption { padding: 11px 13px 13px; font-size: 0.79rem; line-height: 1.6; color: #97a8bc; }
+.st-shot figcaption b { display: block; margin-bottom: 3px; font-size: 0.88rem; font-weight: 600; color: #eaf1f8; }
+
+/* ── case cards ───────────────────────────────────────────── */
+.st-cases { display: grid; gap: 12px; margin: 20px 0 16px; }
+.st-art-body .st-case { display: block; padding: 16px 17px; border: 1px solid var(--st-border); border-radius: 13px; background: linear-gradient(180deg, rgba(24, 34, 53, 0.85), rgba(11, 17, 32, 0.85)); text-decoration: none; }
+.st-art-body a.st-case:hover { border-color: rgba(20, 232, 181, 0.45); background: linear-gradient(180deg, rgba(20, 232, 181, 0.08), rgba(11, 17, 32, 0.9)); }
+.st-case h3 { margin: 0 0 8px !important; font-size: 1rem !important; color: #f2f7fb !important; }
+.st-case p { margin: 0 !important; font-size: 0.92rem !important; line-height: 1.66 !important; color: #c3cfdd !important; }
+.st-case-go { display: inline-block; margin-top: 11px; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--st-emerald); }
+
+/* ── grok handoff steps ───────────────────────────────────── */
+.st-art-body .st-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; margin: 20px 0 22px; padding: 0; list-style: none; }
+.st-art-body .st-steps li { margin: 0; padding: 12px 13px; border: 1px solid var(--st-border); border-radius: 11px; background: rgba(11, 17, 32, 0.7); font-size: 0.84rem !important; line-height: 1.55 !important; color: #c3cfdd !important; }
+.st-steps b { display: block; margin-bottom: 4px; font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--st-emerald); }
+
+/* ── headline figures ─────────────────────────────────────── */
+.st-art-headline { margin: 22px 0 14px; padding: 16px 18px; border: 1px solid rgba(20, 232, 181, 0.4); border-radius: 13px; background: linear-gradient(180deg, rgba(20, 232, 181, 0.09), rgba(11, 17, 32, 0.85)); }
+.st-art-headline-label { margin: 0 !important; font-family: var(--font-mono); font-size: 10px !important; letter-spacing: 0.16em; text-transform: uppercase; color: #6ff6d3 !important; }
+.st-art-headline-value { margin: 6px 0 0 !important; font-family: var(--font-mono); font-size: clamp(1.45rem, 4.4vw, 2rem) !important; font-weight: 500; letter-spacing: -0.02em; line-height: 1.15 !important; color: #eafff8 !important; }
+.st-art-headline-note { margin: 9px 0 0 !important; font-size: 0.85rem !important; line-height: 1.6 !important; color: #9fb6c6 !important; }
+.st-art-cycled { margin: 0 0 26px; padding: 13px 16px; border: 1px dashed rgba(38, 52, 73, 1); border-radius: 12px; background: rgba(8, 12, 22, 0.6); }
+.st-art-cycled-label { margin: 0 0 10px !important; font-family: var(--font-mono); font-size: 10px !important; letter-spacing: 0.16em; text-transform: uppercase; color: #c9a26a !important; }
+.st-art-cycled dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 0; }
+.st-art-cycled dt { font-size: 0.74rem; letter-spacing: 0.02em; color: #8fa0b5; }
+.st-art-cycled dd { margin: 3px 0 0; font-family: var(--font-mono); font-size: 0.95rem; color: #d9e2ee; }
+.st-art-cycled-note { margin: 10px 0 0 !important; font-size: 0.78rem !important; line-height: 1.6 !important; color: #8fa0b5 !important; }
+
+/* ── video ────────────────────────────────────────────────── */
+.st-art-video { margin: 22px 0 26px; border: 1px solid var(--st-border); border-radius: 14px; overflow: hidden; background: #06080f; }
+.st-art-video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.st-art-video-cap { padding: 11px 14px 13px; font-size: 0.79rem; line-height: 1.6; color: #93a4b8; }
+
+/* ── wide content scrolls instead of overflowing ──────────── */
+.st-art-tablewrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.st-art-fig, .st-fig { max-width: 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-progress span { transition: none; }
 }
