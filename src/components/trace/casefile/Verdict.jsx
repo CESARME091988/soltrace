@@ -1,13 +1,16 @@
 // The verdict: one paragraph in plain English, then at most four facts, then the
-// single place every disclaimer lives.
-export default function Verdict({ paragraph, facts, sources = [], partial }) {
-  return <section className="cf-verdict" aria-labelledby="cf-verdict-title">
-    <p className="cf-eyebrow" id="cf-verdict-title">Verdict{partial ? ' · partial capture' : ''}</p>
+// single place every disclaimer lives. A fact whose figure is still being priced
+// renders as a skeleton, never as zero or as a dash that looks like an answer.
+export default function Verdict({ paragraph, facts, sources = [], partial, pending = false }) {
+  return <section className="cf-verdict" aria-labelledby="cf-verdict-title" aria-busy={pending || undefined}>
+    <p className="cf-eyebrow" id="cf-verdict-title">Verdict{partial ? ' · partial capture' : ''}{pending ? ' · pricing' : ''}</p>
     <p className="cf-verdict-text">{paragraph}</p>
     <ul className="cf-facts">
       {facts.map(fact => <li key={fact.id}>
         <small>{fact.label}</small>
-        <strong>{fact.value}</strong>
+        {fact.pending
+          ? <strong className="cf-fact-skeleton" role="status"><span className="sr-only">Pricing in progress</span></strong>
+          : <strong>{fact.value ?? '—'}</strong>}
         {fact.note && <em>{fact.note}</em>}
       </li>)}
     </ul>

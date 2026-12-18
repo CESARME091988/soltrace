@@ -42,6 +42,9 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   // Pricing is published by the report once, and read by both presentations, so
   // the environment and the strip can never disagree about it.
   const [priced, setPriced] = useState(null);
+  // How many bridge destinations the report's lookup resolved. The results page
+  // states the same count the case file does, never a zero of its own.
+  const [destinations, setDestinations] = useState(null);
   const wasBusy = useRef(busy);
   const ref = useRef(null);
   const stageRef = useRef(null);
@@ -51,6 +54,7 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
   const { labelFor } = useLabelBook();
 
   const publishPriced = useCallback(next => setPriced(previous => (sameContext(previous, next) ? previous : next)), []);
+  const publishDestinations = useCallback(next => setDestinations(previous => (sameContext(previous, next) ? previous : next)), []);
 
   // Once the workspace has been opened it stays mounted for the life of the run.
   useEffect(() => { if (stage !== 'capture') setWorkspaceMounted(true); }, [stage]);
@@ -87,6 +91,12 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     const clean = poisoned.hidden?.size ? withoutRows(view, poisoned.hidden) : view;
     return { ...traceMetrics(clean, { bridged: bridgeRecords }), excluded: poisoned.attempts.length };
   }, [view, bridgeRecords]);
+
+  // The resolved destination count comes from the report's own enriched hops,
+  // because only that lookup knows which exits carry a destination.
+  const liveMetrics = useMemo(() => (destinations
+    ? { ...metrics, bridgeTransfers: destinations.detected, bridgeResolved: destinations.resolved }
+    : metrics), [metrics, destinations]);
 
   // The cinematic and the network share one normalized graph, built from the same
   // cleaned scope the figures use, so no two surfaces can disagree about which
@@ -136,14 +146,14 @@ export default function TraceRun({ trace, tier, allowance, canResume, saved = fa
     {reconnect && <p className="tr-reconnect" role="status">Reconnected to the saved run at page {view.pages}. Every page already read is still here.</p>}
     <div className="trace-stage" ref={stageRef}>
       <div className="trace-stage-layer" data-stage="capture" data-active={!exploring} aria-hidden={exploring || undefined}>
-        <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume} metrics={metrics}
+        <ActiveInvestigation view={view} name={name} tier={tier} allowance={allowance} busy={busy} wait={wait} canResume={canResume} metrics={liveMetrics}
           priced={priced} capture={capture} checkpoint={checkpoint} labelFor={labelFor}
           onPause={pause} onResume={resume} onStop={stop} onModule={openModule}
           onExplore={() => setStage('workspace')} onFullReport={() => setStage('document')} onStartAnother={startAnother}/>
       </div>
       <div className="trace-stage-layer" data-stage="workspace" data-active={exploring} aria-hidden={!exploring || undefined}>
         {workspaceReady && <InvestigationWorkspace view={view} name={name} metrics={metrics} capture={capture} checkpoint={checkpoint}
-          busy={busy} wait={wait} canResume={canResume} priced={priced} onPriced={publishPriced}
+          busy={busy} wait={wait} canResume={canResume} priced={priced} onPriced={publishPriced} onDestinations={publishDestinations}
           reportProps={reportProps} initialDocument={presentation === 'DOCUMENT'} focusModule={focusModule}
           onPause={pause} onResume={resume} onStop={stop} onReturnToVisualization={() => setStage('capture')} onStartAnother={startAnother}/>}
       </div>

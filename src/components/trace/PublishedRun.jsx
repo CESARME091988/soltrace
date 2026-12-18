@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import ActiveInvestigation from '@/components/trace/ActiveInvestigation';
 import InvestigationWorkspace from '@/components/trace/workspace/InvestigationWorkspace';
-import { captureStatus } from '@/lib/workspace-state';
+import { captureStatus, sameContext } from '@/lib/workspace-state';
 import { traceMetrics } from '@/lib/trace-metrics';
 import { bridgeHops } from '@/lib/bridge-hops';
 import { poisoning, withoutRows } from '@/lib/trace-insights';
@@ -28,6 +28,10 @@ export default function PublishedRun({ investigation, view, priced: published = 
   // Pricing is published by the report once, exactly as in a live run, so the
   // environment, the strip and the document can never disagree about it.
   const [priced, setPriced] = useState(null);
+  // The report publishes how many exits carry a resolved destination, so the
+  // results page states that count instead of a zero.
+  const [destinations, setDestinations] = useState(null);
+  const publishDestinations = useCallback(next => setDestinations(previous => (sameContext(previous, next) ? previous : next)), []);
   const ref = useRef(null);
   const stageRef = useRef(null);
   useAvailableHeight(stageRef);
@@ -44,6 +48,9 @@ export default function PublishedRun({ investigation, view, priced: published = 
     const clean = poisoned.hidden?.size ? withoutRows(view, poisoned.hidden) : view;
     return { ...traceMetrics(clean, { bridged: bridgeRecords }), excluded: poisoned.attempts.length };
   }, [view, bridgeRecords]);
+  const liveMetrics = useMemo(() => (destinations
+    ? { ...metrics, bridgeTransfers: destinations.detected, bridgeResolved: destinations.resolved }
+    : metrics), [metrics, destinations]);
 
   const name = investigation.name || 'Published investigation';
   const exploring = stage === 'workspace' || stage === 'document';
@@ -69,14 +76,14 @@ export default function PublishedRun({ investigation, view, priced: published = 
 
   return <div className="trace-stage" ref={stageRef}>
     <div className="trace-stage-layer" data-stage="capture" data-active={!exploring} aria-hidden={exploring || undefined}>
-      <ActiveInvestigation view={view} name={name} busy={false} wait={false} canResume={false} metrics={metrics}
+      <ActiveInvestigation view={view} name={name} busy={false} wait={false} canResume={false} metrics={liveMetrics}
         priced={priced} capture={capture} checkpoint={checkpoint} labelFor={labelFor}
         onModule={openModule}
         onExplore={() => setStage('workspace')} onFullReport={openDocument} onStartAnother={() => navigate({ to: '/trace' })}/>
     </div>
     <div className="trace-stage-layer" data-stage="workspace" data-active={exploring} aria-hidden={!exploring || undefined}>
       <InvestigationWorkspace view={view} name={name} metrics={metrics} capture={capture} checkpoint={checkpoint}
-        busy={false} wait={false} canResume={false} priced={priced} onPriced={setPriced}
+        busy={false} wait={false} canResume={false} priced={priced} onPriced={setPriced} onDestinations={publishDestinations}
         reportProps={reportProps} focusModule={focusModule} documentRequest={documentRequest} readOnly
         onReturnToVisualization={() => setStage('capture')} onStartAnother={() => navigate({ to: '/trace' })}/>
     </div>

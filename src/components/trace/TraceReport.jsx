@@ -20,6 +20,7 @@ import MoneyFlowHero from '@/components/trace/casefile/MoneyFlowHero';
 import FlowDrawer from '@/components/trace/casefile/FlowDrawer';
 import Chapter from '@/components/trace/casefile/Chapter';
 import ChapterNav from '@/components/trace/casefile/ChapterNav';
+import AutoPrice from '@/components/trace/casefile/AutoPrice';
 import CounterpartyBars from '@/components/trace/overview/CounterpartyBars';
 import BridgeVerifyForm from '@/components/trace/BridgeVerifyForm';
 import '@/components/trace/casefile/casefile.css';
@@ -78,7 +79,7 @@ export default function TraceReport(props) {
   return <TraceReportContent key={props.view.root} {...props}/>;
 }
 
-function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, value, pricedApi }) {
+function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, canResume, pdfAllowed, graphAllowed, tier, investigationId, name, readOnly, modules, onGuideContext, onSelection, onPriced, onLive, onDestinations, value, pricedApi }) {
   const balances = useWalletBalances({ wallet: view.root });
   const { labels, labelFor } = useLabelBook();
   const queryClient = useQueryClient();
@@ -209,14 +210,21 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   });
   const forwarding = useMemo(() => new Map(Object.entries(forwardingQuery.data?.rows ?? {})), [forwardingQuery.data]);
   const deposits = useMemo(() => likelyDeposits(clean, labelFor, forwarding, solPrice.data ?? null), [clean, labelFor, forwarding, solPrice.data]);
-  const entries = useMemo(() => {
-    const list = buildTimeline(clean, labelFor, solPrice.data ?? null);
-    // A pass-through leg moves value through the wallet without keeping any of
-    // it, so it is tagged and kept out of the largest-movement ranking and brief.
-    const churn = markChurn(list);
-    return list.map(entry => (churn.keys.has(entry.key) ? { ...entry, churn: true } : entry));
-  }, [clean, labelFor, solPrice.data]);
-  const largest = useMemo(() => largestFlows(entries.filter(entry => !entry.churn)), [entries]);
+  const timeline = useMemo(() => buildTimeline(clean, labelFor, solPrice.data ?? null), [clean, labelFor, solPrice.data]);
+  // A pass-through leg moves value through the wallet without keeping any of it.
+  // The matched legs are tagged, and every counterparty they involve is held out
+  // of the rankings and the largest-flow lines, so a round trip can never read as
+  // an exit or as the biggest movement in the file.
+  const churn = useMemo(() => markChurn(timeline), [timeline]);
+  const entries = useMemo(() => timeline.map(entry => (churn.keys.has(entry.key) ? { ...entry, churn: true } : entry)), [timeline, churn]);
+  const churnPeers = churn.peers;
+  const largest = useMemo(() => largestFlows(entries.filter(entry => !entry.churn && !churnPeers.has(entry.counterparty))), [entries, churnPeers]);
+  // Memos the subject signed itself. A memo in a transaction that moved no token
+  // is still the wallet's own statement, so it is listed even with no leg.
+  const memos = useMemo(() => clean.rows
+    .filter(row => row.memo && !row.failed && row.bySubject !== false)
+    .map(row => ({ signature: row.sig, time: row.time, memo: row.memo }))
+    .sort((a, b) => b.time - a.time), [clean]);
   const gaps = useMemo(() => timelineGaps(entries, labelFor), [entries, labelFor]);
   const caseFile = caseQuery.data?.file ?? null;
   const events = caseQuery.data?.events ?? [];
@@ -424,6 +432,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       scope: priced?.counterpartyScope ?? null,
       stale: !!priced?.stale,
       pending: valueQuery.isPending,
+      // Pass-through counterparties rank under their own collapsed row.
+      churnPeers,
     });
     const counterparties = ranking.rows;
     const activity = overviewActivity(entries, zone);
@@ -454,7 +464,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       pending: valueQuery.isPending,
     });
     return { value, counterparties, ranking, scope: ranking.scope, activity, signals, unknown, sentences, evidence, coverage };
-  }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, full, concentration, largest, view.pages, valueQuery.isPending]);
+  }, [entries, priced, labelFor, zone, gaps, poisoned, deposits, linkedBridged, full, concentration, largest, view.pages, valueQuery.isPending, churnPeers]);
 
   // What the reader picked in the Overview, so TRACE explains that selection
   // instead of repeating the module's own text.
@@ -535,7 +545,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'timeline',
       title: 'Timeline',
       note: 'Every direct flow in chronological order, with gaps between funding and exits. Add events from other chains to compare timing.',
-      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root} zone={zone}/></div>,
+      body: <div className="doc-body"><TraceTimeline entries={entries} gaps={gaps} largest={largest} events={events} memos={memos} bridges={linkedHops} crossChainEntries={crossChainTimeline} labelFor={labelFor} onAddEvent={handleAddEvent} onDeleteEvent={handleDeleteEvent} busy={busy} chips={priced?.chips ?? null} root={view.root} zone={zone}/></div>,
     },
     {
       id: 'transfers',
@@ -553,7 +563,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       id: 'bridges',
       title: 'Bridged out',
       note: 'Bridge transfers detected from the programs a transaction invoked. Destination details come from the bridge lookup where one is public; the address is confirmed on the bridge explorer.',
-      body: <div className="doc-body"><TraceBridges hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} onDestination={(key, value) => setDestinations(current => ({ ...current, [key]: value }))} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint} zone={zone}/></div>,
+      // The verification form lives once, in "What's still unknown": this table
+      // only reports what was detected and what the lookup resolved.
+      body: <div className="doc-body"><TraceBridges hops={linkedHops} totals={bridgeSum} destinations={destinations} enriching={bridgeLookup.pending > 0} olderPending={hops.length > enrichCap} onResolveOlder={() => setEnrichCap(hops.length)} crossChain={{ wallets: crossChainState.wallets, pending: crossChainState.pending, status: crossChainState.status }} onOpenWallet={evmWallet.openWallet} onHint={crossChainState.addHint} zone={zone}/></div>,
     },
     ...(investigationId && !readOnly ? [{
       id: 'case',
@@ -704,6 +716,9 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
     } : null);
   }, [priced, onPriced]);
   useEffect(() => { onLive?.(liveLine); }, [liveLine, onLive]);
+  // How many bridge destinations the lookup actually resolved, so the results
+  // page and the file state the same count.
+  useEffect(() => { onDestinations?.(bridgeSummary); }, [bridgeSummary, onDestinations]);
 
   // TRACE asks the document to open a section or focus a wallet; both use the
   // controls that already exist here, so nothing is remounted.
@@ -727,11 +742,18 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
   // The case file reads from the same derived figures the tables print: the
   // verdict, the six opening moments, the open leads and the flow model.
   const [flowNode, setFlowNode] = useState(null);
-  const verdict = useMemo(() => buildVerdict({ entries, bridged: linkedHops, priced, balances: balances.data, zone, partial }), [entries, linkedHops, priced, balances.data, zone, partial]);
-  const moments = useMemo(() => keyMoments({ entries, bridged: linkedHops, zone }), [entries, linkedHops, zone]);
+  // A figure that is still being priced is shown as a skeleton, never as zero.
+  const [autoPricing, setAutoPricing] = useState(false);
+  const pricingPending = !!investigationId && !priced?.summary && (autoPricing || (ownsValue && valueQuery.isPending));
+  const totals = priced?.analytics?.totals ?? null;
+  const verdict = useMemo(() => buildVerdict({
+    entries, bridged: linkedHops, priced, totals, balances: balances.data, zone, partial,
+    pending: pricingPending, churnPeers,
+  }), [entries, linkedHops, priced, totals, balances.data, zone, partial, pricingPending, churnPeers]);
+  const moments = useMemo(() => keyMoments({ entries, bridged: linkedHops, zone, churnPeers, memos }), [entries, linkedHops, zone, churnPeers, memos]);
   const leads = useMemo(() => openLeads({ bridged: linkedHops, entries, priced, deposits }), [linkedHops, entries, priced, deposits]);
   const steps = useMemo(() => nextSteps({ bridged: linkedHops, entries, priced, deposits, concentration }), [linkedHops, entries, priced, deposits, concentration]);
-  const flow = useMemo(() => buildCaseFlow({ root: view.root, entries, bridged: linkedHops, deposits, labelFor, priced }), [view.root, entries, linkedHops, deposits, labelFor, priced]);
+  const flow = useMemo(() => buildCaseFlow({ root: view.root, entries, bridged: linkedHops, deposits, labelFor, priced, churnPeers }), [view.root, entries, linkedHops, deposits, labelFor, priced, churnPeers]);
   const unresolvedHops = useMemo(() => linkedHops.filter(hop => hop.direction !== 'in' && !hop.crossChain?.dest), [linkedHops]);
   const exitsOrdered = useMemo(() => verdict.exits.slice().sort((a, b) => Number(!!b.crossChain?.dest) - Number(!!a.crossChain?.dest)), [verdict]);
   const body = id => sections.find(section => section.id === id)?.body ?? null;
@@ -777,7 +799,8 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
         {pdfAllowed && !busy && view.rows.length > 0 && <TracePdfDownload key={view.root} view={view} balances={balances.data} checkingBalances={balances.isPending}/>}
       </>}/>
     <TraceNarrator context={guideContext} live={liveLine}/>
-    <Verdict paragraph={verdict.paragraph} facts={verdict.facts} sources={sources} partial={partial}/>
+    <Verdict paragraph={verdict.paragraph} facts={verdict.facts} sources={sources} partial={partial} pending={pricingPending}/>
+    <AutoPrice investigationId={investigationId} priced={!!priced?.summary} enabled={!readOnly} onDone={refreshPriced} onRunning={setAutoPricing}/>
     <div className="cf-tabs" role="group" aria-label="Time zone">
       {ZONE_OPTIONS.map(([value, label]) => <button key={value} type="button" aria-selected={zone === value} onClick={() => { setZone(value); setDay(null); }}>{label}</button>)}
     </div>
@@ -787,7 +810,7 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       <Chapter id="what-happened" number="01" title="What happened"
         summary={moments.length ? `The moments that set the shape of this trace, from the first funding to the last transfer read.` : 'No transfer has been read for this wallet yet.'}
         trace={moments.length ? `These are the ${moments.length} moments worth opening with. Every flow sits behind the toggle below, in the order it settled.` : null}
-        evidence={<>{body('summary')}{body('holdings')}{body('history')}{body('timeline')}</>}
+        evidence={<>{body('history')}{body('timeline')}{body('holdings')}</>}
         evidenceLabel="Show full timeline, holdings and history">
         <ol className="cf-moments">
           {moments.map(moment => <li key={moment.key}>
@@ -800,10 +823,10 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
 
       <Chapter id="where-it-went" number="02" title="Where it went"
         summary={verdict.exits.length
-          ? `${verdict.exits.length} exits were detected from the programs the transactions invoked. ${verdict.resolved.length} carry an identified destination and ${verdict.unresolved} do not.`
+          ? `${verdict.exits.length} exits were detected from the programs the transactions invoked. ${verdict.resolved.length} ${verdict.resolved.length === 1 ? 'carries' : 'carry'} an identified destination and ${verdict.unresolved} ${verdict.unresolved === 1 ? 'does' : 'do'} not.`
           : 'No bridge exit was detected in the pages read.'}
         trace={verdict.churnUsd ? `${formatUsd(verdict.churnUsd)} of the movement is pass-through churn and is listed separately, never as an exit.` : null}
-        evidence={<>{body('bridges')}{body('value')}{body('priced')}</>}
+        evidence={<>{body('bridges')}{body('priced')}</>}
         evidenceLabel="Show every exit and the priced transfers">
         {exitsOrdered.length ? <ol className="cf-moments">
           {exitsOrdered.slice(0, 6).map(hop => {
@@ -819,11 +842,11 @@ function TraceReportContent({ reportRef, view, busy, wait, onResume, onTrace, ca
       </Chapter>
 
       <Chapter id="who-it-touched" number="03" title="Who it touched"
-        summary={`${overview.ranking.all.length} direct counterparties appear in the pages read, ranked by net movement with in and out shown separately.`}
+        summary={`${overview.ranking.all.length} direct counterparties appear in the pages read, ranked by net movement with in and out shown separately.${overview.ranking.churn.length ? ` ${overview.ranking.churn.length} pass-through ${overview.ranking.churn.length === 1 ? 'counterparty is' : 'counterparties are'} listed apart, because the value came straight back.` : ''}`}
         trace={concentration ? `Two counterparties carry ${concentration.share}% of the observed ${concentration.token} outflow: identify them before drawing a route.` : null}
         evidence={body('transfers')}
         evidenceLabel="Show every transfer">
-        <CounterpartyBars rows={overview.ranking.rows} other={overview.ranking.other} scope={overview.ranking.scope}
+        <CounterpartyBars rows={overview.ranking.rows} other={overview.ranking.other} churn={overview.ranking.churn} scope={overview.ranking.scope}
           onWallet={pickAddress} onEvidence={focusWallet} onViewAll={() => focusSection('counterparties')}/>
       </Chapter>
 

@@ -8,6 +8,7 @@ import { durationText, pricingStatus } from '@/lib/value-moved-analytics';
 import { financialCoverage } from '@/lib/financial-coverage';
 import { exportValueMovedCsv, keepPricing, priceInvestigation } from '@/lib/value-moved';
 import { downloadCsv } from '@/lib/value-moved-client';
+import { claimPricingRun } from '@/lib/pricing-once';
 import ValueKpis from '@/components/trace/ValueKpis';
 import ValueOverTime from '@/components/trace/ValueOverTime';
 import ValueSankey from '@/components/trace/ValueSankey';
@@ -20,9 +21,6 @@ import '@/components/trace/value-moved.css';
 import '@/components/trace/value-moved-visuals.css';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-// One automatic pricing run per investigation, however many cards mount at once.
-const autoPriced = new Set();
 
 // Summary card for priced transfers. The run is chunked server-side; one click
 // keeps calling the next batch until every transfer is priced.

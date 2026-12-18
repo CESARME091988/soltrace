@@ -123,8 +123,10 @@ export default function ActiveInvestigation({ view, name, busy, wait, canResume,
   // The visual state keeps its own names; the status text comes from the run.
   const state = capture.state === 'capturing' ? (wait ? 'wait' : 'running') : capture.state;
 
+  // The full count of transactions analysed, never the smaller subset that
+  // happens to hold a parsed direct transfer.
   const facts = [
-    ['Transactions', metrics.subjectTransactions ?? metrics.transactions],
+    ['Transactions analyzed', metrics.transactions],
     ['Direct counterparties', metrics.counterparties],
     ['Assets', metrics.assets],
   ];

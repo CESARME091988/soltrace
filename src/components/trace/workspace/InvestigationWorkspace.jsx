@@ -10,7 +10,7 @@ import '@/components/trace/workspace/workspace.css';
 // module rail, the metric tiles and the right-hand panel are gone; the report
 // carries its own chapter navigation, verdict and evidence.
 export default function InvestigationWorkspace({
-  view, name, capture, checkpoint, busy, wait, canResume, priced, onPriced,
+  view, name, capture, checkpoint, busy, wait, canResume, priced, onPriced, onDestinations,
   reportProps, readOnly = false, onPause, onResume, onStop, onReturnToVisualization,
 }) {
   const shell = useRef(null);
@@ -34,7 +34,7 @@ export default function InvestigationWorkspace({
 
   const exportFile = () => document.getElementById('case')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  return <section className="ws-inv" ref={shell} aria-label="Investigation case file">
+  return <section className="ws-inv" data-case="true" ref={shell} aria-label="Investigation case file">
     <header className="ws-bar">
       <div className="ws-bar-id">
         <h2 className="ws-bar-name" title={name || 'Wallet investigation'}>{name || 'Wallet investigation'}</h2>
@@ -70,6 +70,7 @@ export default function InvestigationWorkspace({
           {...reportProps}
           modules={null}
           onPriced={onPriced}
+          onDestinations={onDestinations}
         />
       </div>
     </div>

@@ -5,7 +5,7 @@ import { requireUser } from '@/lib/auth-middleware';
 import { activeTracePass } from '@/lib/trace-pass.server';
 import { tiers } from '@/lib/solana-tiers';
 import { includesCircleProgram } from '@/lib/trace-cctp.server';
-import { bridges, rowOrders } from '@/lib/bridges';
+import { bridges, rowOrders, base58ToHex } from '@/lib/bridges';
 import { walletDeltas } from '@/lib/trace-balances';
 import { memecoinTrades } from '@/lib/trace-memecoin.server';
 import { openInvestigation, readSavedPage, saveInvestigationPage } from '@/lib/investigation-store.server';
@@ -112,15 +112,35 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
   // Both SPL Memo program ids are in use on mainnet, and a memo can sit in a
   // transaction that moves no token at all.
   const MEMO_PROGRAMS = new Set(['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']);
+  // Memo data arrives either as the text itself or as base58 bytes of the same
+  // text, depending on the shape the API returns, so both are read. A memo can
+  // sit in a transaction that moves no token at all.
+  const memoText = value => {
+    if (typeof value !== 'string' || !value) return '';
+    if (/^[\x20-\x7E]{1,200}$/.test(value)) return value.trim();
+    const hex = base58ToHex(value);
+    if (!hex) return '';
+    try {
+      const bytes = Uint8Array.from(hex.match(/../g).map(pair => parseInt(pair, 16)));
+      const text = new TextDecoder().decode(bytes);
+      return /^[\t\n\r\x20-\x7E]{1,200}$/.test(text) ? text.trim() : '';
+    } catch {
+      return '';
+    }
+  };
   const memoOf = t => {
-    if (typeof t.memo === 'string' && t.memo.trim()) return t.memo.trim().slice(0, 200);
-    for (const ix of t.instructions ?? []) {
+    const direct = memoText(t.memo);
+    if (direct) return direct.slice(0, 200);
+    for (const ix of instructionsOf(t)) {
       if (!MEMO_PROGRAMS.has(ix.programId) && ix.program !== 'spl-memo') continue;
-      const text = typeof ix.data === 'string' ? ix.data : typeof ix.parsed === 'string' ? ix.parsed : '';
-      if (text.trim()) return text.trim().slice(0, 200);
+      const text = memoText(ix.parsed) || memoText(ix.data);
+      if (text) return text.slice(0, 200);
     }
     return null;
   };
+  // The fee payer is the signer Helius reports, so a memo is the subject's own
+  // statement only when the subject paid for the transaction.
+  const signerOf = t => t.feePayer ?? t.transaction?.message?.accountKeys?.[0]?.pubkey ?? t.transaction?.message?.accountKeys?.[0] ?? null;
   const rows = raw.map(t => {
     const transfers = [];
     if (!t.transactionError) {
@@ -132,6 +152,7 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
       sig: t.signature,
       time: t.timestamp,
       memo: memoOf(t),
+      bySubject: (signerOf(t) ?? data.address) === data.address,
       source: t.source,
       type: t.type,
       failed: !!t.transactionError,

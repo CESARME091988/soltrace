@@ -700,3 +700,48 @@
 @media (prefers-reduced-motion: reduce) {
   .ws-panel-entity { transition: none; }
 }
+
+/* ---- Case file: the report is the page, not a panel in a grid ----
+   The old three-column grid (rail, centre, TRACE) reserved a 180px first track
+   and a ~340px third one, which squeezed the document into a narrow column. The
+   case file drops the grid entirely: one full-width column, scrolled inside the
+   stage, with the command bar and the chapter nav sticky above it. */
+.ws-inv[data-case] {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  background: #080b14;
+}
+
+.ws-inv[data-case] .ws-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 56px;
+  padding: 0 16px;
+  background: rgba(8, 11, 20, 0.94);
+  backdrop-filter: blur(10px);
+}
+
+.ws-inv[data-case] .ws-main { display: block; }
+
+.ws-inv[data-case] .ws-center {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+/* The chapter nav sticks under the command bar, inside the same scroller. */
+.ws-inv[data-case] .cf-nav { top: 56px; }
+
+@media (max-width: 900px) {
+  .ws-inv[data-case] { padding: 0; }
+  .ws-inv[data-case] .ws-bar { position: static; height: auto; padding: 8px 12px; }
+  .ws-inv[data-case] .cf-nav { top: 0; }
+}

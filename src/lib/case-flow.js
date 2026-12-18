@@ -27,10 +27,11 @@ const hopRows = hops => hops.map(hop => ({
   bridge: hop.bridgeName ?? hop.bridge?.name ?? '',
 }));
 
-export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [], labelFor, priced = null }) {
-  const out = entries.filter(entry => !entry.inbound && !entry.churn);
-  const inbound = entries.filter(entry => entry.inbound && !entry.churn);
-  const churn = entries.filter(entry => entry.churn);
+export function buildCaseFlow({ root, entries = [], bridged = [], deposits = [], labelFor, priced = null, churnPeers = null }) {
+  const churnSet = churnPeers instanceof Set ? churnPeers : new Set(churnPeers ?? []);
+  const out = entries.filter(entry => !entry.inbound && !entry.churn && !churnSet.has(entry.counterparty));
+  const inbound = entries.filter(entry => entry.inbound && !entry.churn && !churnSet.has(entry.counterparty));
+  const churn = entries.filter(entry => entry.churn || churnSet.has(entry.counterparty));
   const exits = bridged.filter(hop => hop.direction !== 'in');
   const nodes = [];
   const links = [];

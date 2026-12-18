@@ -5,7 +5,7 @@
   --cf-measure: 66ch;
   --cf-line: rgba(38, 52, 73, 0.9);
   position: relative;
-  width: min(1120px, 100%);
+  width: min(1200px, 100%);
   margin: 0 auto;
   padding: clamp(16px, 3vw, 34px) clamp(16px, 3vw, 30px) clamp(80px, 10vw, 140px);
   color: var(--st-text);
@@ -123,6 +123,42 @@
   line-height: 1.5;
   color: #8fa0b5;
 }
+
+/* A figure still being priced: a shimmer the height of the number, so the fact
+   never reads as zero and never jumps the layout when it lands. */
+.cf-facts strong.cf-fact-skeleton {
+  width: 74%;
+  height: 1.05em;
+  margin: 3px 0 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.14), rgba(148, 163, 184, 0.34), rgba(148, 163, 184, 0.14));
+  background-size: 200% 100%;
+  animation: cf-shimmer 1.5s ease-in-out infinite;
+}
+@keyframes cf-shimmer {
+  0% { background-position: 0% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ── pass-through churn ────────────────────────────────────── */
+.cf .ov-peer-churn { margin-top: 10px; border-top: 1px solid var(--cf-line); }
+.cf .ov-peer-churn > summary {
+  cursor: pointer;
+  padding: 10px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8fa0b5;
+  list-style: none;
+}
+.cf .ov-peer-churn > summary::-webkit-details-marker { display: none; }
+.cf .ov-peer-churn > summary:hover { color: #c2cfdd; }
+.cf .ov-peer-churn ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.cf .ov-peer-churn li { display: flex; align-items: baseline; gap: 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(38, 52, 73, 0.5); }
+.cf .ov-peer-churn button { font-family: var(--font-mono); font-size: 0.82rem; color: #c2cfdd; text-align: left; }
+.cf .ov-peer-churn button:hover { color: #eaf7f2; }
+.cf .ov-peer-churn span { font-size: 0.76rem; color: #8fa0b5; }
 
 /* ── how to read ───────────────────────────────────────────── */
 .cf-reading { margin-top: clamp(18px, 3vw, 26px); border-top: 1px solid var(--cf-line); }
