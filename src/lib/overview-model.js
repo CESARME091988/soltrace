@@ -220,8 +220,12 @@ export function counterpartyRanking({ entries = [], labelFor, priced = null, sco
       address: row.address,
       label: label?.entity ?? null,
       category: label?.category ?? null,
-      // What the evidence shows the wallet doing.
-      direction: directionOf(row),
+      // BIDIRECTIONAL only when value actually moved both ways: a counterparty
+      // that merely appears in an incoming and an outgoing leg of no value is not
+      // bidirectional.
+      direction: pricedIn + pricedOut > 0
+        ? (pricedIn > 0 && pricedOut > 0 ? 'both' : pricedIn > 0 ? 'in' : 'out')
+        : directionOf(row),
       // What the priced value shows, and only when both sides can be compared.
       dominant: bothSidesPriced ? (outUsd > inUsd ? 'out' : outUsd < inUsd ? 'in' : null) : null,
       dominantBasis: bothSidesPriced ? 'priced' : null,

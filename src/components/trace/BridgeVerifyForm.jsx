@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { amountText } from '@/lib/trace-insights';
 import { timeText } from '@/lib/trace-time';
-import { hopChain } from '@/lib/bridge-hops';
 
 // One EVM verification form for the whole bridge list, above the table: pick the
 // exit, paste the destination address from the bridge explorer, save. A row that
@@ -26,16 +25,17 @@ export default function BridgeVerifyForm({ hops, destinations, onDestination, zo
       <span>Verify an EVM destination</span>
       <select value={hop.key} onChange={event => { setChosen(event.target.value); setValue(''); }}>
         {hops.map(item => <option key={item.key} value={item.key}>
-          {item.bridgeName} · {amountText(item.units, item.decimals, item.token)} · {timeText(item.time, zone)}{hopChain(item) ? ` · ${hopChain(item)}` : ''}
+          {item.bridgeName} · {amountText(item.units, item.decimals, item.token)} · {timeText(item.time, zone)}
         </option>)}
       </select>
     </label>
     <label>
       <span>Destination address</span>
       <input
+        className="w-full"
         value={value}
         spellCheck={false}
-        placeholder={current || 'Paste the destination address from the bridge explorer'}
+        placeholder={current || 'Paste the destination address'}
         onChange={event => setValue(event.target.value)}/>
     </label>
     <button type="submit" className="action" disabled={!value.trim()}>{current ? 'Update destination' : 'Save destination'}</button>

@@ -109,10 +109,17 @@ export const historyPage = createServerFn({ method: 'POST' }).middleware([requir
   const full = investigation.tier === 'full';
   // A memo is part of the transaction, so it is captured once when the page is
   // read and stored with the row. Traces saved before this change carry none.
+  // Both SPL Memo program ids are in use on mainnet, and a memo can sit in a
+  // transaction that moves no token at all.
+  const MEMO_PROGRAMS = new Set(['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']);
   const memoOf = t => {
     if (typeof t.memo === 'string' && t.memo.trim()) return t.memo.trim().slice(0, 200);
-    const memo = (t.instructions ?? []).find(ix => ix.programId === 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr' || ix.program === 'spl-memo');
-    return memo?.data ? String(memo.data).trim().slice(0, 200) : null;
+    for (const ix of t.instructions ?? []) {
+      if (!MEMO_PROGRAMS.has(ix.programId) && ix.program !== 'spl-memo') continue;
+      const text = typeof ix.data === 'string' ? ix.data : typeof ix.parsed === 'string' ? ix.parsed : '';
+      if (text.trim()) return text.trim().slice(0, 200);
+    }
+    return null;
   };
   const rows = raw.map(t => {
     const transfers = [];

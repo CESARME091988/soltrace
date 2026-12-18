@@ -26,6 +26,10 @@ export function kpiPrimary(metrics, priced) {
   const overallText = price.items.find(item => item.id === 'overall')?.text ?? null;
   const gross = totals ? totals.grossUsd : summary?.totalUsd;
   const net = totals ? totals.netMovedUsd : null;
+  // Churn is value that passed through and came back. The gross figure names how
+  // much of it the churn accounts for, and the net figure is stated as excluding
+  // it, so the headline is never inflated by a round trip.
+  const churnUsd = typeof totals?.churnUsd === 'number' ? totals.churnUsd : null;
   // A net figure reads as a direction: "Net inflow $11.24", never "−$11.24" and
   // never a loss. The signed value stays in the figure's full label.
   const netView = netDirection(net);
@@ -37,8 +41,8 @@ export function kpiPrimary(metrics, priced) {
     { id: 'transactions', label: 'Transactions analyzed', full: 'Transactions analyzed: every unique transaction read for this wallet, whether or not it holds a parsed direct transfer', value: count(metrics.transactions), tone: 'cyan', note: Number.isFinite(metrics.subjectTransactions) && metrics.subjectTransactions !== metrics.transactions ? `${count(metrics.subjectTransactions)} with direct transfers` : null },
     { id: 'wallets', label: 'Direct wallets', full: 'Direct counterparties', value: count(metrics.counterparties), tone: 'mint' },
     { id: 'assets', label: 'Assets', full: 'Direct assets', value: count(metrics.assets), tone: 'violet' },
-    { id: 'gross', label: 'Gross transfer volume', full: 'Gross transfer volume: every priced leg the subject took part in, suspected round trips included', value: usd(gross), tone: 'mint' },
-    { id: 'net', label: netView.label, full: `Net observed movement: outflow minus inflow, suspected round trips included. Signed value ${netView.signed}.`, value: netView.value, tone: 'cyan' },
+    { id: 'gross', label: 'Gross transfer volume', full: 'Gross transfer volume: every priced leg the subject took part in, pass-through and flash-loan churn included', value: usd(gross), tone: 'mint', note: churnUsd ? `incl. ${usd(churnUsd)} churn` : null },
+    { id: 'net', label: `${netView.label} excl. churn`, full: `Net observed movement: outflow minus inflow, excluding matched pass-through and flash-loan churn. Signed value ${netView.signed}.`, value: netView.value, tone: 'cyan', note: churnUsd ? `${usd(churnUsd)} churn excluded` : null },
     { id: 'exits', label: 'Classified outbound value', full: 'Classified outbound value: bridge initiations net of verified refunds, exchanges and retained counterparties. Verified destination settlement is shown separately.', value: usd(exits), tone: 'violet' },
     // The share is over the legs a run evaluated, and it keeps its decimals: an
     // investigation with an unpriced leg never reads as 100% priced.

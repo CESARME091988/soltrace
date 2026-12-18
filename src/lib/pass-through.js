@@ -5,8 +5,8 @@
 // is passing value through the wallet rather than settling it. Matching is per
 // token, per direction, and on quantities, never on dollar totals, and the tag
 // is always a likely classification rather than a proven flash loan.
-const NEAR = 0.98; // the smaller quantity is at least 98% of the larger
-const WINDOW = 10; // seconds
+const NEAR = 0.95; // the smaller quantity is at least 95% of the larger
+const WINDOW = 60; // seconds: one transaction, or the few seconds around it
 
 const quantity = entry => {
   try {
