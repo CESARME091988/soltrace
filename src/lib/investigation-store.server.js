@@ -27,7 +27,17 @@ export async function updateInvestigationProgress(context, id, pages, status) {
 }
 
 export async function listInvestigations(context, cursor, tier) {
-  const page = await store(context).Investigation.filter({ ...ownerScope(context), ...(tier ? { tier } : {}) }, { sort: '-created_date', limit: 20, cursor });
+  const query = { ...ownerScope(context), ...(tier ? { tier } : {}) };
+  let page;
+  try {
+    page = await store(context).Investigation.filter(query, { sort: '-created_date', limit: 20, cursor });
+  } catch (error) {
+    // A page marker belongs to the exact query that issued it. If the filter
+    // changed between pages the marker is refused, so the list starts again from
+    // the first page instead of failing for the reader.
+    if (!cursor || !/cursor/i.test(String(error?.message ?? ''))) throw error;
+    page = await store(context).Investigation.filter(query, { sort: '-created_date', limit: 20 });
+  }
   return { ...page, items: page.items.map(details) };
 }
 

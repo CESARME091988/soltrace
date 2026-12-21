@@ -15,8 +15,10 @@ export const getSolanaTransaction = createServerFn({ method: 'GET' })
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000),
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction', params: [data.signature, { commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 }] }),
     });
-    if (!response.ok) throw new Error('Solana RPC is unavailable.');
+    // One transaction that cannot be read is not a failure of the investigation:
+    // the panel says the details are unavailable and the rest of the page stands.
+    if (!response.ok) return null;
     const { result, error } = await response.json();
-    if (error) throw new Error('Solana RPC could not return this transaction.');
+    if (error) return null;
     return result?.transaction?.signatures?.[0] === data.signature ? result : null;
   });

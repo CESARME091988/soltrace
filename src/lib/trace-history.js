@@ -69,7 +69,9 @@ export const getTraceAccess = createServerFn().middleware([requireUser])
   .validator(z.object({ testTier: testTierInput })).handler(({ context, data }) => ({ pass: activeTracePass(context, data.testTier) }));
 
 export const historyPage = createServerFn({ method: 'POST' }).middleware([requireUser]).validator(z.object({
-  address: z.string().max(44).refine(validWallet), depth: z.literal([1, 3, 5, 'unlimited']),
+  address: z.string().max(44).refine(validWallet), // Depth 2 is offered by the start form and stored on the investigation, so it
+// must be accepted here too: a depth-2 trace could not be resumed otherwise.
+  depth: z.literal([1, 2, 3, 5, 'unlimited']),
   before: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,90}$/).optional(),
   investigationId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), pageIndex: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 })).handler(async ({ data, context }) => {

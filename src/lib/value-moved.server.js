@@ -814,7 +814,29 @@ export const withoutBigInt = value => {
   return value;
 };
 
-export async function readValueMoved(base44, investigationId, ownerId) {
+// One read per investigation per short window. Opening a report asks for the
+// stored payload several times (the summary, the priced table and the retry that
+// waits for a run to finish), and each read re-loaded every priced record, which
+// tripped the per-caller request cap and the worker memory limit on long traces.
+// Concurrent callers share one in-flight read and a result is reused briefly.
+const valueCache = new Map();
+const VALUE_TTL = 20000;
+
+export function readValueMoved(base44, investigationId, ownerId) {
+  const key = `${investigationId}:${ownerId}`;
+  const now = Date.now();
+  for (const [cacheKey, entry] of valueCache) if (now - entry.at > VALUE_TTL * 3) valueCache.delete(cacheKey);
+  const cached = valueCache.get(key);
+  if (cached?.pending) return cached.pending;
+  if (cached?.value && now - cached.at < VALUE_TTL) return Promise.resolve(cached.value);
+  const pending = readValueMovedUncached(base44, investigationId, ownerId)
+    .then(value => { valueCache.set(key, { at: Date.now(), value }); return value; })
+    .catch(error => { valueCache.delete(key); throw error; });
+  valueCache.set(key, { at: now, pending });
+  return pending;
+}
+
+async function readValueMovedUncached(base44, investigationId, ownerId) {
   const entities = base44.asServiceRole.entities;
   const found = await entities.Investigation.filter({ id: investigationId, owner_id: ownerId }, { limit: 1 });
   const investigation = found.items?.[0];

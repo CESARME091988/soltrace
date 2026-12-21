@@ -80,6 +80,35 @@
         "totalUsd": {
           "type": "number"
         },
+        "transactionUsd": {
+          "type": "number"
+        },
+        "thirdPartyUsd": {
+          "type": "number"
+        },
+        "thirdPartyCount": {
+          "type": "integer"
+        },
+        "directionCounts": {
+          "type": "object",
+          "properties": {
+            "in": {
+              "type": "integer"
+            },
+            "out": {
+              "type": "integer"
+            },
+            "self": {
+              "type": "integer"
+            },
+            "peer": {
+              "type": "integer"
+            },
+            "unknown": {
+              "type": "integer"
+            }
+          }
+        },
         "pricedCount": {
           "type": "integer"
         },
@@ -115,6 +144,15 @@
         },
         "toBridgesUsd": {
           "type": "number"
+        },
+        "unresolvedUsd": {
+          "type": "number"
+        },
+        "unresolvedLegs": {
+          "type": "integer"
+        },
+        "valuationConflictLegs": {
+          "type": "integer"
         },
         "tracePages": {
           "type": "integer"
